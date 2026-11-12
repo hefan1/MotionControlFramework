@@ -7,7 +7,7 @@ using System.Text;
 using System.Threading;
 using Newtonsoft.Json;
 
-namespace MotionControl.TaskEngine.Configuration
+namespace MotionControl.EquipmentProjects
 {
     public sealed partial class MachineProjectPackageService
     {

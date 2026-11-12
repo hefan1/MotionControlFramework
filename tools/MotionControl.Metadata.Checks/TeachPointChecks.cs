@@ -4,7 +4,7 @@ using System.IO;
 using System.Linq;
 using MotionControl.Framework.Wpf.ManualDebug;
 using MotionControl.TaskEngine.Catalog;
-using MotionControl.TaskEngine.Configuration;
+using MotionControl.EquipmentProjects;
 using Newtonsoft.Json.Linq;
 
 namespace MotionControl.Metadata.Checks

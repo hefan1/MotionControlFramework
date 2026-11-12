@@ -4,6 +4,7 @@
     <AssemblyName>MotionControl.Metadata.Checks</AssemblyName>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="../../src/MotionControl.EquipmentProjects/MotionControl.EquipmentProjects.csproj" />
     <ProjectReference Include="../../src/MotionControl.TaskEngine/MotionControl.TaskEngine.csproj" />
     <!-- 直接检查正式页面使用的纯数据类；不实例化 WPF，也不把此检查当成屏幕验收。 -->
     <Compile Include="../../src/MotionControl.Framework.Wpf/Variables/DeviceVariableRow.cs" Link="Production/DeviceVariableRow.cs" />

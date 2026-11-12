@@ -37,6 +37,7 @@
 | `MotionControl.Framework.Contracts` | 框架与设备、驱动模块之间的稳定契约所在位置 |
 | `MotionControl.Framework.Runtime` | 单机运行状态、工位流程调度、报警、配置和追溯等通用运行时 |
 | `MotionControl.Framework.Wpf` | 通用 WPF 页面与控件，包括手动调试页面 |
+| `MotionControl.EquipmentProjects` | 整机工程包导出、导入预检、应用与中断恢复，复用任务配置校验 |
 | `MotionControl.TaskEngine` | 任务定义、配置目录、校验、执行、资源协调及多工位调度，通过设备接口访问轴、IO 和变量 |
 | `MotionControl.TaskEngine.MachineDevice` | 将任务设备接口接到当前运动卡组、逻辑 IO、变量和设备运行时；不支持的操作明确报错 |
 | `MotionControl.TaskEngine.Wpf` | 任务运行监控、分类详情、列表编辑、工位配置、对象导航与独立预览；复用已有 WPF 滚动条资源 |
@@ -65,6 +66,7 @@
 | 用 C# 增加工位流程 | 先看 [`DemoStationFlow.cs`](src/MotionControl.Equipment.Demo/DemoStationFlow.cs) 和 [`DemoEquipmentDefinition.cs`](src/MotionControl.Equipment.Demo/DemoEquipmentDefinition.cs)；设备项目负责工艺步骤和设备专属配置，Host 在 [`HostEquipmentSelection.cs`](src/MotionControl.Host.Wpf/HostEquipmentSelection.cs) 显式登记设备定义 |
 | 用任务列表配置流程 | 在 Host 的任务配置页安排工位和编辑任务；先保存草稿、检查，再更新任务文件。运行入口读取已应用的任务和工位配置；当前控制卡会话连接时不允许更新任务文件 |
 | 理解任务如何调用设备 | 从 [`TaskMonitorLauncher.cs`](src/MotionControl.Host.Wpf/Tasks/TaskMonitorLauncher.cs) 看加载与启停；[`HostTaskSessionLoader.cs`](src/MotionControl.Host.Wpf/Tasks/HostTaskSessionLoader.cs) 负责装配设备任务会话，再看 [`ITaskDevice`](src/MotionControl.TaskEngine/Device/ITaskDevice.cs) 和 [`MachineTaskDevice`](src/MotionControl.TaskEngine.MachineDevice/MachineTaskDevice.cs) |
+| 修改整机工程包 | 从 [工程包服务](src/MotionControl.EquipmentProjects/MachineProjectPackageService.cs) 看文件范围和导入校验；Host 负责检查控制器已断开及运行状态允许应用 |
 | 修改公共轴、IO 或报警行为 | 先找 `Framework.Contracts` 中的契约，再看 `Framework.Runtime` 对应功能；确认两条流程路径的影响 |
 | 修改正运动卡专有行为 | 在 `Adapters/MotionCards/ZMotion` 查找适配器和厂商 API；设备工艺使用逻辑名称与工程单位 |
 | 修改现场界面 | 先找 `Framework.Wpf` 或 `TaskEngine.Wpf` 的对应页面，再看 Host 的装配和导航；任务入口中的报警表格显示见 [`TaskAlarmGrid.cs`](src/MotionControl.Host.Wpf/Tasks/TaskAlarmGrid.cs) |

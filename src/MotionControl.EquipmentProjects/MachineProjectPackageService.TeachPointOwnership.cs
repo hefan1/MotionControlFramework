@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using MotionControl.TaskEngine.Catalog;
 using Newtonsoft.Json.Linq;
 
-namespace MotionControl.TaskEngine.Configuration
+namespace MotionControl.EquipmentProjects
 {
     public sealed partial class MachineProjectPackageService
     {

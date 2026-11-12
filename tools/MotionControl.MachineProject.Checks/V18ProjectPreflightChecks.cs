@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using MotionControl.Framework.Runtime.Configuration;
-using MotionControl.TaskEngine.Configuration;
+using MotionControl.EquipmentProjects;
 using MotionControl.TaskEngine.Device;
 using Newtonsoft.Json.Linq;
 
@@ -60,7 +60,7 @@ namespace MotionControl.MachineProject.Checks
 
             var capabilities = new TaskDeviceCapabilities("MachineTaskDevice", false, false);
             var restricted = new MachineProjectPackageService(store, "CapabilityTarget", new[] { "Demo" },
-                new[] { "ZMotion", "Virtual" }, null, CheckCard, capabilities);
+                new[] { "ZMotion", "Virtual" }, DemoParameterPaths, CheckCard, capabilities);
             Require(ReferenceEquals(restricted.TaskCapabilities, capabilities), "工程服务没有保留 Host 提供的只读能力来源。");
             ExpectFailure(() => restricted.Preview(package), "Capability.MoveAxisGroup");
             Require(before == ReadPreparationImportTargets(targetRoot) && !restricted.HasPendingApply,

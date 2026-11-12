@@ -23,6 +23,13 @@ namespace MotionControl.Host.Wpf
         /// <summary>当前程序显式支持的设备定义名称，供工程导入校验使用。</summary>
         internal static readonly string[] SupportedDefinitions = { DemoDefinition, WeldingDefinition, RotaryDefinition, RotaryMotionDefinition };
 
+        /// <summary>已安装设备项目的专用参数文件，启动恢复前可直接读取此清单。</summary>
+        internal static readonly string[] EquipmentProjectParameterPaths =
+        {
+            DemoEquipmentDefinition.StationSetPath,
+            DemoEquipmentDefinition.LegacyStationPath
+        };
+
         /// <summary>设备定义与执行入口在设备配置目录内使用的相对路径。</summary>
         private const string EquipmentSelectionPath = "Parameters/Equipment.json";
 

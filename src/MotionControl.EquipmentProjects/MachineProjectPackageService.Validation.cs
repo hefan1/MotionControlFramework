@@ -10,7 +10,7 @@ using MotionControl.TaskEngine.Preparation;
 using MotionControl.TaskEngine.Validation;
 using Newtonsoft.Json.Linq;
 
-namespace MotionControl.TaskEngine.Configuration
+namespace MotionControl.EquipmentProjects
 {
     public sealed partial class MachineProjectPackageService
     {

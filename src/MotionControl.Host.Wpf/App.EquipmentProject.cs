@@ -7,7 +7,7 @@ using MotionControl.Framework.Contracts.Flow;
 using MotionControl.Framework.Runtime.Machine;
 using MotionControl.Framework.Runtime.Configuration;
 using MotionControl.Host.Wpf.Configuration;
-using MotionControl.TaskEngine.Configuration;
+using MotionControl.EquipmentProjects;
 
 namespace MotionControl.Host.Wpf
 {
@@ -25,7 +25,8 @@ namespace MotionControl.Host.Wpf
             if (_equipmentProjectService == null)
                 _equipmentProjectService = new MachineProjectPackageService(_configurationStore, MachineId,
                     HostEquipmentSelection.SupportedDefinitions, HostMotionCardBackendSelection.SupportedBackends,
-                    null, selection => HostEquipmentProjectCardValidation.Validate(selection, _configurationStore, MachineId),
+                    HostEquipmentSelection.EquipmentProjectParameterPaths,
+                    selection => HostEquipmentProjectCardValidation.Validate(selection, _configurationStore, MachineId),
                     MotionControl.TaskEngine.MachineDevice.MachineTaskDevice.ExecutionCapabilities);
             return _equipmentProjectService;
         }

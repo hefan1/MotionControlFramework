@@ -10,7 +10,7 @@ using System.Windows.Controls;
 using System.Windows.Threading;
 using MotionControl.Framework.Runtime.Configuration;
 using MotionControl.Host.Wpf.Configuration;
-using MotionControl.TaskEngine.Configuration;
+using MotionControl.EquipmentProjects;
 
 namespace MotionControl.ConfigurationChangeUi.Checks
 {

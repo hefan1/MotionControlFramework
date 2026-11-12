@@ -2,7 +2,7 @@ using System;
 using System.Linq;
 using MotionControl.Framework.Runtime.Configuration;
 using MotionControl.Framework.Wpf.Configuration;
-using MotionControl.TaskEngine.Configuration;
+using MotionControl.EquipmentProjects;
 
 namespace MotionControl.Host.Wpf
 {

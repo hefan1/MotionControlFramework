@@ -5,7 +5,7 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using MotionControl.Framework.Runtime.Configuration;
-using MotionControl.TaskEngine.Configuration;
+using MotionControl.EquipmentProjects;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
@@ -14,6 +14,13 @@ namespace MotionControl.MachineProject.Checks
     /// <summary>使用独立临时目录检查设备工程包，不访问控制器和用户配置。</summary>
     internal static partial class Program
     {
+        /// <summary>示例设备测试注册的专用参数，与正式 Host 的安装清单对应。</summary>
+        private static readonly string[] DemoParameterPaths =
+        {
+            "Parameters/DemoStation.json",
+            "Parameters/DemoStations.json"
+        };
+
         /// <summary>执行导出、预检、应用、失败回滚和中断恢复检查。</summary>
         private static int Main(string[] args)
         {
@@ -39,14 +46,22 @@ namespace MotionControl.MachineProject.Checks
                 string package = Path.Combine(temporary, "设备工程.mcpkg.json");
                 ExpectFailure(() => source.Export(package), "未登记");
                 File.Delete(Path.Combine(sourceRoot, "Parameters/Unregistered.json"));
+                const string demoParameter = "Parameters/DemoStation.json";
+                Write(sourceRoot, demoParameter, "{\"schemaVersion\":1}");
+                var withoutDeviceParameters = new MachineProjectPackageService(store, "Source01",
+                    new[] { "Demo" }, new[] { "ZMotion", "Virtual" }, validateCard: CheckCard);
+                ExpectFailure(() => withoutDeviceParameters.Export(package), demoParameter);
+                source.Export(package);
+                Require(JObject.Parse(File.ReadAllText(package))["files"][demoParameter] != null, "已登记的旧版示例参数未导出。");
+                File.Delete(Path.Combine(sourceRoot, demoParameter));
                 source.Export(package);
                 string packageText = File.ReadAllText(package);
                 Require(!packageText.Contains("现场证据") && !packageText.Contains("任务草稿") && !packageText.Contains("未登记状态"), "工程包含不应导出的现场数据。 ");
                 Write(sourceRoot, "Parameters/CustomSetting.json", "{\"schemaVersion\":1,\"value\":1}");
-                var sourceWithCustom = new MachineProjectPackageService(store, "Source01", new[] { "Demo" }, new[] { "ZMotion", "Virtual" }, new[] { "Parameters/CustomSetting.json" }, CheckCard);
+                var sourceWithCustom = new MachineProjectPackageService(store, "Source01", new[] { "Demo" }, new[] { "ZMotion", "Virtual" }, DemoParameterPaths.Concat(new[] { "Parameters/CustomSetting.json" }), CheckCard);
                 string customPackage = Path.Combine(temporary, "设备扩展参数.mcpkg.json"); sourceWithCustom.Export(customPackage);
                 ExpectFailure(() => target.Preview(customPackage), "未登记");
-                var targetWithCustom = new MachineProjectPackageService(store, "Machine01", new[] { "Demo" }, new[] { "ZMotion", "Virtual" }, new[] { "Parameters/CustomSetting.json" }, CheckCard);
+                var targetWithCustom = new MachineProjectPackageService(store, "Machine01", new[] { "Demo" }, new[] { "ZMotion", "Virtual" }, DemoParameterPaths.Concat(new[] { "Parameters/CustomSetting.json" }), CheckCard);
                 Require(targetWithCustom.Preview(customPackage).Files.Contains("Parameters/CustomSetting.json"), "已登记设备配置未导出。 ");
                 File.Delete(Path.Combine(sourceRoot, "Parameters/CustomSetting.json"));
                 MachineProjectPreview preview = target.Preview(package);
@@ -99,11 +114,11 @@ namespace MotionControl.MachineProject.Checks
                 corrupt["files"]["HardwareConfig/AxisParameters.json"] = "{}";
                 string corruptPath = Path.Combine(temporary, "损坏.json"); File.WriteAllText(corruptPath, corrupt.ToString());
                 ExpectFailure(() => target.Preview(corruptPath), "完整性");
-                var unsupported = new MachineProjectPackageService(store, "Machine01", new[] { "Other" }, new[] { "ZMotion", "Virtual" }, null, CheckCard);
+                var unsupported = new MachineProjectPackageService(store, "Machine01", new[] { "Other" }, new[] { "ZMotion", "Virtual" }, DemoParameterPaths, CheckCard);
                 ExpectFailure(() => unsupported.Preview(package), "未安装");
-                var missingCardValidator = new MachineProjectPackageService(store, "Machine01", new[] { "Demo" }, new[] { "ZMotion", "Virtual" });
+                var missingCardValidator = new MachineProjectPackageService(store, "Machine01", new[] { "Demo" }, new[] { "ZMotion", "Virtual" }, DemoParameterPaths);
                 ExpectFailure(() => missingCardValidator.Preview(package), "未提供控制卡");
-                var blankCardError = new MachineProjectPackageService(store, "Machine01", new[] { "Demo" }, new[] { "ZMotion", "Virtual" }, null, value => " ");
+                var blankCardError = new MachineProjectPackageService(store, "Machine01", new[] { "Demo" }, new[] { "ZMotion", "Virtual" }, DemoParameterPaths, value => " ");
                 ExpectFailure(() => blankCardError.Preview(package), "不支持工程要求的运动卡");
                 string invalidBackupRoot = store.GetMachineDirectory("BadBackup"); Directory.CreateDirectory(invalidBackupRoot);
                 File.WriteAllText(Path.Combine(invalidBackupRoot, "Backups"), "not a directory");
@@ -197,7 +212,7 @@ namespace MotionControl.MachineProject.Checks
 
         /// <summary>创建支持当前测试设备及控制器的工程服务。</summary>
         private static MachineProjectPackageService NewService(MachineConfigurationStore store, string machineId)
-        { return new MachineProjectPackageService(store, machineId, new[] { "Demo" }, new[] { "ZMotion", "Virtual" }, null, CheckCard); }
+        { return new MachineProjectPackageService(store, machineId, new[] { "Demo" }, new[] { "ZMotion", "Virtual" }, DemoParameterPaths, CheckCard); }
 
         /// <summary>用测试 Host 声明的实际单卡能力验证工程要求。</summary>
         private static string CheckCard(MachineProjectCardSelection card)
@@ -277,12 +292,12 @@ namespace MotionControl.MachineProject.Checks
         {
             var definitions = new[] { "Demo", "WeldingExample", "RotaryWelding", "RotaryMotionValidation" };
             var backends = new[] { "ZMotion", "Virtual" };
-            var source = new MachineProjectPackageService(new MachineConfigurationStore(sourceDirectory), "Machine01", definitions, backends, null, CheckCard);
+            var source = new MachineProjectPackageService(new MachineConfigurationStore(sourceDirectory), "Machine01", definitions, backends, DemoParameterPaths, CheckCard);
             string package = Path.Combine(temporary, "十三轴样例.mcpkg.json");
             source.Export(package);
             string destinationRoot = Path.Combine(temporary, "13axis-target");
             var destinationStore = new MachineConfigurationStore(destinationRoot);
-            var destination = new MachineProjectPackageService(destinationStore, "Machine01", definitions, backends, null, CheckCard);
+            var destination = new MachineProjectPackageService(destinationStore, "Machine01", definitions, backends, DemoParameterPaths, CheckCard);
             MachineProjectPreview preview = destination.Preview(package);
             destination.Apply(preview, () => true);
             string axisPath = Path.Combine(destinationStore.GetMachineDirectory("Machine01"), "HardwareConfig/AxisParameters.json");

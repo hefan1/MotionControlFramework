@@ -1,4 +1,4 @@
-namespace MotionControl.TaskEngine.Configuration
+namespace MotionControl.EquipmentProjects
 {
     /// <summary>工程要求的控制器后端及卡型；由 Host 用已安装连接能力核验。</summary>
     public sealed class MachineProjectCardSelection

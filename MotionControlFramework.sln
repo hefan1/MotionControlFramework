@@ -69,6 +69,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MotionControl.VirtualContro
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MotionControl.VirtualAdapter.Checks", "tools\MotionControl.VirtualAdapter.Checks\MotionControl.VirtualAdapter.Checks.csproj", "{DC0A2D60-C823-4AD2-B6DA-45FFDF6806DD}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MotionControl.EquipmentProjects", "src\MotionControl.EquipmentProjects\MotionControl.EquipmentProjects.csproj", "{43ADEF08-E815-49B3-A317-2D507E82DC37}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -343,6 +345,18 @@ Global
 		{DC0A2D60-C823-4AD2-B6DA-45FFDF6806DD}.Release|x64.Build.0 = Release|Any CPU
 		{DC0A2D60-C823-4AD2-B6DA-45FFDF6806DD}.Release|x86.ActiveCfg = Release|Any CPU
 		{DC0A2D60-C823-4AD2-B6DA-45FFDF6806DD}.Release|x86.Build.0 = Release|Any CPU
+		{43ADEF08-E815-49B3-A317-2D507E82DC37}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{43ADEF08-E815-49B3-A317-2D507E82DC37}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{43ADEF08-E815-49B3-A317-2D507E82DC37}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{43ADEF08-E815-49B3-A317-2D507E82DC37}.Debug|x64.Build.0 = Debug|Any CPU
+		{43ADEF08-E815-49B3-A317-2D507E82DC37}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{43ADEF08-E815-49B3-A317-2D507E82DC37}.Debug|x86.Build.0 = Debug|Any CPU
+		{43ADEF08-E815-49B3-A317-2D507E82DC37}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{43ADEF08-E815-49B3-A317-2D507E82DC37}.Release|Any CPU.Build.0 = Release|Any CPU
+		{43ADEF08-E815-49B3-A317-2D507E82DC37}.Release|x64.ActiveCfg = Release|Any CPU
+		{43ADEF08-E815-49B3-A317-2D507E82DC37}.Release|x64.Build.0 = Release|Any CPU
+		{43ADEF08-E815-49B3-A317-2D507E82DC37}.Release|x86.ActiveCfg = Release|Any CPU
+		{43ADEF08-E815-49B3-A317-2D507E82DC37}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -374,5 +388,6 @@ Global
 		{B4DF0C36-956C-4F94-9394-ED87735F80EC} = {FAEDB784-8023-A210-3E05-28EF0BBBAB41}
 		{7B60D33D-011D-4528-8C4C-56EB5779E843} = {D332C5B3-46FA-4CE6-8F85-E0CD793C007B}
 		{DC0A2D60-C823-4AD2-B6DA-45FFDF6806DD} = {D332C5B3-46FA-4CE6-8F85-E0CD793C007B}
+		{43ADEF08-E815-49B3-A317-2D507E82DC37} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 	EndGlobalSection
 EndGlobal

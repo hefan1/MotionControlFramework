@@ -10,7 +10,7 @@ using MotionControl.TaskEngine.Device;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
-namespace MotionControl.TaskEngine.Configuration
+namespace MotionControl.EquipmentProjects
 {
     /// <summary>导出和预检单机工程包；不会连接控制器或读取运行、恢复记录。</summary>
     public sealed partial class MachineProjectPackageService
@@ -49,8 +49,8 @@ namespace MotionControl.TaskEngine.Configuration
             _backends = new HashSet<string>(supportedBackends ?? throw new ArgumentNullException(nameof(supportedBackends)), StringComparer.OrdinalIgnoreCase);
             _validateCard = validateCard;
             _taskCapabilities = taskCapabilities;
-            _parameterPaths = new HashSet<string>(new[] { "Parameters/Equipment.json", "Parameters/ControllerBackend.json", "Parameters/DemoStation.json",
-                "Parameters/DemoStations.json", "Parameters/StationPreparation.json", "Parameters/TaskMachine.json", "Parameters/DeviceVariables.json",
+            _parameterPaths = new HashSet<string>(new[] { "Parameters/Equipment.json", "Parameters/ControllerBackend.json",
+                "Parameters/StationPreparation.json", "Parameters/TaskMachine.json", "Parameters/DeviceVariables.json",
                 "Parameters/ManualAxisPositions.json", "Parameters/ManualAxisIoAssociations.json", "Parameters/AlarmCatalog.json", "Parameters/IoFeedbackAssociations.json" },
                 StringComparer.OrdinalIgnoreCase);
             foreach (string path in additionalConfigurationPaths ?? Array.Empty<string>())

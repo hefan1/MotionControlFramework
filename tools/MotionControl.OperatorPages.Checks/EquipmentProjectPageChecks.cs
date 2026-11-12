@@ -9,7 +9,7 @@ using System.Windows.Controls;
 using MotionControl.Framework.Runtime.Configuration;
 using MotionControl.Host.Wpf;
 using MotionControl.Host.Wpf.Configuration;
-using MotionControl.TaskEngine.Configuration;
+using MotionControl.EquipmentProjects;
 
 namespace MotionControl.OperatorPages.Checks
 {

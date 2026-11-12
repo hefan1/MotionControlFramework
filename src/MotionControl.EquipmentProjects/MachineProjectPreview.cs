@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace MotionControl.TaskEngine.Configuration
+namespace MotionControl.EquipmentProjects
 {
     /// <summary>已经预检的工程包快照；应用只能使用原始快照并再次检查现场配置未变化。</summary>
     public sealed class MachineProjectPreview

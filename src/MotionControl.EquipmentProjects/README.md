@@ -2,6 +2,8 @@
 
 `MachineProjectPackageService` 只管理当前单台设备的配置，不连接控制卡、不执行工位动作。工程包是带版本和逐文件 SHA256 的 UTF-8 JSON；导入前必须先预览，校验设备定义、控制器、轴/IO、急停和任务引用。工程包不包含 C# 程序代码，所需设备定义必须由当前 Host 明确登记。
 
+服务和预览类型位于 MotionControl.EquipmentProjects。该项目使用 Runtime 的设备配置存储，以及 TaskEngine 的任务配置校验。Host 负责提供已安装的设备、专用参数清单和应用门禁。当前 Host 在 HostEquipmentSelection.EquipmentProjectParameterPaths 登记示例设备的工位文件。
+
 Host 创建服务时应传入 `validateCard` 回调，用已有运动卡连接的实际能力检查后端、厂商、卡型、硬件适配器、轴数量和卡数量。软件控制器后端与设备硬件映射使用的适配器名称是两个字段；未提供该回调时，工程只能导出，预览和应用会保守拒绝。
 
 包内包含已登记的 `Parameters` 配置、轴/IO/安全配置、运动卡明确引用的连接配置以及 `Tasks` 任务 JSON。`Runtime`、`Drafts` 和 `Backups` 不入包也不被导入覆盖；目标设备中包外的 JSON 保留，预览会提示。完整工程导出时若发现没有登记的 `Parameters/*.json`，会列出文件并拒绝导出，不能把可能缺少设备参数的文件当成完整工程。`*.before-*.json` 等历史备份命名不会被当作工程参数。

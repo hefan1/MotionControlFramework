@@ -6,7 +6,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using Microsoft.Win32;
-using MotionControl.TaskEngine.Configuration;
+using MotionControl.EquipmentProjects;
 using MotionControl.Framework.Runtime.Configuration;
 
 namespace MotionControl.Host.Wpf.Configuration
