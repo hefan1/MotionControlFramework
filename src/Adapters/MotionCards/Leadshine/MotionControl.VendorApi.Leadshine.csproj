@@ -3,4 +3,7 @@
     <AssemblyName>MotionControl.VendorApi.Leadshine</AssemblyName>
     <RootNamespace>MotionControl.VendorApi.Leadshine</RootNamespace>
   </PropertyGroup>
+  <ItemGroup>
+    <Compile Remove="Diagnostics\**\*.cs" />
+  </ItemGroup>
 </Project>

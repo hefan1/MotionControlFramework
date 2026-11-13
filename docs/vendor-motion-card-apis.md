@@ -16,6 +16,12 @@
 
 正运动适配器的逻辑 DI/DO 映射使用单个物理 IO 点号，读写调用单点 `ZAux_Direct_GetIn`、`ZAux_Direct_GetOp` 和 `ZAux_Direct_SetOp`。不同参考项目对端口分组的封装方式不完全一致，首期适配器依照厂商 API 单点调用及当前参考实现，具体硬件点号仍需按控制器 IO 表核对。
 
+## 只读核对正运动控制器身份
+
+需要核对可用网口控制器的 SDK 身份时，可显式运行 tools/MotionControl.ZMotionSimulatorCheck/bin/Release/net48/MotionControl.ZMotionSimulatorCheck.exe --controller-identity <IPv4地址>。工具仅为本次检查打开一个 SDK 句柄、读取控制器类型、版本及标识，并关闭本次句柄。它不会主动改变其他程序的句柄，也不发送轴、参数或 IO 命令。检查前应确认控制器允许新的 SDK 连接，保留当前设备会话及状态；如无法确认连接不会干扰其他应用，应在隔离测试环境使用。
+
+返回成功只证明该进程使用当前 DLL 读取到控制器身份，不代表已核验总线、从站、轴、运动或 IO 功能，也不会改变正式 Host 的仿真连接限制。必须先按 SDK 要求部署对应的 zauxdll.dll 和 zmotion.dll，失败时保留 SDK 错误或异常信息；检查只接受单独的该选项和 IPv4 地址。
+
 ## 控制卡 DI/DO 数量查询
 
 数量能力通过可选契约 `IMotionCardIoCapabilityProvider` 提供，不扩充所有运动卡都必须实现的 `IMotionCard`。IO 映射页连接控制卡后会读取并显示板卡自带点数、板卡报告的最大支持点数，以及总线扫描到的从站节点与 DI/DO 合计数；用户也可以手动刷新。没有实现该可选能力的厂商适配器会显示“未提供”，不会伪造点数。

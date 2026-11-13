@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>MotionControl.VendorApi.Googol.Gen</AssemblyName>
+    <RootNamespace>MotionControl.VendorApi.Googol.Gen</RootNamespace>
+  </PropertyGroup>
+</Project>

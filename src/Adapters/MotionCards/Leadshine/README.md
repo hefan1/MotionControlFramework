@@ -13,6 +13,9 @@
 本机参考目录的雷赛官方 Demo“例12_总线操作”调用 dmc_board_init、dmc_get_CardInfList、nmc_get_total_axes、nmc_get_axis_state_machine、nmc_get_errcode 和 nmc_set_axis_enable / nmc_set_axis_disable，展示 EtherCAT 卡、轴状态和使能的调用路径。仓库的 LTDMC 原生声明中已有部分 nmc 接口。
 
 该示例与现有脉冲卡工程使用不同的状态与调用路径。仍需选定总线卡型号及匹配 SDK，核对轴状态、从站、IO、回零、报警、停止和单位换算，再实施适配并进行软件或实物验证。示例中的接口使用方式须按对应 SDK 头文件及手册核对返回值，不把示例代码直接当作准入判据。
+## LTDMC 总线诊断入口
+
+Diagnostics/MotionControl.Leadshine.BusDiagnostics.csproj 提供显式指定卡号、总线端口和轴号的诊断程序。它调用 SDK 初始化并在结束时关闭 SDK，读取卡列表、总线错误、从站数量、轴状态和原始单位的编码器位置与速度。应在隔离测试环境并核对设备会话后使用，当前尚未在雷赛 DLL 或软件控制器上验证，也未接入正式 Host。
 ## 新适配器应负责的内容
 
 1. 在 `VendorApi` 层保留厂商 DLL 声明和原始返回码。

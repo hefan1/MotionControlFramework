@@ -25,6 +25,11 @@ namespace MotionControl.ZMotionSimulatorCheck
         [STAThread]
         private static int Main(string[] args)
         {
+            if (args.Length > 0 && string.Equals(args[0], "--controller-identity", StringComparison.OrdinalIgnoreCase))
+            {
+                return ControllerIdentityInspection.Run(args);
+            }
+
             if (args.Any(argument => string.Equals(argument, "--axis-alarm-gate-check", StringComparison.OrdinalIgnoreCase)))
             {
                 return AxisAlarmGateChecks.Run();
@@ -771,6 +776,7 @@ namespace MotionControl.ZMotionSimulatorCheck
             Console.WriteLine("  --complex-machine-simulator  使用仿真物理轴 0–11 验证六任务、多轴并行、共用轴排队和暂停恢复");
             Console.WriteLine("  --rotary-assembly-simulator 使用仿真物理轴 0–11 验证转盘多工位并行、送料握手、结果分流和共享轴排队");
             Console.WriteLine("  --demo-flow-simulator         仅在确认 VPLC5xx-Simu 后运行 Demo 工位的轴、DI、DO 及暂停恢复闭环");
+            Console.WriteLine("  --controller-identity <IPv4> 只读核对指定正运动网口控制器身份");
             Console.WriteLine("  --help               显示帮助");
         }
 
