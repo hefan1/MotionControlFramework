@@ -40,7 +40,10 @@ namespace MotionControl.VirtualAdapter.Checks
                     RunControllerApi(port);
                     CheckRuntimeTaskSession(port);
                     CheckTaskCommandOperationsAsync(port).GetAwaiter().GetResult();
+                    CheckRuntimeTransitionsAsync(port).GetAwaiter().GetResult();
                 }
+                else if (args.Length == 2 && args[0] == "--runtime-transitions")
+                    CheckRuntimeTransitionsAsync(int.Parse(args[1])).GetAwaiter().GetResult();
                 else if (args.Length == 3 && args[0] == "--multi-controller-api")
                 {
                     // 两个独立控制器进程上的 IMotionCard 真实调用，不创建假轴。

@@ -602,7 +602,7 @@ namespace MotionControl.Framework.Runtime.Machine
                 finally
                 {
                     // 准备订阅者不参与驱动断卡，其异常不能改变断卡结果或覆盖驱动异常。
-                    NotifyDisconnectedSubscribers(PreparationChanged, "准备状态");
+                    NotifyStatusSubscribers(PreparationChanged, "准备状态");
                 }
             }
             finally
@@ -626,16 +626,9 @@ namespace MotionControl.Framework.Runtime.Machine
             {
                 if (IsShutdownInProgress) throw new InvalidOperationException("设备正在安全退出，不能复位或重新运行。");
                 cancellationToken.ThrowIfCancellationRequested();
-                if (!IsConnectionSessionCurrent(session))
-                    throw new InvalidOperationException("控制器连接会话未确认或已变化，不能复位设备。");
                 EnsureAlarmContinuityTrusted();
                 EnsureNoPreparationInProgress("报警复位");
-                EnsureOneOfStates(
-                    new[] { MachineRunState.ResetRequired, MachineRunState.Paused, MachineRunState.Stopped, MachineRunState.Alarmed },
-                    "设备当前状态不允许复位。");
-
-                if (ProductionStopReviewRequired && !confirmedStoppedProduction)
-                    throw new InvalidOperationException("生产已停止，旧工步仍保留；请先通过顶部报警复位入口核查并明确确认。");
+                EnsureResetTransitionAllowed(session, confirmedStoppedProduction);
                 EnsureStopFeedbackReadSettled();
 
                 if (ProductionStopReviewRequired && !_flowScheduler.IsSettlementConfirmed)
@@ -650,8 +643,10 @@ namespace MotionControl.Framework.Runtime.Machine
 
                 try
                 {
+                    long? alarmVersion = ReadResetAlarmVersion();
                     foreach (var axis in _motionCards.Axes)
                     {
+                        EnsureConnectionSessionCurrent(session, "读取复位前轴状态");
                         AxisStatus axisStatus;
                         try
                         {
@@ -675,17 +670,16 @@ namespace MotionControl.Framework.Runtime.Machine
                         }
                     }
 
-                    await UpdateEmergencyStopAlarmAsync(cancellationToken).ConfigureAwait(false);
-                    EnsureAlarmContinuityTrusted();
-                    _alarmService.EnsureStopAlarmConditionsRecovered();
+                    EnsureConnectionSessionCurrent(session, "读取复位前急停");
+                    await UpdateEmergencyStopAlarmAsync(cancellationToken, resetSession: session).ConfigureAwait(false);
+                    EnsureResetCanContinue(session, alarmVersion, "执行报警复位");
 
                     foreach (var axis in _motionCards.Axes)
                     {
                         try
                         {
                             cancellationToken.ThrowIfCancellationRequested();
-                            EnsureAlarmContinuityTrusted();
-                            if (!IsConnectionSessionCurrent(session)) throw new InvalidOperationException("控制器连接会话已失效，不能复位轴。");
+                            EnsureResetCanContinue(session, alarmVersion, "复位轴");
                             await axis.ResetAlarmAsync(cancellationToken).ConfigureAwait(false);
                         }
                         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -702,8 +696,7 @@ namespace MotionControl.Framework.Runtime.Machine
 
                     try
                     {
-                        EnsureConnectionSessionCurrent(session, "复位设备初始化流程");
-                        EnsureAlarmContinuityTrusted();
+                        EnsureResetCanContinue(session, alarmVersion, "复位设备初始化流程");
                         await _flowScheduler
                             .ResetEquipmentInitializationAsync(cancellationToken)
                             .ConfigureAwait(false);
@@ -721,8 +714,7 @@ namespace MotionControl.Framework.Runtime.Machine
                     {
                         try
                         {
-                            EnsureConnectionSessionCurrent(session, "复位工位");
-                            EnsureAlarmContinuityTrusted();
+                            EnsureResetCanContinue(session, alarmVersion, "复位工位");
                             await flow.ResetAsync(cancellationToken).ConfigureAwait(false);
                         }
                         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -737,15 +729,16 @@ namespace MotionControl.Framework.Runtime.Machine
                         }
                     }
 
-                    EnsureConnectionSessionCurrent(session, "复位停机报警");
-                    EnsureAlarmContinuityTrusted();
-                    _alarmService.ResetStopAlarms();
-                    EnsureConnectionSessionCurrent(session, "确认设备复位完成");
-                    SetReadyIfNoStopAlarm(confirmedStoppedProduction);
+                    EnsureResetCanContinue(session, alarmVersion, "复核复位条件");
+                    await UpdateEmergencyStopAlarmAsync(cancellationToken, resetSession: session).ConfigureAwait(false);
+                    cancellationToken.ThrowIfCancellationRequested();
+                    EnsureResetCanContinue(session, alarmVersion, "复位停机报警");
+                    ClearResetAlarms(session, alarmVersion);
+                    CompleteResetTransition(session, confirmedStoppedProduction);
                 }
                 catch (Exception resetError)
                 {
-                    SetStatus(MachineRunState.Alarmed, resetError);
+                    PublishStopOrResetFailure(session, resetError);
                     throw;
                 }
             }
@@ -990,6 +983,7 @@ namespace MotionControl.Framework.Runtime.Machine
         /// <summary>请求各工位暂停，并在时限内等待所有流程退出当前步骤。</summary>
         public async Task PauseAsync(CancellationToken cancellationToken)
         {
+            Guid? expectedSession = ConnectionSessionId;
             if (IsPreparing)
             {
                 await StopPreparationAsync(cancellationToken).ConfigureAwait(false);
@@ -997,40 +991,25 @@ namespace MotionControl.Framework.Runtime.Machine
             }
             if (ControlOwner == MachineControlOwner.TaskEngine)
             {
-                // 捕获启动暂停时的设备身份；异步停止期间不得误用后来接管的新任务会话。
-                Guid? session = ConnectionSessionId;
-                object taskOwner;
-                lock (_controlOwnerLock) taskOwner = _taskEngineOwner;
-                IAutomaticProductionPause taskPause = taskOwner as IAutomaticProductionPause;
+                IAutomaticProductionPause taskPause;
+                lock (_controlOwnerLock) taskPause = _taskEngineOwner as IAutomaticProductionPause;
                 if (taskPause == null)
                     throw new InvalidOperationException("任务执行入口未提供受控暂停能力，不能确认生产暂停。");
-                cancellationToken.ThrowIfCancellationRequested();
-                try
-                {
-                    // 失联时仍先请求原任务停止；连接身份只用于随后更新 Runtime 的可信状态。
-                    await taskPause.PauseAutomaticProductionAsync().ConfigureAwait(false);
-                    if (!session.HasValue)
-                        throw new InvalidOperationException("任务已请求暂停，但原连接会话失效，不能确认整机已暂停。");
-                    await FinishTaskEngineRunAsync(session.Value, taskOwner, false, null).ConfigureAwait(false);
-                }
-                catch (Exception error)
-                {
-                    if (session.HasValue)
-                    {
-                        try { await FinishTaskEngineRunAsync(session.Value, taskOwner, true, error).ConfigureAwait(false); }
-                        catch (Exception finishError)
-                        {
-                            throw new AggregateException("任务暂停失败且当前连接的状态收尾未确认。", error, finishError);
-                        }
-                    }
-                    throw;
-                }
+                await PauseTaskProductionAsync(expectedSession, taskPause, cancellationToken).ConfigureAwait(false);
                 return;
             }
+            await PauseStationProductionAsync(expectedSession, cancellationToken).ConfigureAwait(false);
+        }
+
+        /// <summary>只暂停原 C# 工位入口；停止可复用已经完成的暂停，并继续核对停稳。</summary>
+        private async Task PauseStationProductionAsync(Guid? expectedSession, CancellationToken cancellationToken, bool allowAlreadyPaused = false)
+        {
             await _commandLock.WaitAsync(cancellationToken).ConfigureAwait(false);
             try
             {
+                if (expectedSession.HasValue) EnsureConnectionSessionCurrent(expectedSession, "请求工位暂停");
                 var currentState = State;
+                if (allowAlreadyPaused && currentState == MachineRunState.Paused) return;
                 if (currentState != MachineRunState.Running
                     && currentState != MachineRunState.Pausing
                     && !(currentState == MachineRunState.Alarmed && _flowScheduler.IsRunning))
@@ -1063,6 +1042,30 @@ namespace MotionControl.Framework.Runtime.Machine
             }
         }
 
+        /// <summary>失联时仍先请求原任务停下；只有原连接与任务持权者才能提交收尾。</summary>
+        private async Task PauseTaskProductionAsync(Guid? session, IAutomaticProductionPause taskPause, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            try
+            {
+                await taskPause.PauseAutomaticProductionAsync().ConfigureAwait(false);
+                EnsureConnectionSessionCurrent(session, "确认任务暂停");
+                await FinishTaskEngineRunAsync(session.Value, taskPause, false, null).ConfigureAwait(false);
+            }
+            catch (Exception error)
+            {
+                if (session.HasValue && ConnectionSessionId == session)
+                {
+                    try { await FinishTaskEngineRunAsync(session.Value, taskPause, true, error).ConfigureAwait(false); }
+                    catch (Exception finishError)
+                    {
+                        throw new AggregateException("任务暂停失败且当前连接的状态收尾未确认。", error, finishError);
+                    }
+                }
+                throw;
+            }
+        }
+
         /// <summary>检查设备是否处于指定状态，不符合时报告当前状态。</summary>
         private void EnsureState(MachineRunState requiredState, string errorMessage)
         {
@@ -1092,11 +1095,11 @@ namespace MotionControl.Framework.Runtime.Machine
         private void SetDisconnectStatus(MachineRunState state, Exception error)
         {
             UpdateStatusFields(state, error);
-            NotifyDisconnectedSubscribers(StatusChanged, "断卡状态");
+            NotifyStatusSubscribers(StatusChanged, "断卡状态");
         }
 
-        /// <summary>仅在断卡尝试结束后逐个通知订阅者，其他状态变更保留原有派发行为。</summary>
-        private void NotifyDisconnectedSubscribers(EventHandler handlers, string source)
+        /// <summary>逐个通知订阅者，单个通知失败仅记录诊断。</summary>
+        private void NotifyStatusSubscribers(EventHandler handlers, string source)
         {
             if (handlers == null) return;
             foreach (EventHandler handler in handlers.GetInvocationList())

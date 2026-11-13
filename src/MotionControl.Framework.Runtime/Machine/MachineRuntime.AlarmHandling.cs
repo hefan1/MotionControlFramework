@@ -205,37 +205,6 @@ namespace MotionControl.Framework.Runtime.Machine
             }
         }
 
-        /// <summary>无未复位停机报警时把设备状态切换到就绪。</summary>
-        private void SetReadyIfNoStopAlarm(bool confirmedStoppedProduction)
-        {
-            var hasStopAlarm = false;
-
-            lock (_statusLock)
-            {
-                if (_alarmService.HasLatchedStopAlarm)
-                {
-                    hasStopAlarm = true;
-                    _state = MachineRunState.Alarmed;
-                    _lastError = CreateStopAlarmError(GetFirstStopAlarm(), null);
-                }
-                else
-                {
-                    if (_productionStopReviewRequired && !confirmedStoppedProduction)
-                        throw new InvalidOperationException("生产停止后的旧工步尚未明确核查，不能进入就绪。");
-                    _productionStopReviewRequired = false;
-                    _state = MachineRunState.Ready;
-                    _lastError = null;
-                }
-            }
-
-            RaiseStatusChanged();
-
-            if (hasStopAlarm)
-            {
-                throw new InvalidOperationException("复位期间出现新的停机报警，设备仍处于报警状态。");
-            }
-        }
-
         /// <summary>流程暂停完成后，根据停机报警状态更新设备状态。</summary>
         private void SetPausedOrAlarmed()
         {

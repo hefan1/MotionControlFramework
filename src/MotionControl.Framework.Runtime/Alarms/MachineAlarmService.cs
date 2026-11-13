@@ -15,6 +15,9 @@ namespace MotionControl.Framework.Runtime.Alarms
         /// <summary>已锁存但尚未交接给全部同步停机订阅者的报警批次数。</summary>
         private int _pendingStopNotifications;
 
+        /// <summary>每个新成立的停机条件都会推进版本，供进行中的整机复位识别短时报警。</summary>
+        private long _stopAlarmActivationVersion;
+
         /// <summary>停机通知失败后保留原因，不能假定设备已收到停机要求。</summary>
         private string _stopNotificationFailure;
 
@@ -243,6 +246,7 @@ namespace MotionControl.Framework.Runtime.Alarms
                         alarmsChanged = true;
                         if (definition.Kind == MachineAlarmKind.StopMachine)
                         {
+                            _stopAlarmActivationVersion++;
                             newStopAlarms.Add(newAlarm);
                         }
                         continue;
@@ -250,7 +254,11 @@ namespace MotionControl.Framework.Runtime.Alarms
 
                     Dictionary<string, string> activeConditions = sourceConditions[definition.Code];
                     if (conditionActive)
+                    {
+                        if (definition.Kind == MachineAlarmKind.StopMachine && !activeConditions.ContainsKey(conditionKey))
+                            _stopAlarmActivationVersion++;
                         activeConditions[conditionKey] = detail;
+                    }
                     else if (!activeConditions.Remove(conditionKey))
                         continue;
                     bool anyConditionActive = activeConditions.Count > 0;
@@ -329,11 +337,18 @@ namespace MotionControl.Framework.Runtime.Alarms
         /// <summary>停机报警条件全部恢复后，清除已锁存的停机报警。</summary>
         public void ResetStopAlarms()
         {
+            ResetStopAlarms(null);
+        }
+
+        /// <summary>原子核对本轮复位以来没有新成立的停机条件，再清除已恢复的锁存。</summary>
+        internal void ResetStopAlarms(long? expectedVersion)
+        {
             var alarmsChanged = false;
 
             lock (_sync)
             {
                 EnsureStopAlarmConditionsRecoveredCore();
+                EnsureStopAlarmResetVersionCore(expectedVersion);
 
                 var recoveredStopAlarms = _alarmsBySource
                     .SelectMany(source => source.Value.Values)
@@ -357,6 +372,29 @@ namespace MotionControl.Framework.Runtime.Alarms
             }
 
             NotifyChanges(new MachineAlarmRecord[0], alarmsChanged);
+        }
+
+        /// <summary>复位开始时读取停机条件版本，读完设备反馈后再校验复位条件。</summary>
+        internal long StopAlarmActivationVersion
+        {
+            get { lock (_sync) return _stopAlarmActivationVersion; }
+        }
+
+        /// <summary>复位继续下发设备命令前核对停机条件和通知状态。</summary>
+        internal void EnsureStopAlarmResetCanContinue(long expectedVersion)
+        {
+            lock (_sync)
+            {
+                EnsureStopAlarmConditionsRecoveredCore();
+                EnsureStopAlarmResetVersionCore(expectedVersion);
+            }
+        }
+
+        /// <summary>持报警锁判断本轮是否遇到新报警，包括已经恢复的新条件。</summary>
+        private void EnsureStopAlarmResetVersionCore(long? expectedVersion)
+        {
+            if (expectedVersion.HasValue && expectedVersion.Value != _stopAlarmActivationVersion)
+                throw new InvalidOperationException("复位期间出现新的停机报警，请核查后重新复位。");
         }
 
         /// <summary>检查所有停机报警条件，仍有条件成立时拒绝复位。</summary>

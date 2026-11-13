@@ -12,7 +12,7 @@ namespace MotionControl.Framework.Runtime.Machine
     {
         /// <summary>读取已配置的急停输入并更新停机报警；未配置时关闭软件监控且不生成急停报警。</summary>
         private async Task<bool> UpdateEmergencyStopAlarmAsync(CancellationToken cancellationToken,
-            Guid? readinessSession = null, long? observationVersion = null, bool manualObservation = false)
+            Guid? readinessSession = null, long? observationVersion = null, bool manualObservation = false, Guid? resetSession = null)
         {
             bool active = false;
             string message;
@@ -65,6 +65,15 @@ namespace MotionControl.Framework.Runtime.Machine
                 finally
                 {
                     if (!active) _commandLock.Release();
+                }
+            }
+            else if (resetSession.HasValue)
+            {
+                lock (_readSessionLock)
+                {
+                    if (_connectionSessionId != resetSession)
+                        throw new InvalidOperationException("控制器连接会话已变化，不能提交整机复位的急停反馈。");
+                    _alarmService.ReportCondition(EmergencyStopAlarm, "整机急停输入", active, message);
                 }
             }
             else

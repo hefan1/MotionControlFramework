@@ -9,9 +9,6 @@ namespace MotionControl.Framework.Runtime.Machine
     /// <summary>区分暂停和结束本次自动生产；保留旧工步及现场资源供核查。</summary>
     public sealed partial class MachineRuntime
     {
-        /// <summary>本连接会话中已请求停止生产，不能未经明确核查复位并沿用旧工步。</summary>
-        private bool _productionStopReviewRequired;
-
         /// <summary>最近一次停止反馈读取；超时后仍须等原始调用退出，不能抢先复位。</summary>
         private Task _stopFeedbackInFlight = Task.CompletedTask;
 
@@ -24,44 +21,65 @@ namespace MotionControl.Framework.Runtime.Machine
         /// <summary>冻结启动资格，受控暂停当前入口并复核轴和资源；不释放输出或清空工步。</summary>
         public async Task StopAutomaticProductionAsync(CancellationToken cancellationToken)
         {
+            Guid? session = ConnectionSessionId;
+            CancellationTokenSource preparation;
+            lock (_preparationSync) preparation = _preparationCancellation;
             if (IsPreparing)
             {
-                await StopPreparationAsync(cancellationToken).ConfigureAwait(false);
+                if (session.HasValue) EnsureConnectionSessionCurrent(session, "请求准备停止");
+                await StopPreparationAsync(cancellationToken, preparation).ConfigureAwait(false);
                 return;
             }
 
+            TaskCompletionSource<bool> operation;
+            bool startsStop;
+            IAutomaticProductionPause taskPause;
+            bool needsPause;
             await _commandLock.WaitAsync(cancellationToken).ConfigureAwait(false);
             try
             {
                 if (IsShutdownInProgress) throw new InvalidOperationException("设备正在退出收尾，不能另行结束生产。");
-                EnsureOneOfStates(new[] { MachineRunState.Running, MachineRunState.Pausing, MachineRunState.Paused },
-                    "只有正在运行或已暂停的生产可以请求停止。");
-                lock (_statusLock) _productionStopReviewRequired = true;
+                lock (_controlOwnerLock) taskPause = _taskEngineOwner as IAutomaticProductionPause;
+                operation = BeginProductionStopTransition(session, out startsStop, out needsPause);
             }
             finally { _commandLock.Release(); }
 
-            try
+            if (operation == null) return;
+            if (startsStop)
             {
-                if (State == MachineRunState.Running || State == MachineRunState.Pausing)
-                    await PauseAsync(cancellationToken).ConfigureAwait(false);
-                await ConfirmProductionStoppedAsync(cancellationToken).ConfigureAwait(false);
+                try
+                {
+                    if (needsPause)
+                    {
+                        if (taskPause != null) await PauseTaskProductionAsync(session, taskPause, cancellationToken).ConfigureAwait(false);
+                        else await PauseStationProductionAsync(session, cancellationToken, allowAlreadyPaused: true).ConfigureAwait(false);
+                    }
+                    await ConfirmProductionStoppedAsync(session, operation, cancellationToken).ConfigureAwait(false);
+                }
+                catch (Exception error)
+                {
+                    PublishStopOrResetFailure(session, error, operation);
+                }
             }
-            catch (Exception error)
+            else if (cancellationToken.CanBeCanceled)
             {
-                // 发生取消或异常也保留停止核查门禁，不能把未确认的收尾当成成功。
-                if (State != MachineRunState.Disconnected)
-                    SetStatus(MachineRunState.Alarmed, new InvalidOperationException("生产停止未确认，保留工步和现场资源。", error));
-                throw;
+                // 取消重复请求的等待不取消原停止动作。
+                var cancelled = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                using (cancellationToken.Register(() => cancelled.TrySetResult(true)))
+                    if (await Task.WhenAny(operation.Task, cancelled.Task).ConfigureAwait(false) != operation.Task)
+                        cancellationToken.ThrowIfCancellationRequested();
             }
+            await operation.Task.ConfigureAwait(false);
         }
 
         /// <summary>只有流程已暂停、资源可确认且所有映射轴均反馈停稳后才显示已停止。</summary>
-        private async Task ConfirmProductionStoppedAsync(CancellationToken cancellationToken)
+        private async Task ConfirmProductionStoppedAsync(Guid? session, TaskCompletionSource<bool> operation, CancellationToken cancellationToken)
         {
             await _commandLock.WaitAsync(cancellationToken).ConfigureAwait(false);
             try
             {
-                EnsureState(MachineRunState.Paused, "生产尚未完成暂停或存在报警，不能确认停止。");
+                EnsureConnectionSessionCurrent(session, "确认停止");
+                EnsureProductionStopCanBeConfirmed();
                 EnsureNoManualOperationsInProgress("确认生产停止");
                 if (_flowScheduler.IsRunning || !_flowScheduler.IsSettlementConfirmed)
                     throw new InvalidOperationException("工位动作仍在收尾，不能确认停止。");
@@ -77,18 +95,12 @@ namespace MotionControl.Framework.Runtime.Machine
                 }
                 foreach (IAxis axis in _motionCards.Axes)
                 {
+                    EnsureConnectionSessionCurrent(session, "读取停稳反馈");
                     AxisStatus status = await ReadStopFeedbackAsync(axis, cancellationToken).ConfigureAwait(false);
                     if (!AxisStopFeedback.IsConfirmedStopped(status))
                         throw new InvalidOperationException("逻辑轴 '" + axis.Name + "' 仍在运动或停止状态未知。");
                 }
-                lock (_statusLock)
-                {
-                    if (!_productionStopReviewRequired || _state != MachineRunState.Paused || _alarmService.HasLatchedStopAlarm)
-                        throw new InvalidOperationException("停止核查期间设备状态或报警发生变化。");
-                    _state = MachineRunState.Stopped;
-                    _lastError = null;
-                }
-                RaiseStatusChanged();
+                CompleteProductionStopTransition(session, operation);
             }
             finally { _commandLock.Release(); }
         }
