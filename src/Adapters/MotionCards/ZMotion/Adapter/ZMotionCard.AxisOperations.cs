@@ -54,6 +54,8 @@ namespace MotionControl.Adapter.MotionCard.ZMotion
                     }
 
                     EnsureServoEnabled(handle, axis);
+                    int homeStatusBits = ReadAxisStatusBits(handle, axis, "读取回零前轴报警状态");
+                    EnsureNoActiveAxisAlarm(axis.Name, homeStatusBits, "回零");
                     axis.ClearHomedState();
                     SetHomeProfile(handle, axis);
                     CheckResult(
@@ -207,6 +209,8 @@ namespace MotionControl.Adapter.MotionCard.ZMotion
                     }
 
                     EnsureTargetWithinLimits(axis, targetPosition);
+                    int moveStatusBits = ReadAxisStatusBits(handle, axis, "读取定位前轴报警状态");
+                    EnsureNoActiveAxisAlarm(axis.Name, moveStatusBits, "定位");
                     SetMotionProfile(handle, axis, profile.Speed, profile.Acceleration, profile.Deceleration);
 
                     int result = absolute
@@ -216,6 +220,17 @@ namespace MotionControl.Adapter.MotionCard.ZMotion
                     return targetPosition;
                 }
             }, cancellationToken);
+        }
+
+        /// <summary>检查控制器实时报警位，防止回零或定位在轴报警时下发。</summary>
+        private static void EnsureNoActiveAxisAlarm(string axisName, int statusBits, string operation)
+        {
+            if ((statusBits & ActiveAlarmStatusMask) != 0)
+            {
+                throw new InvalidOperationException(
+                    "正运动逻辑轴 '" + axisName + "' 存在报警，拒绝" + operation + "："
+                    + BuildAxisAlarmMessage(statusBits) + "。");
+            }
         }
 
         /// <summary>等待轴停稳、指令位置到达目标且实际反馈误差进入轴配置容差。</summary>

@@ -25,6 +25,11 @@ namespace MotionControl.ZMotionSimulatorCheck
         [STAThread]
         private static int Main(string[] args)
         {
+            if (args.Any(argument => string.Equals(argument, "--axis-alarm-gate-check", StringComparison.OrdinalIgnoreCase)))
+            {
+                return AxisAlarmGateChecks.Run();
+            }
+
             if (args.Any(argument => string.Equals(argument, "--complex-machine-simulator", StringComparison.OrdinalIgnoreCase)))
             {
                 return LiveComplexMachineCheck.Run();
