@@ -13,8 +13,8 @@ using MotionControl.VendorApi.ZMotion.Native;
 namespace MotionControl.Adapter.MotionCard.ZMotion
 {
     /// <summary>
-    /// 正运动 ZDevelop 本机仿真器适配器。当前只接受 127.0.0.1 上的 VPLC5xx-Simu，
-    /// 不连接实体控制卡。
+    /// 正运动网口控制器适配器。默认连接本机 VPLC5xx-Simu，
+    /// 实体控制器连接须通过设备配置显式启用。
     /// </summary>
     public sealed partial class ZMotionCard : IMotionCard, ILogicalIo, IMotionCardIoCapabilityProvider, IPhysicalDigitalIoMonitor, IPhysicalDigitalIoBatchMonitor
     {
@@ -110,6 +110,8 @@ namespace MotionControl.Adapter.MotionCard.ZMotion
         private Dictionary<string, ZMotionIoPointConfiguration> _outputsByName;
         /// <summary>正运动 SDK 返回的原生连接句柄；零值表示未连接。</summary>
         private IntPtr _handle;
+        /// <summary>连接失败但已打开句柄未确认释放时，仅允许原句柄的安全断开重试。</summary>
+        private bool _connectionCleanupPending;
         /// <summary>当前轴参数是否已成功写入控制器。</summary>
         private bool _axisParametersApplied;
 
@@ -150,7 +152,13 @@ namespace MotionControl.Adapter.MotionCard.ZMotion
 
             configuration.Validate();
             _controllerId = controllerId;
-            _configuration = configuration;
+            _configuration = new ZMotionCardConfiguration
+            {
+                SchemaVersion = configuration.SchemaVersion,
+                Address = configuration.Address,
+                ConnectPhysicalController = configuration.ConnectPhysicalController,
+                MotionTimeoutMilliseconds = configuration.MotionTimeoutMilliseconds
+            };
             _axesByNumber = new Dictionary<int, ZMotionAxis>();
             _inputsByName = CreateIoPointMap(digitalInputs.ToList(), "输入", controllerId);
             _outputsByName = CreateIoPointMap(digitalOutputs.ToList(), "输出", controllerId);
@@ -201,14 +209,26 @@ namespace MotionControl.Adapter.MotionCard.ZMotion
             get { return _controllerId; }
         }
 
-        /// <summary>原生连接句柄有效时为 true。</summary>
+        /// <summary>连接和身份核对完成后为 true，清理待确认状态为 false。</summary>
         public bool IsConnected
         {
             get
             {
                 lock (_nativeLock)
                 {
-                    return _handle != IntPtr.Zero;
+                    return _handle != IntPtr.Zero && !_connectionCleanupPending;
+                }
+            }
+        }
+
+        /// <summary>连接失败后原生句柄仍待安全断开，不能用于状态读写或运动。</summary>
+        public bool HasPendingConnectionCleanup
+        {
+            get
+            {
+                lock (_nativeLock)
+                {
+                    return _connectionCleanupPending;
                 }
             }
         }

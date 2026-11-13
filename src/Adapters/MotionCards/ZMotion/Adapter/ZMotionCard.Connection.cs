@@ -9,19 +9,19 @@ namespace MotionControl.Adapter.MotionCard.ZMotion
     /// <summary>正运动适配器中负责连接与断开的实现部分。</summary>
     public sealed partial class ZMotionCard
     {
-        /// <summary>异步连接本机仿真器并读取控制器身份。</summary>
+        /// <summary>按显式连接模式连接控制器并读取控制器身份。</summary>
         public Task ConnectAsync(CancellationToken cancellationToken)
         {
             return Task.Run(() => Connect(cancellationToken), cancellationToken);
         }
 
-        /// <summary>异步断开仿真器连接并清除当前控制器信息。</summary>
+        /// <summary>异步断开控制器连接并清除当前控制器信息。</summary>
         public Task DisconnectAsync(CancellationToken cancellationToken)
         {
             return Task.Run(() => Disconnect(cancellationToken), cancellationToken);
         }
 
-        /// <summary>通过 ZAux_OpenEth 连接配置地址，并拒绝非 ZDevelop 仿真控制器。</summary>
+        /// <summary>通过 ZAux_OpenEth 连接配置地址，核对连接模式、控制器身份和轴反馈。</summary>
         private void Connect(CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -30,6 +30,8 @@ namespace MotionControl.Adapter.MotionCard.ZMotion
             {
                 if (_handle != IntPtr.Zero)
                 {
+                    if (_connectionCleanupPending)
+                        throw new InvalidOperationException("正运动连接失败后的原句柄尚未释放，禁止重新连接，请重试安全断开。");
                     return;
                 }
 
@@ -55,12 +57,34 @@ namespace MotionControl.Adapter.MotionCard.ZMotion
                         null);
 
                     var actualType = type.ToString().Trim();
-                    if (!string.Equals(actualType, SimulationControllerType, StringComparison.OrdinalIgnoreCase))
+                    if (string.IsNullOrWhiteSpace(actualType))
+                    {
+                        throw new InvalidOperationException("正运动控制卡 '" + ControllerId + "' 未返回控制器类型，不能接管。");
+                    }
+
+                    bool isSimulation = string.Equals(actualType, SimulationControllerType, StringComparison.OrdinalIgnoreCase);
+                    if ((!_configuration.ConnectPhysicalController && !isSimulation)
+                        || (_configuration.ConnectPhysicalController && actualType.IndexOf("Simu", StringComparison.OrdinalIgnoreCase) >= 0))
                     {
                         throw new InvalidOperationException(
-                            "拒绝连接正运动控制器 '" + ControllerId + "'：期望控制器 '"
-                            + SimulationControllerType + "'，实际身份为 '" + actualType + "'。"
-                            + "当前适配器仅支持本机 VPLC5xx-Simu，不支持实体控制卡。");
+                            "正运动控制卡 '" + ControllerId + "' 的连接模式和控制器身份不匹配。实际类型：" + actualType + "。");
+                    }
+
+                    foreach (var axis in _axesByNumber.Values)
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+                        int idle = 0;
+                        int statusBits = 0;
+                        int enabled = 0;
+                        float velocity = 0;
+                        float position = 0;
+                        CheckResult(zmcaux.ZAux_Direct_GetIfIdle(openedHandle, axis.AxisNumber, ref idle), "接管前读取轴运动状态", axis.Name);
+                        CheckResult(zmcaux.ZAux_Direct_GetMspeed(openedHandle, axis.AxisNumber, ref velocity), "接管前读取轴速度", axis.Name);
+                        CheckResult(zmcaux.ZAux_Direct_GetMpos(openedHandle, axis.AxisNumber, ref position), "接管前读取轴反馈位置", axis.Name);
+                        CheckResult(zmcaux.ZAux_Direct_GetAxisEnable(openedHandle, axis.AxisNumber, ref enabled), "接管前读取伺服状态", axis.Name);
+                        CheckResult(zmcaux.ZAux_Direct_GetAxisStatus(openedHandle, axis.AxisNumber, ref statusBits), "接管前读取轴状态", axis.Name);
+                        EnsureStoppedFeedback(axis.Name, idle, velocity);
+                        EnsureFiniteMotionPositions(axis.Name, position, position);
                     }
 
                     ActualControllerType = actualType;
@@ -112,20 +136,23 @@ namespace MotionControl.Adapter.MotionCard.ZMotion
                 foreach (ZMotionAxis axis in _axesByNumber.Values)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
+                    axis.EnsureMotionSettled();
                     int idle = 1;
                     CheckResult(
                         zmcaux.ZAux_Direct_GetIfIdle(handle, axis.AxisNumber, ref idle),
                         "断开前确认轴已停止",
                         axis.Name);
-                    if (idle == 0)
-                    {
-                        throw new InvalidOperationException(
-                            "正运动逻辑轴 '" + axis.Name + "' 仍在运动，必须先停止并确认轴停稳后再断开控制卡。");
-                    }
+                    float velocity = 0;
+                    CheckResult(
+                        zmcaux.ZAux_Direct_GetMspeed(handle, axis.AxisNumber, ref velocity),
+                        "断开前读取轴速度",
+                        axis.Name);
+                    EnsureStoppedFeedback(axis.Name, idle, velocity);
                 }
 
                 CheckResult(zmcaux.ZAux_Close(handle), "断开控制器", null);
                 _handle = IntPtr.Zero;
+                _connectionCleanupPending = false;
                 _axisParametersApplied = false;
                 ActualControllerType = null;
                 ActualControllerVersion = null;
@@ -145,7 +172,20 @@ namespace MotionControl.Adapter.MotionCard.ZMotion
                 throw new InvalidOperationException("正运动控制卡 '" + ControllerId + "' 尚未连接。");
             }
 
+            if (_connectionCleanupPending)
+            {
+                throw new InvalidOperationException("正运动连接失败后的原句柄尚未释放，禁止读写和运动，请先重试安全断开。");
+            }
+
             return _handle;
+        }
+
+        /// <summary>标记连接失败后未释放的句柄，后续只允许安全断开重试。</summary>
+        private void MarkConnectionCleanupPending(IntPtr handle)
+        {
+            _handle = handle;
+            _connectionCleanupPending = true;
+            _axisParametersApplied = false;
         }
 
         /// <summary>连接或身份校验失败时回收已打开句柄，并保留清理异常。</summary>
@@ -166,6 +206,7 @@ namespace MotionControl.Adapter.MotionCard.ZMotion
             }
             catch (Exception closeError)
             {
+                MarkConnectionCleanupPending(handle);
                 throw new AggregateException(
                     "正运动连接或身份核对失败，且回收连接句柄时也发生错误。",
                     originalError,

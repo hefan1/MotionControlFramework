@@ -111,6 +111,8 @@ namespace MotionControl.EquipmentProjects
                     Directory.CreateDirectory(Path.GetDirectoryName(path));
                     File.WriteAllText(path, item.Value, new UTF8Encoding(false));
                 }
+                // 厂商专用配置须使用本次暂存的工程文件检查，不能误读现场当前配置。
+                _validateBackendConfiguration?.Invoke(backend, tempStore, machineId);
                 if (contents.ContainsKey(MachineAlarmCatalogStore.RelativeFilePath)) new MachineAlarmCatalogStore(tempStore).Load(machineId);
                 if (contents.ContainsKey(IoFeedbackAssociationStore.RelativePath)) new IoFeedbackAssociationStore(tempStore, machineId).Load();
                 bool hasManifest = contents.ContainsKey("Parameters/TaskMachine.json");

@@ -31,6 +31,8 @@ namespace MotionControl.EquipmentProjects
         private readonly HashSet<string> _parameterPaths;
         /// <summary>Host 对实际后端、卡型、轴数和卡数的安装能力检查。</summary>
         private readonly Func<MachineProjectCardSelection, string> _validateCard;
+        /// <summary>Host 对暂存工程的后端专用配置检查，不连接设备。</summary>
+        private readonly Action<string, MachineConfigurationStore, string> _validateBackendConfiguration;
         /// <summary>当前 Host 正式任务设备的执行能力；工程文件不能自行声明获得这些能力。</summary>
         private readonly TaskDeviceCapabilities _taskCapabilities;
         /// <summary>本机代码实际声明的任务能力；为空表示本服务没有完成后端执行能力核对。</summary>
@@ -40,7 +42,8 @@ namespace MotionControl.EquipmentProjects
         public MachineProjectPackageService(MachineConfigurationStore store, string machineId,
             IEnumerable<string> supportedEquipmentDefinitions, IEnumerable<string> supportedBackends,
             IEnumerable<string> additionalConfigurationPaths = null, Func<MachineProjectCardSelection, string> validateCard = null,
-            TaskDeviceCapabilities taskCapabilities = null)
+            TaskDeviceCapabilities taskCapabilities = null,
+            Action<string, MachineConfigurationStore, string> validateBackendConfiguration = null)
         {
             _store = store ?? throw new ArgumentNullException(nameof(store));
             _machineId = machineId ?? throw new ArgumentNullException(nameof(machineId));
@@ -48,6 +51,7 @@ namespace MotionControl.EquipmentProjects
             _definitions = new HashSet<string>(supportedEquipmentDefinitions ?? throw new ArgumentNullException(nameof(supportedEquipmentDefinitions)), StringComparer.OrdinalIgnoreCase);
             _backends = new HashSet<string>(supportedBackends ?? throw new ArgumentNullException(nameof(supportedBackends)), StringComparer.OrdinalIgnoreCase);
             _validateCard = validateCard;
+            _validateBackendConfiguration = validateBackendConfiguration;
             _taskCapabilities = taskCapabilities;
             _parameterPaths = new HashSet<string>(new[] { "Parameters/Equipment.json", "Parameters/ControllerBackend.json",
                 "Parameters/StationPreparation.json", "Parameters/TaskMachine.json", "Parameters/DeviceVariables.json",

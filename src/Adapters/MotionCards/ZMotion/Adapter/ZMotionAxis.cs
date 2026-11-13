@@ -11,6 +11,25 @@ namespace MotionControl.Adapter.MotionCard.ZMotion
         /// <summary>所属的正运动卡实例；轴操作通过该实例调用控制器。</summary>
         private readonly ZMotionCard _card;
 
+        /// <summary>保护当前轴的动作所有权和停止请求，不持锁等待 SDK。</summary>
+        private readonly object _motionGate = new object();
+        /// <summary>从动作开始到收尾完成或停稳确认前保持占用。</summary>
+        private bool _motionOccupied;
+        /// <summary>动作发起方仍在启动或等待原动作。</summary>
+        private bool _motionOwnerRunning;
+        /// <summary>已进入原生命令调用，SDK 返回错误时不能假设未发出。</summary>
+        private bool _motionCommandIssued;
+        /// <summary>点动持续占用直到停止完成。</summary>
+        private bool _continuousMotion;
+        /// <summary>本次动作已经收到停止请求，不能再发起或报告成功。</summary>
+        private bool _motionStopRequested;
+        /// <summary>当前正在执行的停止和停稳确认数量。</summary>
+        private int _stopsInFlight;
+        /// <summary>最近一次停止及停稳检查已成功。</summary>
+        private bool _stopConfirmed;
+        /// <summary>停止失败后保留锁存，直到一次后续停止确认成功。</summary>
+        private bool _motionStopFailed;
+
         /// <summary>记录控制器是否已完成该轴的回零。</summary>
         private bool _isHomed;
 
@@ -101,9 +120,29 @@ namespace MotionControl.Adapter.MotionCard.ZMotion
         }
 
         /// <summary>按设备轴配置调用正运动控制器的 DATUM 回零，并等待控制器报告完成。</summary>
-        public Task HomeAsync(CancellationToken cancellationToken)
+        public async Task HomeAsync(CancellationToken cancellationToken)
         {
-            return _card.HomeAsync(this, cancellationToken);
+            BeginMotion(false);
+            bool completed = false;
+            try
+            {
+                await _card.HomeAsync(this, cancellationToken).ConfigureAwait(false);
+                lock (_motionGate)
+                {
+                    if (_motionStopRequested) throw new OperationCanceledException("轴 " + Name + " 的回零已被停止。");
+                    MarkHomed();
+                    completed = true;
+                }
+            }
+            catch (Exception error)
+            {
+                await StopIssuedCommandAfterStartFailureAsync(error, AxisStopMode.Abort).ConfigureAwait(false);
+                throw;
+            }
+            finally
+            {
+                EndMotionOwner(completed);
+            }
         }
 
         /// <summary>以工程单位移动到指定绝对位置，并等待轴停止。</summary>
@@ -118,13 +157,28 @@ namespace MotionControl.Adapter.MotionCard.ZMotion
                 throw new ArgumentNullException(nameof(profile));
             }
 
-            double targetPosition = await _card.StartMoveAsync(
-                this,
-                position,
-                profile,
-                true,
-                cancellationToken).ConfigureAwait(false);
-            await WaitForCompletionAndStopOnFailureAsync(targetPosition, cancellationToken).ConfigureAwait(false);
+            BeginMotion(false);
+            bool completed = false;
+            try
+            {
+                double targetPosition = await _card.StartMoveAsync(
+                    this, position, profile, true, cancellationToken).ConfigureAwait(false);
+                await WaitForCompletionAndStopOnFailureAsync(targetPosition, cancellationToken).ConfigureAwait(false);
+                lock (_motionGate)
+                {
+                    if (_motionStopRequested) throw new OperationCanceledException("轴 " + Name + " 的定位已被停止。");
+                    completed = true;
+                }
+            }
+            catch (Exception error)
+            {
+                await StopIssuedCommandAfterStartFailureAsync(error, AxisStopMode.Controlled).ConfigureAwait(false);
+                throw;
+            }
+            finally
+            {
+                EndMotionOwner(completed);
+            }
         }
 
         /// <summary>以工程单位相对当前位置移动，并等待轴停止。</summary>
@@ -139,17 +193,32 @@ namespace MotionControl.Adapter.MotionCard.ZMotion
                 throw new ArgumentNullException(nameof(profile));
             }
 
-            double targetPosition = await _card.StartMoveAsync(
-                this,
-                distance,
-                profile,
-                false,
-                cancellationToken).ConfigureAwait(false);
-            await WaitForCompletionAndStopOnFailureAsync(targetPosition, cancellationToken).ConfigureAwait(false);
+            BeginMotion(false);
+            bool completed = false;
+            try
+            {
+                double targetPosition = await _card.StartMoveAsync(
+                    this, distance, profile, false, cancellationToken).ConfigureAwait(false);
+                await WaitForCompletionAndStopOnFailureAsync(targetPosition, cancellationToken).ConfigureAwait(false);
+                lock (_motionGate)
+                {
+                    if (_motionStopRequested) throw new OperationCanceledException("轴 " + Name + " 的定位已被停止。");
+                    completed = true;
+                }
+            }
+            catch (Exception error)
+            {
+                await StopIssuedCommandAfterStartFailureAsync(error, AxisStopMode.Controlled).ConfigureAwait(false);
+                throw;
+            }
+            finally
+            {
+                EndMotionOwner(completed);
+            }
         }
 
         /// <summary>按指定方向和运动曲线启动连续点动。</summary>
-        public Task StartJogAsync(
+        public async Task StartJogAsync(
             MotionDirection direction,
             AxisMotionProfile profile,
             CancellationToken cancellationToken)
@@ -164,10 +233,29 @@ namespace MotionControl.Adapter.MotionCard.ZMotion
                 throw new ArgumentNullException(nameof(profile));
             }
 
-            return _card.StartJogAsync(this, direction, profile, cancellationToken);
+            BeginMotion(true);
+            bool started = false;
+            try
+            {
+                await _card.StartJogAsync(this, direction, profile, cancellationToken).ConfigureAwait(false);
+                lock (_motionGate)
+                {
+                    if (_motionStopRequested) throw new OperationCanceledException("轴 " + Name + " 的点动已被停止。");
+                    started = true;
+                }
+            }
+            catch (Exception error)
+            {
+                await StopIssuedCommandAfterStartFailureAsync(error, AxisStopMode.Controlled).ConfigureAwait(false);
+                throw;
+            }
+            finally
+            {
+                EndMotionOwner(started);
+            }
         }
 
-        /// <summary>按指定停止方式停止轴，并等待控制卡确认轴已空闲。</summary>
+        /// <summary>按指定停止方式停止轴并确认停稳；调用方取消不会阻止停止命令。</summary>
         public async Task StopAsync(AxisStopMode stopMode, CancellationToken cancellationToken)
         {
             if (stopMode != AxisStopMode.Controlled && stopMode != AxisStopMode.Abort)
@@ -175,11 +263,22 @@ namespace MotionControl.Adapter.MotionCard.ZMotion
                 throw new ArgumentOutOfRangeException(nameof(stopMode), "轴停止方式无效。");
             }
 
-            await _card.StopAxisAsync(this, stopMode, cancellationToken).ConfigureAwait(false);
-            await _card.WaitForAxisIdleAsync(
-                this,
-                _card.StopConfirmationTimeout,
-                cancellationToken).ConfigureAwait(false);
+            BeginStop();
+            bool confirmed = false;
+            try
+            {
+                await _card.StopAxisAsync(this, stopMode, CancellationToken.None).ConfigureAwait(false);
+                using (var confirmationTimeout = new CancellationTokenSource(_card.StopConfirmationTimeout))
+                {
+                    await _card.WaitForAxisIdleAsync(
+                        this, _card.StopConfirmationTimeout, confirmationTimeout.Token).ConfigureAwait(false);
+                }
+                confirmed = true;
+            }
+            finally
+            {
+                EndStop(confirmed);
+            }
         }
 
         /// <summary>按正运动控制卡的当前状态清除该轴报警；有效限位仍触发时不会复位。</summary>
@@ -235,14 +334,9 @@ namespace MotionControl.Adapter.MotionCard.ZMotion
         {
             try
             {
-                await _card.StopAxisAsync(this, AxisStopMode.Controlled, CancellationToken.None)
-                    .ConfigureAwait(false);
                 using (var stopTimeout = new CancellationTokenSource(_card.StopConfirmationTimeout))
                 {
-                    await _card.WaitForAxisIdleAsync(
-                        this,
-                        _card.StopConfirmationTimeout,
-                        stopTimeout.Token).ConfigureAwait(false);
+                    await StopAsync(AxisStopMode.Controlled, stopTimeout.Token).ConfigureAwait(false);
                 }
             }
             catch (Exception stopError)
@@ -251,6 +345,100 @@ namespace MotionControl.Adapter.MotionCard.ZMotion
                     "正运动逻辑轴 '" + Name + "' 的运动等待失败，且受控停止未能确认完成。",
                     originalError,
                     stopError);
+            }
+        }
+
+        /// <summary>SDK 起动调用返回异常但命令可能已发出时先停止；已有停止请求由原停止流程收尾。</summary>
+        private async Task StopIssuedCommandAfterStartFailureAsync(Exception originalError, AxisStopMode stopMode)
+        {
+            lock (_motionGate)
+            {
+                if (!_motionCommandIssued || _motionStopRequested)
+                    return;
+            }
+            try
+            {
+                await StopAsync(stopMode, CancellationToken.None).ConfigureAwait(false);
+            }
+            catch (Exception stopError)
+            {
+                throw new AggregateException("正运动逻辑轴 '" + Name + "' 的动作调用失败且停止未确认。", originalError, stopError);
+            }
+        }
+
+        /// <summary>占用当前轴，拒绝重叠动作；停止操作仍可随时进入。</summary>
+        private void BeginMotion(bool continuous)
+        {
+            lock (_motionGate)
+            {
+                if (_motionOccupied || _stopsInFlight != 0)
+                    throw new InvalidOperationException("正运动轴 '" + Name + "' 的原动作或停止仍未确认收尾，请检查状态并重试停止。");
+                _motionOccupied = true;
+                _motionOwnerRunning = true;
+                _motionCommandIssued = false;
+                _continuousMotion = continuous;
+                _motionStopRequested = false;
+                _stopConfirmed = false;
+                _motionStopFailed = false;
+            }
+        }
+
+        /// <summary>在 SDK 锁内、实际发令前确认未被停止并记录命令可能已发出。</summary>
+        internal void MarkMotionCommandIssued()
+        {
+            lock (_motionGate)
+            {
+                if (!_motionOccupied || !_motionOwnerRunning || _motionStopRequested)
+                    throw new OperationCanceledException("正运动轴 '" + Name + "' 的动作在下发前已停止。");
+                _motionCommandIssued = true;
+            }
+        }
+
+        /// <summary>动作发起方完成后，仅在成功或确认停稳时归还轴占用。</summary>
+        private void EndMotionOwner(bool completed)
+        {
+            lock (_motionGate)
+            {
+                _motionOwnerRunning = false;
+                if (_stopsInFlight == 0 && !_motionStopFailed
+                    && (!_motionCommandIssued || _stopConfirmed || (completed && !_continuousMotion && !_motionStopRequested)))
+                    _motionOccupied = false;
+            }
+        }
+
+        /// <summary>登记停止请求，阻止在途动作继续下发并保留轴占用。</summary>
+        private void BeginStop()
+        {
+            lock (_motionGate)
+            {
+                _motionStopRequested = true;
+                _stopConfirmed = false;
+                _stopsInFlight++;
+            }
+        }
+
+        /// <summary>停止确认后等待原动作续体结束；失败时保留占用直到后续停止确认。</summary>
+        private void EndStop(bool confirmed)
+        {
+            lock (_motionGate)
+            {
+                _stopsInFlight--;
+                _stopConfirmed = confirmed;
+                _motionStopFailed = !confirmed;
+                if (!confirmed)
+                    _motionOccupied = true;
+                else if (_stopsInFlight == 0 && !_motionOwnerRunning)
+                    _motionOccupied = false;
+            }
+        }
+
+        /// <summary>禁止在动作或停止收尾尚未确认期间断开、修改参数或切换伺服状态。</summary>
+        internal void EnsureMotionSettled()
+        {
+            lock (_motionGate)
+            {
+                if (_motionOccupied || _stopsInFlight != 0)
+                    throw new InvalidOperationException("正运动轴 '" + Name + "' 的动作或停止尚未确认收尾，请先停止并确认停稳。");
             }
         }
 

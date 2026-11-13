@@ -12,8 +12,12 @@ namespace MotionControl.Host.Wpf
         private const string ZMotionBackend = "ZMotion";
         /// <summary>独立软件控制器后端的配置名称。</summary>
         private const string VirtualBackend = "Virtual";
+        /// <summary>雷赛 LTDMC EtherCAT 后端的配置名称。</summary>
+        private const string LeadshineBackend = "Leadshine";
+        /// <summary>固高 GEN EtherCAT 后端的配置名称。</summary>
+        private const string GoogolGenBackend = "GoogolGen";
         /// <summary>当前 Host 支持的控制器后端名称，供工程导入校验使用。</summary>
-        internal static readonly string[] SupportedBackends = { ZMotionBackend, VirtualBackend };
+        internal static readonly string[] SupportedBackends = { ZMotionBackend, VirtualBackend, LeadshineBackend, GoogolGenBackend };
 
         /// <summary>后端选择文件；缺省时始终选择原有正运动连接。</summary>
         internal const string ConfigurationPath = "Parameters/ControllerBackend.json";
@@ -53,6 +57,18 @@ namespace MotionControl.Host.Wpf
                 return new ZMotionAxisMappingCardConnection(store, machineId);
             }
 
+            if (string.Equals(settings.Backend.Trim(), LeadshineBackend, StringComparison.OrdinalIgnoreCase))
+            {
+                if (requireVirtual) throw new InvalidOperationException("默认项目只允许连接本机软件控制器。");
+                Trace.TraceInformation("运动卡后端：Leadshine（工程配置）。");
+                return new LeadshineAxisMappingCardConnection(store, machineId);
+            }
+            if (string.Equals(settings.Backend.Trim(), GoogolGenBackend, StringComparison.OrdinalIgnoreCase))
+            {
+                if (requireVirtual) throw new InvalidOperationException("默认项目只允许连接本机软件控制器。");
+                Trace.TraceInformation("运动卡后端：GoogolGen（工程配置）。");
+                return new GenAxisMappingCardConnection(store, machineId);
+            }
             if (string.Equals(settings.Backend.Trim(), VirtualBackend, StringComparison.OrdinalIgnoreCase))
             {
                 if (settings.Port < 1 || settings.Port > 65535)
@@ -61,14 +77,14 @@ namespace MotionControl.Host.Wpf
                 return new VirtualAxisMappingCardConnection(store, machineId, settings.Port);
             }
 
-            throw new InvalidOperationException("未知运动卡后端 '" + settings.Backend + "'；支持 ZMotion 和 Virtual，已拒绝启动。");
+            throw new InvalidOperationException("未知运动卡后端 '" + settings.Backend + "'；支持 ZMotion、Virtual、Leadshine 和 GoogolGen，已拒绝启动。");
         }
     }
 
     /// <summary>工程侧的控制器后端选择；虚拟连接始终限定本机。</summary>
     internal sealed class HostMotionCardBackendSettings
     {
-        /// <summary>显式选择 ZMotion 或 Virtual。</summary>
+        /// <summary>显式选择 ZMotion、Virtual、Leadshine 或 GoogolGen。</summary>
         public string Backend { get; set; }
 
         /// <summary>独立控制器本机 TCP 端口，默认 18520。</summary>

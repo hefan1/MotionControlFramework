@@ -39,7 +39,7 @@ namespace MotionControl.Host.Wpf
                 : _machineRuntime.State;
             // 现场 DI 与整机命令可能并发。复用轴映射页的安全断卡顺序，并等待
             // Host 完成连接状态同步后再保存；断卡期间不禁用停止按钮。
-            if ((_cardConnection != null && (_cardConnection.IsConnected || _cardConnection.ConnectedMotionCard != null))
+            if ((_cardConnection != null && (_cardConnection.IsConnected || _cardConnection.ConnectedMotionCard != null || HasPendingMotionCardCleanup()))
                 || (runtimeState.HasValue && runtimeState != MachineRunState.Disconnected)
                 || (_taskMonitorLauncher != null && (_taskMonitorLauncher.HasUnsettledTaskSession || _taskMonitorLauncher.IsCommandInProgress)))
             {
@@ -225,7 +225,7 @@ namespace MotionControl.Host.Wpf
                 }
             }
 
-            if (_cardConnection != null && _cardConnection.IsConnected)
+            if (_cardConnection != null && (_cardConnection.IsConnected || HasPendingMotionCardCleanup()))
             {
                 try
                 {
@@ -248,11 +248,11 @@ namespace MotionControl.Host.Wpf
             // 系统强退、异常断连、旧报警未复位或设备项目未声明时保留原记录。
             bool alarmHandoffComplete = _alarmHandoffSettled && !_shutdownRetainedBlockedEvidence
                 && (_taskMonitorLauncher == null || (!_taskMonitorLauncher.HasUnsettledTaskSession && !_taskMonitorLauncher.IsCommandInProgress))
-                && (_cardConnection == null || (!_cardConnection.IsConnected && _cardConnection.ConnectedMotionCard == null));
+                && (_cardConnection == null || (!_cardConnection.IsConnected && _cardConnection.ConnectedMotionCard == null && !HasPendingMotionCardCleanup()));
             bool defaultProjectNeverConnected = _usingSavedSimulationProject && !_savedControllerConnectionAttempted
                 && (_taskMonitorLauncher == null || (!_taskMonitorLauncher.HasUnsettledTaskSession && !_taskMonitorLauncher.IsCommandInProgress))
                 && _machineRuntime == null && (_cardConnection == null
-                    || (!_cardConnection.IsConnected && _cardConnection.ConnectedMotionCard == null));
+                    || (!_cardConnection.IsConnected && _cardConnection.ConnectedMotionCard == null && !HasPendingMotionCardCleanup()));
             _alarmContinuity?.CloseIfSettled(alarmHandoffComplete || defaultProjectNeverConnected);
             ReleaseSingleInstanceMutex();
 

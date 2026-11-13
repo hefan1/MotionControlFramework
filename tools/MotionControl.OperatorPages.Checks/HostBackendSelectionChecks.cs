@@ -18,6 +18,7 @@ namespace MotionControl.OperatorPages.Checks
         internal static void Run()
         {
             HostClearanceCompositionChecks.Run();
+            HostFailedConnectionCleanupChecks.Run();
             string root = Path.Combine(Path.GetTempPath(), "motion-backend-check-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(root);
             try

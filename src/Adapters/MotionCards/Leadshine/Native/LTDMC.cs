@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Text;
 using System.Runtime.InteropServices;
@@ -959,5 +959,11 @@ namespace MotionControl.VendorApi.Leadshine.Native
         public static extern short dmc_hcmp_get_current_state_unit(UInt16 CardNo, UInt16 hcmp, ref Int32 remained_points, ref double current_point, ref Int32 runned_points);
         [DllImport("LTDMC.dll")]
         public static extern short dmc_compare_add_point_cycle_unit(ushort CardNo, ushort cmp, double pos, ushort dir, uint bitno, uint cycle, ushort level);
+        /// <summary>读取物理 DI 电平并单独返回 SDK 错误码。</summary>
+        [DllImport("LTDMC.dll", CallingConvention = CallingConvention.StdCall)]
+        public static extern short dmc_read_inbit_ex(ushort cardNo, ushort bitNo, ref ushort status);
+        /// <summary>读取物理 DO 电平并单独返回 SDK 错误码。</summary>
+        [DllImport("LTDMC.dll", CallingConvention = CallingConvention.StdCall)]
+        public static extern short dmc_read_outbit_ex(ushort cardNo, ushort bitNo, ref ushort status);
     }
 }

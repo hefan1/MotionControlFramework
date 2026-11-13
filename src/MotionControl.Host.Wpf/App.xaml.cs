@@ -522,6 +522,8 @@ namespace MotionControl.Host.Wpf
             IDisposable lease = await HostProjectOperationGate.EnterConfigurationAsync(_configurationStore, MachineId, cancellationToken);
             try
             {
+                if (HasPendingMotionCardCleanup())
+                    throw new InvalidOperationException("控制卡原连接的清理尚未确认，不能应用硬件配置。");
                 MachineRuntime runtime = _machineRuntime;
                 if (runtime == null)
                     throw new InvalidOperationException("设备运行时尚未就绪，不能在线应用控制卡配置。");
@@ -600,6 +602,16 @@ namespace MotionControl.Host.Wpf
             await SynchronizeCardConnectionAsync();
         }
 
+        /// <summary>待清理时锁定轴映射和 IO 配置，清理后恢复原后端的编辑范围。</summary>
+        private void UpdateHardwareConfigurationAccess()
+        {
+            bool pendingCleanup = HasPendingMotionCardCleanup();
+            if (_axisMappingPage != null)
+                _axisMappingPage.SetHardwareConfigurationReadOnly(_cardConnection is VirtualAxisMappingCardConnection || pendingCleanup);
+            if (_ioMappingPage != null)
+                _ioMappingPage.IsEnabled = !pendingCleanup;
+        }
+
         /// <summary>同步连接状态；关窗断卡也须等待页面与运行时完成清理。</summary>
         private async Task SynchronizeCardConnectionAsync()
         {
@@ -614,6 +626,7 @@ namespace MotionControl.Host.Wpf
             }
 
             bool softwareController = _cardConnection is VirtualAxisMappingCardConnection;
+            UpdateHardwareConfigurationAccess();
             if (softwareController) _lastSoftwareConnectionStatus = _cardConnection.IsConnected;
             _mainWindow.SetMotionCardConnectionStatus(
                 _cardConnection.IsConnected,
@@ -829,6 +842,8 @@ namespace MotionControl.Host.Wpf
         /// <summary>更新任务文件前要求控制卡会话断开，不替人员自动断卡。</summary>
         private string GetTaskApplyBlockedReason()
         {
+            if (HasPendingMotionCardCleanup())
+                return ProjectText("控制卡原连接的清理尚未确认，请核查并重试断开。", "The previous controller session is not confirmed closed. Inspect it and retry disconnection.");
             if (_cardConnection != null && (_cardConnection.IsConnected || _cardConnection.ConnectedMotionCard != null))
                 return _mainWindow.TryFindResource("任务配置先断开会话") as string ?? "当前控制卡会话仍连接。本阶段请先在轴映射页断开会话，再应用任务文件；草稿可以随时保存。";
             return null;
@@ -1159,7 +1174,8 @@ namespace MotionControl.Host.Wpf
             // 在工程门和设备命令门内重复核对最初提交的连接身份。
             bool Current()
             {
-                return ReferenceEquals(runtime, _machineRuntime) && ReferenceEquals(source, _machineSafetyStatus)
+                return !HasPendingMotionCardCleanup()
+                    && ReferenceEquals(runtime, _machineRuntime) && ReferenceEquals(source, _machineSafetyStatus)
                     && ReferenceEquals(card, _cardConnection?.ConnectedMotionCard)
                     && connected == (_cardConnection?.IsConnected == true) && session == runtime?.ConnectionSessionId;
             }

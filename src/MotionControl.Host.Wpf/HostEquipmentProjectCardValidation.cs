@@ -9,6 +9,15 @@ namespace MotionControl.Host.Wpf
     /// <summary>用当前 Host 实际支持的连接选项检查工程卡型，不连接控制器。</summary>
     internal static class HostEquipmentProjectCardValidation
     {
+        /// <summary>按目标后端检查临时工程中的厂商配置，不加载 SDK。</summary>
+        internal static void ValidateBackendConfiguration(string backend, MachineConfigurationStore store, string machineId)
+        {
+            if (string.Equals(backend, "Leadshine", StringComparison.OrdinalIgnoreCase))
+                new LeadshineAxisMappingCardConnection(store, machineId).ValidateConfiguration();
+            else if (string.Equals(backend, "GoogolGen", StringComparison.OrdinalIgnoreCase))
+                new GenAxisMappingCardConnection(store, machineId).ValidateConfiguration();
+        }
+
         /// <summary>按目标后端核查控制卡数量、厂商、卡型、适配器及可用轴数。</summary>
         internal static string Validate(MachineProjectCardSelection selection, MachineConfigurationStore store, string machineId)
         {
@@ -20,6 +29,10 @@ namespace MotionControl.Host.Wpf
                 connection = new VirtualAxisMappingCardConnection(store, machineId, 18520);
             else if (string.Equals(selection.Backend, "ZMotion", StringComparison.OrdinalIgnoreCase))
                 connection = new ZMotionAxisMappingCardConnection(store, machineId);
+            else if (string.Equals(selection.Backend, "Leadshine", StringComparison.OrdinalIgnoreCase))
+                connection = new LeadshineAxisMappingCardConnection(store, machineId);
+            else if (string.Equals(selection.Backend, "GoogolGen", StringComparison.OrdinalIgnoreCase))
+                connection = new GenAxisMappingCardConnection(store, machineId);
             else return "未知控制器后端：" + selection.Backend;
 
             MotionCardSelectionOption card = connection.SupportedMotionCards.FirstOrDefault(item => item != null

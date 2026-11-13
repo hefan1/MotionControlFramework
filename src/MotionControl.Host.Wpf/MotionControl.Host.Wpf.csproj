@@ -15,6 +15,8 @@
     <ProjectReference Include="..\MotionControl.Framework.Runtime\MotionControl.Framework.Runtime.csproj" />
     <ProjectReference Include="..\MotionControl.Framework.Wpf\MotionControl.Framework.Wpf.csproj" />
     <ProjectReference Include="..\MotionControl.TaskEngine.MachineDevice\MotionControl.TaskEngine.MachineDevice.csproj" />
+    <ProjectReference Include="..\Adapters\MotionCards\Leadshine\Adapter\MotionControl.Adapter.MotionCard.Leadshine.csproj" />
+    <ProjectReference Include="..\Adapters\MotionCards\Googol\Gen\Adapter\MotionControl.Adapter.MotionCard.Googol.Gen.csproj" />
     <ProjectReference Include="..\Adapters\MotionCards\ZMotion\Adapter\MotionControl.Adapter.MotionCard.ZMotion.csproj" />
     <ProjectReference Include="..\Adapters\MotionCards\Virtual\Adapter\MotionControl.Adapter.MotionCard.Virtual.csproj" />
     <ProjectReference Include="..\..\tools\MotionControl.VirtualController\MotionControl.VirtualController.csproj" ReferenceOutputAssembly="false" />

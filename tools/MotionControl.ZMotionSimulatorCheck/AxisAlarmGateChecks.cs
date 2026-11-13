@@ -31,7 +31,45 @@ namespace MotionControl.ZMotionSimulatorCheck
                             throw;
                     }
                 }
-                Console.WriteLine("正运动轴报警位准入离线检查通过，未连接 SDK。");
+                var stopCheck = typeof(ZMotionCard).GetMethod("EnsureStoppedFeedback",
+                    BindingFlags.NonPublic | BindingFlags.Static);
+                var positionCheck = typeof(ZMotionCard).GetMethod("EnsureFiniteMotionPositions",
+                    BindingFlags.NonPublic | BindingFlags.Static);
+                if (stopCheck == null || positionCheck == null) throw new InvalidOperationException("找不到运动反馈准入检查。");
+                stopCheck.Invoke(null, new object[] { "X", -1, 0f });
+                positionCheck.Invoke(null, new object[] { "X", 1f, 1f });
+                ExpectInvalidFeedback(stopCheck, new object[] { "X", 0, 0f });
+                ExpectInvalidFeedback(stopCheck, new object[] { "X", 1, 0f });
+                ExpectInvalidFeedback(stopCheck, new object[] { "X", -1, float.NaN });
+                ExpectInvalidFeedback(stopCheck, new object[] { "X", -1, float.PositiveInfinity });
+                ExpectInvalidFeedback(stopCheck, new object[] { "X", -1, 0.1f });
+                ExpectInvalidFeedback(positionCheck, new object[] { "X", float.NaN, 0f });
+                ExpectInvalidFeedback(positionCheck, new object[] { "X", 0f, float.PositiveInfinity });
+                var defaultConfiguration = new ZMotionCardConfiguration();
+                defaultConfiguration.Validate();
+                var oldConfiguration = Newtonsoft.Json.JsonConvert.DeserializeObject<ZMotionCardConfiguration>(
+                    "{\"schemaVersion\":1,\"address\":\"127.0.0.1\",\"motionTimeoutMilliseconds\":120000}");
+                oldConfiguration.Validate();
+                if (oldConfiguration.ConnectPhysicalController)
+                    throw new InvalidOperationException("旧连接配置错误启用了实体控制器模式。");
+                var hardwareConfiguration = new ZMotionCardConfiguration
+                {
+                    Address = "192.0.2.10",
+                    ConnectPhysicalController = true
+                };
+                hardwareConfiguration.Validate();
+                ExpectInvalidConfiguration(new ZMotionCardConfiguration { Address = "192.0.2.10" });
+                ExpectInvalidConfiguration(new ZMotionCardConfiguration
+                {
+                    ConnectPhysicalController = true,
+                    Address = "127.0.0.1"
+                });
+                ExpectInvalidConfiguration(new ZMotionCardConfiguration
+                {
+                    ConnectPhysicalController = true,
+                    Address = "not-an-ip"
+                });
+                Console.WriteLine("正运动轴报警位和连接配置离线检查通过，未连接 SDK。");
                 return 0;
             }
             catch (Exception error)
@@ -39,6 +77,37 @@ namespace MotionControl.ZMotionSimulatorCheck
                 Console.Error.WriteLine(error);
                 return 1;
             }
+        }
+
+        /// <summary>确认运动前收到无效状态时必须保留轴名并拒绝。</summary>
+        private static void ExpectInvalidFeedback(MethodInfo method, object[] arguments)
+        {
+            try
+            {
+                method.Invoke(null, arguments);
+            }
+            catch (TargetInvocationException error)
+            {
+                if (error.InnerException is InvalidOperationException
+                    && error.InnerException.Message.Contains("X"))
+                    return;
+                throw;
+            }
+            throw new InvalidOperationException("无效运动反馈被错误接受。");
+        }
+
+        /// <summary>无效连接模式或地址必须在发起 SDK 连接之前拒绝。</summary>
+        private static void ExpectInvalidConfiguration(ZMotionCardConfiguration configuration)
+        {
+            try
+            {
+                configuration.Validate();
+            }
+            catch (InvalidOperationException)
+            {
+                return;
+            }
+            throw new InvalidOperationException("无效连接配置被错误接受。");
         }
     }
 }

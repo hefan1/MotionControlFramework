@@ -24,6 +24,32 @@ namespace MotionControl.Googol.Gen.Diagnostics
             return status;
         }
 
+        /// <summary>
+        /// 读取一根轴的实际位置和速度。结果使用控制器当前的轴位置单位和每毫秒速度，
+        /// 不默认控制器当量等于设备工程单位，不据此声明轴已停稳。
+        /// </summary>
+        public static void ReadAxisEncoderFeedback(short core, short axis, out double position, out double velocityPerMillisecond)
+        {
+            uint positionClock;
+            short positionError = GenNative.GetSingleAxisEncoderPosition(core, axis, out position, out positionClock);
+            if (positionError != 0)
+            {
+                throw new InvalidOperationException("固高 GEN 读取轴位置失败，内核 " + core + "，轴 " + axis + "，厂商错误码 " + positionError + "。");
+            }
+
+            uint velocityClock;
+            short velocityError = GenNative.GetSingleAxisEncoderVelocity(core, axis, out velocityPerMillisecond, out velocityClock);
+            if (velocityError != 0)
+            {
+                throw new InvalidOperationException("固高 GEN 读取轴速度失败，内核 " + core + "，轴 " + axis + "，厂商错误码 " + velocityError + "。");
+            }
+
+            if (double.IsNaN(position) || double.IsInfinity(position)
+                || double.IsNaN(velocityPerMillisecond) || double.IsInfinity(velocityPerMillisecond))
+            {
+                throw new InvalidOperationException("固高 GEN 轴反馈包含无效位置或速度，内核 " + core + "，轴 " + axis + "。");
+            }
+        }
         /// <summary>读取一个轴的原始状态位和控制器时钟，不修改设备状态。</summary>
         public static int ReadAxisStatus(short core, short axis, out uint clock)
         {

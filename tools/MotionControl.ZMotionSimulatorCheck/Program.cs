@@ -30,6 +30,11 @@ namespace MotionControl.ZMotionSimulatorCheck
                 return ControllerIdentityInspection.Run(args);
             }
 
+            if (args.Any(argument => string.Equals(argument, "--axis-motion-ownership-check", StringComparison.OrdinalIgnoreCase)))
+            {
+                return AxisMotionOwnershipChecks.Run();
+            }
+
             if (args.Any(argument => string.Equals(argument, "--axis-alarm-gate-check", StringComparison.OrdinalIgnoreCase)))
             {
                 return AxisAlarmGateChecks.Run();

@@ -64,6 +64,12 @@ namespace MotionControl.Host.Wpf
         /// <summary>当前由本页面连接并维护的正运动仿真器实例。</summary>
         private ZMotionCard _card;
 
+        /// <summary>连接失败但断开未确认的原始卡实例，保留至成功清理。</summary>
+        private volatile ZMotionCard _pendingCleanupCard;
+
+        /// <summary>串行化连接、待清理会话的重试和断开操作。</summary>
+        private readonly SemaphoreSlim _connectionOperationGate = new SemaphoreSlim(1, 1);
+
         /// <summary>当前连接的控制卡标识，用于把新 IO 映射应用到对应卡实例。</summary>
         private string _connectedControllerId;
 
@@ -110,6 +116,9 @@ namespace MotionControl.Host.Wpf
             _configurationStore = configurationStore;
             _machineId = machineId;
         }
+
+        /// <summary>连接失败后仍有未确认释放的原控制卡句柄。</summary>
+        public bool HasPendingCleanup { get { return _pendingCleanupCard != null; } }
 
         /// <summary>当前正运动仿真器是否保持连接。</summary>
         public bool IsConnected
@@ -169,7 +178,22 @@ namespace MotionControl.Host.Wpf
         public async Task ConnectAsync(MotionCardSettingsDocument settings, CancellationToken cancellationToken)
         {
             using (await HostProjectOperationGate.EnterConnectAsync(_configurationStore, _machineId, cancellationToken).ConfigureAwait(false))
-                await ConnectCoreAsync(settings, cancellationToken).ConfigureAwait(false);
+            {
+                await _connectionOperationGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+                try
+                {
+                    if (_pendingCleanupCard != null)
+                    {
+                        await _pendingCleanupCard.DisconnectAsync(cancellationToken).ConfigureAwait(false);
+                        _pendingCleanupCard = null;
+                    }
+                    await ConnectCoreAsync(settings, cancellationToken).ConfigureAwait(false);
+                }
+                finally
+                {
+                    _connectionOperationGate.Release();
+                }
+            }
         }
 
         /// <summary>在工程操作门内加载配置并连接控制卡。</summary>
@@ -263,7 +287,7 @@ namespace MotionControl.Host.Wpf
             }
             catch (Exception connectionError)
             {
-                if (newCard.IsConnected)
+                if (newCard.IsConnected || newCard.HasPendingConnectionCleanup)
                 {
                     try
                     {
@@ -271,8 +295,10 @@ namespace MotionControl.Host.Wpf
                     }
                     catch (Exception disconnectError)
                     {
+                        _card = null;
+                        RetainPendingCleanup(newCard);
                         throw new AggregateException(
-                            "正运动连接失败，且回收连接句柄时也发生错误。",
+                            "正运动连接失败，原控制卡会话的断开尚未确认。请核查轴停稳后重试连接或断开，重试时会先清理原会话。",
                             connectionError,
                             disconnectError);
                     }
@@ -282,8 +308,33 @@ namespace MotionControl.Host.Wpf
             }
         }
 
-        /// <summary>断开当前仿真器连接，并释放控制器句柄。</summary>
+        /// <summary>记录未确认断开的控制卡，禁止对外暴露其运动接口。</summary>
+        private void RetainPendingCleanup(ZMotionCard card)
+        {
+            _pendingCleanupCard = card;
+        }
+
+        /// <summary>断开原会话；失败时保留卡对象，供下次重试。</summary>
         public async Task DisconnectAsync(CancellationToken cancellationToken)
+        {
+            await _connectionOperationGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                if (_pendingCleanupCard != null)
+                {
+                    await _pendingCleanupCard.DisconnectAsync(cancellationToken).ConfigureAwait(false);
+                    _pendingCleanupCard = null;
+                }
+                await DisconnectCoreAsync(cancellationToken).ConfigureAwait(false);
+            }
+            finally
+            {
+                _connectionOperationGate.Release();
+            }
+        }
+
+        /// <summary>安全断开正常连接，并在成功后清除配置快照。</summary>
+        private async Task DisconnectCoreAsync(CancellationToken cancellationToken)
         {
             if (_card == null)
             {

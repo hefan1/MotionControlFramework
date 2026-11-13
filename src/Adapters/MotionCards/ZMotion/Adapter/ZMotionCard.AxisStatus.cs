@@ -41,6 +41,11 @@ namespace MotionControl.Adapter.MotionCard.ZMotion
                     "读取轴运动状态",
                     axis.Name);
 
+                if (idle != 0 && idle != -1)
+                {
+                    throw new InvalidOperationException("正运动逻辑轴 '" + axis.Name
+                        + "' 返回未知的运动状态：" + idle + "。");
+                }
                 var statusBits = ReadAxisStatusBits(handle, axis, "读取轴状态字");
                 bool? originInputActive = ReadOriginInputActive(handle, axis);
                 var activeAlarmBits = statusBits & ActiveAlarmStatusMask;

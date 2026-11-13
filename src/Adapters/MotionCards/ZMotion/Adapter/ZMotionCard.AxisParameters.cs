@@ -118,6 +118,7 @@ namespace MotionControl.Adapter.MotionCard.ZMotion
                 foreach (var axis in _axesByNumber.Values)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
+                    axis.EnsureMotionSettled();
                     EnsureAxisIdle(handle, axis);
                     axis.Configuration.ValidateHomeParameters();
                     ApplyAxisParameters(handle, axis.Configuration, cancellationToken);
@@ -193,6 +194,7 @@ namespace MotionControl.Adapter.MotionCard.ZMotion
                 foreach (KeyValuePair<int, ZMotionAxis> item in _axesByNumber)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
+                    item.Value.EnsureMotionSettled();
                     EnsureAxisIdle(handle, item.Key, configurationsByNumber[item.Key].Name);
                 }
 

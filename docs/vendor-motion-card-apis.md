@@ -12,7 +12,7 @@
 
 ## 当前适配器进度
 
-正运动已有独立的 `MotionControl.Adapter.MotionCard.ZMotion` 适配器，仅支持 ZDevelop 离线仿真器：连接地址固定为 `127.0.0.1`，并且连接后必须确认身份为 `VPLC5xx-Simu`。轴参数需显式应用；仿真回零只清零指令坐标。Leadshine 与 ADLINK 仍只有 API 声明，没有可运行的卡适配器。
+正运动适配器默认仅连接本机 ZDevelop 仿真控制器并检查控制器身份；新增的实体网口连接需要显式配置，尚未经过实体设备验证。仿真回零与实体回零分别处理。雷赛 LTDMC 总线适配器及 Host 配置入口已经编写；固高 GEN 已有 Host 选择入口，但连接和运动因安全条件尚不能确认而明确拒绝。两者均尚未经过对应厂商 SDK 或控制器的动态验证，不能视为已完成现场适配。ADLINK 仍只有 API 声明。
 
 正运动适配器的逻辑 DI/DO 映射使用单个物理 IO 点号，读写调用单点 `ZAux_Direct_GetIn`、`ZAux_Direct_GetOp` 和 `ZAux_Direct_SetOp`。不同参考项目对端口分组的封装方式不完全一致，首期适配器依照厂商 API 单点调用及当前参考实现，具体硬件点号仍需按控制器 IO 表核对。
 
@@ -20,7 +20,7 @@
 
 需要核对可用网口控制器的 SDK 身份时，可显式运行 tools/MotionControl.ZMotionSimulatorCheck/bin/Release/net48/MotionControl.ZMotionSimulatorCheck.exe --controller-identity <IPv4地址>。工具仅为本次检查打开一个 SDK 句柄、读取控制器类型、版本及标识，并关闭本次句柄。它不会主动改变其他程序的句柄，也不发送轴、参数或 IO 命令。检查前应确认控制器允许新的 SDK 连接，保留当前设备会话及状态；如无法确认连接不会干扰其他应用，应在隔离测试环境使用。
 
-返回成功只证明该进程使用当前 DLL 读取到控制器身份，不代表已核验总线、从站、轴、运动或 IO 功能，也不会改变正式 Host 的仿真连接限制。必须先按 SDK 要求部署对应的 zauxdll.dll 和 zmotion.dll，失败时保留 SDK 错误或异常信息；检查只接受单独的该选项和 IPv4 地址。
+返回成功只证明该进程使用当前 DLL 读取到控制器身份，不代表已核验总线、从站、轴、运动或 IO 功能，也不会自动启用正式 Host 的实体控制器连接。必须先按 SDK 要求部署对应的 zauxdll.dll 和 zmotion.dll，失败时保留 SDK 错误或异常信息；检查只接受单独的该选项和 IPv4 地址。
 
 ## 控制卡 DI/DO 数量查询
 

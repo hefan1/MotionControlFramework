@@ -36,6 +36,12 @@ namespace MotionControl.OperatorPages.Checks
             var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
             app.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("/MotionControl.Host.Wpf;component/Localization/Strings.zh-CN.xaml", UriKind.Relative) });
             int failures = 0;
+            if (args.Length == 1 && args[0] == "--failed-connection-cleanup")
+            {
+                Check("连接失败后保留待清理会话", HostFailedConnectionCleanupChecks.Run, ref failures);
+                app.Shutdown();
+                return failures == 0 ? 0 : 1;
+            }
             // 专项入口仅用于快速复现同一正式页面的装载/关闭行为，完整检查也始终执行它。
             if (args.Length == 1 && args[0] == "--shutdown-retry")
             {

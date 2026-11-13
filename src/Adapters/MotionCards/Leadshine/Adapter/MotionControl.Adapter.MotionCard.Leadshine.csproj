@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>MotionControl.Adapter.MotionCard.Leadshine</AssemblyName>
+    <RootNamespace>MotionControl.Adapter.MotionCard.Leadshine</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\..\MotionControl.Framework.Contracts\MotionControl.Framework.Contracts.csproj" />
+    <ProjectReference Include="..\MotionControl.VendorApi.Leadshine.csproj" />
+  </ItemGroup>
+</Project>

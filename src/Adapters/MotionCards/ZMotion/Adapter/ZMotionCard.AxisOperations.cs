@@ -26,6 +26,13 @@ namespace MotionControl.Adapter.MotionCard.ZMotion
                 {
                     var handle = GetConnectedHandle();
                     EnsureAxisParametersApplied(axis);
+                    axis.EnsureMotionSettled();
+                    EnsureAxisIdle(handle, axis);
+                    if (enabled)
+                    {
+                        int statusBits = ReadAxisStatusBits(handle, axis, "读取伺服使能前轴报警状态");
+                        EnsureNoActiveAxisAlarm(axis.Name, statusBits, "使能伺服");
+                    }
                     CheckResult(
                         zmcaux.ZAux_Direct_SetAxisEnable(handle, axis.AxisNumber, enabled ? 1 : 0),
                         enabled ? "使能伺服" : "关闭伺服",
@@ -44,7 +51,7 @@ namespace MotionControl.Adapter.MotionCard.ZMotion
                     var handle = GetConnectedHandle();
                     axis.Configuration.ValidateHomeParameters();
                     EnsureAxisParametersApplied(axis);
-                    EnsureAxisIdle(handle, axis);
+                    EnsureAxisReadyForMotion(handle, axis);
                     int datumInputNumber = ReadDatumInputNumber(handle, axis);
                     if (datumInputNumber < 0)
                     {
@@ -58,6 +65,8 @@ namespace MotionControl.Adapter.MotionCard.ZMotion
                     EnsureNoActiveAxisAlarm(axis.Name, homeStatusBits, "回零");
                     axis.ClearHomedState();
                     SetHomeProfile(handle, axis);
+                    cancellationToken.ThrowIfCancellationRequested();
+                    axis.MarkMotionCommandIssued();
                     CheckResult(
                         zmcaux.ZAux_Direct_Single_Datum(
                             handle,
@@ -71,7 +80,6 @@ namespace MotionControl.Adapter.MotionCard.ZMotion
             try
             {
                 await WaitForHomingAsync(axis, cancellationToken).ConfigureAwait(false);
-                axis.MarkHomed();
             }
             catch (OperationCanceledException cancellationError)
             {
@@ -98,6 +106,7 @@ namespace MotionControl.Adapter.MotionCard.ZMotion
                 lock (_nativeLock)
                 {
                     var handle = GetConnectedHandle();
+                    axis.EnsureMotionSettled();
                     EnsureAxisIdle(handle, axis);
 
                     var statusBeforeReset = ReadAxisStatusBits(handle, axis, "读取报警复位前轴状态");
@@ -188,6 +197,12 @@ namespace MotionControl.Adapter.MotionCard.ZMotion
                 {
                     var handle = GetConnectedHandle();
                     EnsureAxisParametersApplied(axis);
+                    if (_configuration.ConnectPhysicalController && !axis.IsHomed)
+                    {
+                        throw new InvalidOperationException(
+                            "正运动逻辑轴 '" + axis.Name + "' 尚未在本次连接中确认回零，禁止定位。");
+                    }
+
                     if (axis.RequiresHomingAfterLimitAlarm)
                     {
                         throw new InvalidOperationException(
@@ -196,6 +211,7 @@ namespace MotionControl.Adapter.MotionCard.ZMotion
                     }
 
                     EnsureServoEnabled(handle, axis);
+                    EnsureAxisReadyForMotion(handle, axis);
 
                     double targetPosition = positionOrDistance;
                     if (!absolute)
@@ -213,6 +229,8 @@ namespace MotionControl.Adapter.MotionCard.ZMotion
                     EnsureNoActiveAxisAlarm(axis.Name, moveStatusBits, "定位");
                     SetMotionProfile(handle, axis, profile.Speed, profile.Acceleration, profile.Deceleration);
 
+                    cancellationToken.ThrowIfCancellationRequested();
+                    axis.MarkMotionCommandIssued();
                     int result = absolute
                         ? zmcaux.ZAux_Direct_Single_MoveAbs(handle, axis.AxisNumber, (float)positionOrDistance)
                         : zmcaux.ZAux_Direct_Single_Move(handle, axis.AxisNumber, (float)positionOrDistance);
@@ -336,6 +354,7 @@ namespace MotionControl.Adapter.MotionCard.ZMotion
                 {
                     var handle = GetConnectedHandle();
                     EnsureAxisParametersApplied(axis);
+                    EnsureAxisReadyForMotion(handle, axis);
                     var statusBits = ReadAxisStatusBits(handle, axis, "读取点动前限位状态");
                     var positiveLimitMask = PositiveHardLimitMask | PositiveSoftLimitMask;
                     var negativeLimitMask = NegativeHardLimitMask | NegativeSoftLimitMask;
@@ -384,6 +403,8 @@ namespace MotionControl.Adapter.MotionCard.ZMotion
                         jogSpeed,
                         profile.Acceleration,
                         profile.Deceleration);
+                    cancellationToken.ThrowIfCancellationRequested();
+                    axis.MarkMotionCommandIssued();
                     CheckResult(
                         zmcaux.ZAux_Direct_Single_Vmove(
                             handle,
@@ -481,6 +502,17 @@ namespace MotionControl.Adapter.MotionCard.ZMotion
                     if (feedback.AlarmActive || !feedback.ServoEnabled)
                         throw new InvalidOperationException("正运动逻辑轴 '" + axis.Name
                             + "' 回零结束时存在报警或伺服未使能，不能确认回零成功。");
+                    // 总线控制器的控制器方式回零可能只清零 DPOS。不能将未建立的实际反馈坐标标记为已回零。
+                    if (_configuration.ConnectPhysicalController
+                        && (double.IsNaN(feedback.Position) || double.IsInfinity(feedback.Position)
+                            || Math.Abs(feedback.Position) > axis.Configuration.PositionTolerance
+                            || !feedback.CommandPosition.HasValue
+                            || double.IsNaN(feedback.CommandPosition.Value) || double.IsInfinity(feedback.CommandPosition.Value)
+                            || Math.Abs(feedback.CommandPosition.Value) > axis.Configuration.PositionTolerance))
+                    {
+                        throw new InvalidOperationException("正运动逻辑轴 '" + axis.Name
+                            + "' 回零结束后实际反馈位置未确认在零点容差内，禁止确认回零完成。请核对总线回零模式和编码器坐标。");
+                    }
                     return;
                 }
 
@@ -546,13 +578,9 @@ namespace MotionControl.Adapter.MotionCard.ZMotion
         {
             try
             {
-                await StopAxisAsync(axis, AxisStopMode.Abort, CancellationToken.None).ConfigureAwait(false);
                 using (var stopTimeout = new CancellationTokenSource(StopConfirmationTimeoutMilliseconds))
                 {
-                    await WaitForAxisIdleAsync(
-                        axis,
-                        StopConfirmationTimeoutMilliseconds,
-                        stopTimeout.Token).ConfigureAwait(false);
+                    await axis.StopAsync(AxisStopMode.Abort, stopTimeout.Token).ConfigureAwait(false);
                 }
             }
             catch (Exception stopError)
@@ -589,10 +617,44 @@ namespace MotionControl.Adapter.MotionCard.ZMotion
                 zmcaux.ZAux_Direct_GetIfIdle(handle, axisNumber, ref idle),
                 "确认轴空闲",
                 axisName);
-            if (idle == 0)
+            float velocity = 0;
+            CheckResult(
+                zmcaux.ZAux_Direct_GetMspeed(handle, axisNumber, ref velocity),
+                "确认轴速度",
+                axisName);
+            EnsureStoppedFeedback(axisName, idle, velocity);
+        }
+
+        /// <summary>确认停止标志及速度反馈有效，未知或仍在运动时拒绝。</summary>
+        private static void EnsureStoppedFeedback(string axisName, int idle, float velocity)
+        {
+            if (idle != -1 || float.IsNaN(velocity) || float.IsInfinity(velocity)
+                || Math.Abs(velocity) > AxisStatus.StoppedVelocityTolerance)
             {
-                throw new InvalidOperationException(
-                    "正运动物理轴 '" + axisName + "' 正在运动，不能应用参数或清零坐标。");
+                throw new InvalidOperationException("正运动轴 '" + axisName + "' 未确认停稳，操作已拒绝。");
+            }
+        }
+
+        /// <summary>下发定位或点动前读取实时停止状态及指令、反馈位置。</summary>
+        private void EnsureAxisReadyForMotion(IntPtr handle, ZMotionAxis axis)
+        {
+            EnsureAxisIdle(handle, axis);
+            float actualPosition = 0;
+            float commandPosition = 0;
+            CheckResult(zmcaux.ZAux_Direct_GetMpos(handle, axis.AxisNumber, ref actualPosition),
+                "运动前读取反馈位置", axis.Name);
+            CheckResult(zmcaux.ZAux_Direct_GetDpos(handle, axis.AxisNumber, ref commandPosition),
+                "运动前读取指令位置", axis.Name);
+            EnsureFiniteMotionPositions(axis.Name, actualPosition, commandPosition);
+        }
+
+        /// <summary>未知或无效的位置不能用于定位和点动的准入。</summary>
+        private static void EnsureFiniteMotionPositions(string axisName, float actualPosition, float commandPosition)
+        {
+            if (float.IsNaN(actualPosition) || float.IsInfinity(actualPosition)
+                || float.IsNaN(commandPosition) || float.IsInfinity(commandPosition))
+            {
+                throw new InvalidOperationException("正运动轴 '" + axisName + "' 的位置反馈无效，运动已拒绝。");
             }
         }
 

@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>MotionControl.Adapter.MotionCard.Googol.Gen</AssemblyName>
+    <RootNamespace>MotionControl.Adapter.MotionCard.Googol.Gen</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\VendorApi\MotionControl.VendorApi.Googol.Gen.csproj" />
+    <ProjectReference Include="..\..\..\..\..\MotionControl.Framework.Contracts\MotionControl.Framework.Contracts.csproj" />
+  </ItemGroup>
+</Project>

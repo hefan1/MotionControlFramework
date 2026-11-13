@@ -27,7 +27,8 @@ namespace MotionControl.Host.Wpf
                     HostEquipmentSelection.SupportedDefinitions, HostMotionCardBackendSelection.SupportedBackends,
                     HostEquipmentSelection.EquipmentProjectParameterPaths,
                     selection => HostEquipmentProjectCardValidation.Validate(selection, _configurationStore, MachineId),
-                    MotionControl.TaskEngine.MachineDevice.MachineTaskDevice.ExecutionCapabilities);
+                    MotionControl.TaskEngine.MachineDevice.MachineTaskDevice.ExecutionCapabilities,
+                    HostEquipmentProjectCardValidation.ValidateBackendConfiguration);
             return _equipmentProjectService;
         }
 
@@ -73,9 +74,21 @@ namespace MotionControl.Host.Wpf
             }
         }
 
+        /// <summary>原控制卡连接清理未确认时阻止工程、任务应用和关窗。</summary>
+        private bool HasPendingMotionCardCleanup()
+        {
+            var zmotion = _cardConnection as ZMotionAxisMappingCardConnection;
+            if (zmotion != null) return zmotion.HasPendingCleanup;
+            var leadshine = _cardConnection as LeadshineAxisMappingCardConnection;
+            if (leadshine != null) return leadshine.HasPendingCleanup;
+            var googol = _cardConnection as GenAxisMappingCardConnection;
+            return googol != null && googol.HasPendingCleanup;
+        }
+
         /// <summary>读取当前门禁；调用方将任何未预期的读取异常转换为禁止应用。</summary>
         private string ReadEquipmentProjectApplyBlockedReason(bool applying)
         {
+            if (HasPendingMotionCardCleanup()) return ProjectText("控制卡原连接的清理尚未确认，请核查并重试断开。", "The previous controller session is not confirmed closed. Inspect it and retry disconnection.");
             if (_equipmentProjectRestartRequired) return ProjectText("设备工程已经变更，请先关闭并重新打开软件。", "Equipment project changed. Close and reopen the application.");
             if (_cardConnection == null || _mainWindow == null || _machineRecoveryCoordinator == null)
                 return ProjectText("设备连接或恢复状态尚未就绪，不能应用工程。", "Connection or recovery status is not available; the project cannot be applied.");
