@@ -491,8 +491,18 @@ namespace MotionControl.Adapter.MotionCard.ZMotion
                         axis.Name);
                 }
 
-                if (idle != 0
-                    && (homeStatus == HomeStatusSucceeded || homeStatus == HomeStatusCompleted))
+                if (idle != 0 && idle != -1)
+                {
+                    throw new InvalidOperationException("正运动逻辑轴 '" + axis.Name
+                        + "' 的回零运动状态无法识别：" + idle + "。");
+                }
+                if (homeStatus != 0 && homeStatus != HomeStatusSucceeded)
+                {
+                    throw new InvalidOperationException("正运动逻辑轴 '" + axis.Name
+                        + "' 的回零结果无法识别：" + homeStatus + "。");
+                }
+
+                if (HasObservedHomingSucceeded(observedMotion, idle, homeStatus))
                 {
                     // HOMESTATUS 是回零过程结果，还需用同一轴实际速度和报警反馈确认停止。
                     AxisStatus feedback = await ReadAxisStatusAsync(axis, cancellationToken).ConfigureAwait(false);
@@ -550,6 +560,12 @@ namespace MotionControl.Adapter.MotionCard.ZMotion
 
                 await Task.Delay(PollIntervalMilliseconds, cancellationToken).ConfigureAwait(false);
             }
+        }
+
+        /// <summary>本次回零观察到运动且控制器报告空闲、回零成功后，才允许继续核验实际停稳。</summary>
+        private static bool HasObservedHomingSucceeded(bool observedMotion, int idle, uint homeStatus)
+        {
+            return observedMotion && idle == -1 && homeStatus == HomeStatusSucceeded;
         }
 
         /// <summary>把该轴配置的回零搜索速度、爬行速度和加减速度写入控制器。</summary>

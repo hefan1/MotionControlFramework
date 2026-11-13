@@ -45,6 +45,7 @@ namespace MotionControl.ZMotionSimulatorCheck
                 ExpectInvalidFeedback(stopCheck, new object[] { "X", -1, 0.1f });
                 ExpectInvalidFeedback(positionCheck, new object[] { "X", float.NaN, 0f });
                 ExpectInvalidFeedback(positionCheck, new object[] { "X", 0f, float.PositiveInfinity });
+                CheckHomingCompletionFeedback();
                 var defaultConfiguration = new ZMotionCardConfiguration();
                 defaultConfiguration.Validate();
                 var oldConfiguration = Newtonsoft.Json.JsonConvert.DeserializeObject<ZMotionCardConfiguration>(
@@ -77,6 +78,31 @@ namespace MotionControl.ZMotionSimulatorCheck
                 Console.Error.WriteLine(error);
                 return 1;
             }
+        }
+
+        /// <summary>离线检查回零结果必须属于本次已观察到运动的操作。</summary>
+        private static void CheckHomingCompletionFeedback()
+        {
+            var completionCheck = typeof(ZMotionCard).GetMethod("HasObservedHomingSucceeded",
+                BindingFlags.NonPublic | BindingFlags.Static);
+            if (completionCheck == null)
+                throw new InvalidOperationException("回零完成尚未核对本次运动启动，旧的空闲成功状态可能被误认。");
+
+            ExpectHomingCompletion(completionCheck, false, -1, 1, false);
+            ExpectHomingCompletion(completionCheck, true, 0, 1, false);
+            ExpectHomingCompletion(completionCheck, true, -1, 0, false);
+            ExpectHomingCompletion(completionCheck, true, -1, 2, false);
+            ExpectHomingCompletion(completionCheck, true, 1, 1, false);
+            ExpectHomingCompletion(completionCheck, true, -1, 1, true);
+        }
+
+        /// <summary>确认每组真实状态值只在本次运动和成功结果均成立时通过。</summary>
+        private static void ExpectHomingCompletion(MethodInfo method, bool observedMotion, int idle, uint status, bool expected)
+        {
+            bool actual = (bool)method.Invoke(null, new object[] { observedMotion, idle, status });
+            if (actual != expected)
+                throw new InvalidOperationException("回零完成判定错误：本次运动=" + observedMotion
+                    + "，空闲=" + idle + "，结果=" + status + "。");
         }
 
         /// <summary>确认运动前收到无效状态时必须保留轴名并拒绝。</summary>

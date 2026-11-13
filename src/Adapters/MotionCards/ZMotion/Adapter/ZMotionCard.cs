@@ -91,8 +91,6 @@ namespace MotionControl.Adapter.MotionCard.ZMotion
         private const int StopConfirmationTimeoutMilliseconds = 5000;
         /// <summary>正运动 DATUM 返回的成功状态编号。</summary>
         private const uint HomeStatusSucceeded = 1;
-        /// <summary>正运动 DATUM 返回的完成状态编号。</summary>
-        private const uint HomeStatusCompleted = 2;
 
         /// <summary>保护原生句柄访问，避免连接、断开与 API 调用并发冲突。</summary>
         private readonly object _nativeLock = new object();
