@@ -26,6 +26,12 @@ DO 通过 `GTN_GetEcatRawData` 与 `GTN_SetEcatRawData` 访问控制器输出 PD
 轴映射页通道必须与专属配置中的 GEN 实际轴号完全相同，适配器不会自动加一；GEN 轴号范围为 1 至 64，而当前页面通道从 0 开始并受配置数量限制，因此通道 0 无效、轴号 64 在当前页面不能配置。工程导入和连接前会离线核对映射，但配置通过不代表控制器绑定、单位或安全性已经验证。连接功能目前被上述全局关闭门禁拒绝；将来解除门禁前还须验证其他内核及未映射轴的安全状态。
 
 有数字输出的工程须在专属 JSON 中提供 `outputs`，例如 `[{"name":"Lamp","pdoByteOffset":10,"bit":0}]`。示例地址仅用于说明格式。按工程的实际 ENI 输出映像填写绝对字节偏移，有效电平沿用 `IoMapping.json`。同一字节可映射不同位，每个逻辑输出与 PDO 位须唯一对应。无输出的旧工程可以省略 `outputs`。
+## 规划器绑定与关闭范围的资料核对
+
+- [LDED_Controler 的 SDK 头文件](https://github.com/Zeezy1/LDED_Controler/blob/92782fb369bc4839ba5341f4c1b3535103af79e3/gts.h)声明 `GTN_GetAxisConfig`，返回的 `TAxisConfig` 含 `prfMap`、`encMap` 及各自的当量参数。[MotionEasy 的结构声明](https://github.com/q510130010q/MotionEasy/blob/05d89a4b8dc2dd597045a3b09fc1a56d77f4e83d/GenMotionEasyCpp/include/GenMotionEasyCpp/GtnTypes.h#L100)和[原生调用](https://github.com/q510130010q/MotionEasy/blob/05d89a4b8dc2dd597045a3b09fc1a56d77f4e83d/GenMotionEasyCpp/src/GenMotionEasyCpp_export.cpp)提供交叉参考。本地参考工程的 x86 `gen.dll` 也导出此函数。公开的 [GTS 配置样例](https://github.com/HSF721/test_interpolation/blob/a8643a3ce8349ee304948a6f05e25a99a5bc75b7/3_axis.cfg)按轴使用 `0x1`、`0x2`、`0x4` 等映射值，支持将其作为位掩码的验证假设。接入前须用目标 GEN SDK 核对结构体布局、每内核的位序，以及同一规划器是否影响其他轴。
+- 本地参考库导出 `GTN_GetResMax`、`GTN_GetResCount` 和 `GTN_GetMcEcatAxisNum`。[SolutionProber2](https://github.com/bodomliu/SolutionProber2/blob/5ac6e3691240eae12c649fc223afdd12b760fbc8/MotionLibrary/Motion.cs)分别读取内核 1、2 的轴资源上限。[固高 GEN 补充指令手册](https://www.googoltech.com.cn/Uploads/file/20240611/20240611112033_15429.pdf)区分单核与双核系列，并说明 `GTN_GetMcAxisGap` 可识别占位轴以及控制卡轴号对应的驱动器轴号。关闭核对需要覆盖实际存在的内核和未映射到设备工程的轴。资源上限、EtherCAT 伺服轴数及有效轴号分别核对，存在占位轴时不能按伺服轴数假设通道连续。
+- [MotionEasy 的关闭方法](https://github.com/q510130010q/MotionEasy/blob/05d89a4b8dc2dd597045a3b09fc1a56d77f4e83d/GenMotionEasyCpp/src/MotionControlManager.cpp)发送固定掩码的停止命令。[6931-Magneticflux 的 GEN 关闭方法](https://github.com/J-HuaQin/6931-Magneticflux/blob/675d8626bc891b5109ca0046013770690b5c049a/SDK/BoardSDK/Googol/Gen/GenCard.cs)依次终止 EtherCAT 通讯并关闭 SDK。这两个示例没有覆盖全卡停稳回读。现有门禁保留，待对目标 SDK 核实内核、有效轴枚举及关闭后的连接和输出行为。
+
 ## 下一步所需资料
 
 - 目标控制器的完整型号、固件和连接方式，确认所属的 SDK/API 家族。
