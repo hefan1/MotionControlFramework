@@ -168,7 +168,10 @@ namespace MotionControl.VirtualAdapter.Checks
 
                 axis.MoveAbsoluteAsync(1, profile, token).GetAwaiter().GetResult();
                 AxisStatus atTarget = axis.ReadStatusAsync(token).GetAwaiter().GetResult();
-                if (Math.Abs(atTarget.Position - 1) > definition.PositionTolerance || atTarget.Moving)
+                if (!atTarget.HasReachedPositionFeedback(1, definition.PositionTolerance)
+                    || atTarget.HasReachedPositionFeedback(2, definition.PositionTolerance)
+                    || atTarget.HasReachedPositionFeedback(2, double.PositiveInfinity)
+                    || atTarget.HasReachedPositionFeedback(double.NaN, definition.PositionTolerance))
                     throw new Exception("绝对定位后的真实轴反馈不符合目标。");
                 axis.MoveRelativeAsync(-0.5, profile, token).GetAwaiter().GetResult();
                 AxisStatus afterRelative = axis.ReadStatusAsync(token).GetAwaiter().GetResult();

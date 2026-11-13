@@ -98,5 +98,23 @@ namespace MotionControl.Framework.Contracts.Motion
             return !Moving && !double.IsNaN(Velocity) && !double.IsInfinity(Velocity)
                 && System.Math.Abs(Velocity) <= StoppedVelocityTolerance;
         }
+
+        /// <summary>
+        /// 用同一次反馈确认轴已停稳且实际位置在目标容差内。位置、目标和容差使用该轴的工程单位。
+        /// 容差必须是有限的非负数。伺服、报警和厂商附加完成条件由调用方核对。
+        /// </summary>
+        public bool HasReachedPositionFeedback(double targetPosition, double positionTolerance)
+        {
+            if (!HasStoppedMotionFeedback()
+                || double.IsNaN(Position) || double.IsInfinity(Position)
+                || double.IsNaN(targetPosition) || double.IsInfinity(targetPosition)
+                || double.IsNaN(positionTolerance) || double.IsInfinity(positionTolerance)
+                || positionTolerance < 0)
+            {
+                return false;
+            }
+
+            return System.Math.Abs(Position - targetPosition) <= positionTolerance;
+        }
     }
 }

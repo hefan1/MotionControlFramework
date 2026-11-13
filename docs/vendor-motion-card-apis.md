@@ -24,6 +24,12 @@
 
 这些数值是控制器和已扫描节点的能力信息，不会自动生成 `IoMapping.json` 通道，也不把“最大支持数”误当成当前接线数。可参考正运动[RTSys 使用手册](https://file.zmotion.com.cn/upload/RTSys%E4%BD%BF%E7%94%A8%E6%89%8B%E5%86%8CV1.3.1.pdf)中 `?*MAX` 规格字段说明，以及[PC 函数库编程手册](https://www.zmotion.com.cn/upload/ZMotion%20PC%E5%87%BD%E6%95%B0%E5%BA%93%E7%BC%96%E7%A8%8B%E6%89%8B%E5%86%8CV2.1.2.pdf)中总线节点查询函数说明。具体型号或固件若不支持这些查询，页面会报告读取状态，不改变映射配置。
 
+## 定位完成与后端接入
+
+Virtual 和正运动共用 AxisStatus.HasReachedPositionFeedback，通过同一次有效回读确认停稳和实际位置到位。各适配器负责发令前的本卡检查、读回状态、超时和失败停车。正运动另核对指令位置、脉冲分辨率及运动启动反馈。IO 读取故障要带回原始错误，低电平必须来自成功读取。
+
+新增厂商适配器时，Host 显式选择后端，设备项目沿用逻辑轴、逻辑 IO 和工程单位。先使用 tools/Verify-ControllerApi.ps1 验证现有 Virtual 路径，再针对选定卡型与 SDK 核对连接、使能、报警、回零、定位、停止和 IO。雷赛 LTDMC 与固高 GTS 的函数和行为需按目标卡型确认。
+
 ## 接入边界
 
 ```text

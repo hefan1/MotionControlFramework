@@ -130,7 +130,7 @@ namespace MotionControl.Adapter.MotionCard.Virtual
                         if (double.IsNaN(status.Position) || double.IsInfinity(status.Position))
                             throw new InvalidOperationException("轴 " + Name + " 位置反馈无效，不能确认动作完成。");
                         if (homing && !status.Homed) throw new InvalidOperationException("轴 " + Name + " 回零未完成。");
-                        if (target.HasValue && Math.Abs(status.Position - target.Value) > _definition.PositionTolerance)
+                        if (target.HasValue && !status.HasReachedPositionFeedback(target.Value, _definition.PositionTolerance))
                             throw new InvalidOperationException("轴 " + Name + " 停止但未到目标位置。");
                         return;
                     }

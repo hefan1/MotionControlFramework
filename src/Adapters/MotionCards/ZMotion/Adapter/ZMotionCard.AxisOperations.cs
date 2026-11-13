@@ -258,9 +258,7 @@ namespace MotionControl.Adapter.MotionCard.ZMotion
                     bool targetReached = Math.Abs(commandPosition - (double)(float)targetPosition)
                         <= commandPositionTolerance;
                     double feedbackPositionError = Math.Abs(status.Position - targetPosition);
-                    bool feedbackWithinTolerance = feedbackPositionError <= axis.Configuration.PositionTolerance;
-
-                    if (status.HasStoppedMotionFeedback() && targetReached && feedbackWithinTolerance)
+                    if (targetReached && status.HasReachedPositionFeedback(targetPosition, axis.Configuration.PositionTolerance))
                     {
                         return;
                     }
