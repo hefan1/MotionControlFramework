@@ -27,13 +27,24 @@ namespace MotionControl.Adapter.MotionCard.Googol.Gen
         private readonly ReadOnlyCollection<IAxis> _axes;
         /// <summary>按逻辑名称访问的 EtherCAT 从站输入。</summary>
         private readonly Dictionary<string, GenInputConfiguration> _inputs;
+        /// <summary>按逻辑名称访问的输出 PDO 位配置快照。</summary>
+        private readonly Dictionary<string, GenOutputConfiguration> _outputs;
         /// <summary>本实例是否持有已建立的连接。</summary>
         private bool _connected;
         /// <summary>连接失败后 SDK 关闭失败时保留未确认会话。</summary>
         private bool _closePending;
 
-        /// <summary>创建固高 GEN 控制卡，轴映射及反馈比例须来自已确认的设备配置。</summary>
-        public GenMotionCard(string controllerId, short channel, short parameter, short core, IEnumerable<GenAxisConfiguration> axes, IEnumerable<GenInputConfiguration> inputs = null)
+        /// <summary>创建不使用数字输出的 GEN 控制卡，保留既有调用入口。</summary>
+        public GenMotionCard(string controllerId, short channel, short parameter, short core,
+            IEnumerable<GenAxisConfiguration> axes, IEnumerable<GenInputConfiguration> inputs = null)
+            : this(controllerId, channel, parameter, core, axes, inputs, null)
+        {
+        }
+
+        /// <summary>创建固高 GEN 控制卡，轴、反馈比例和输出 PDO 地址来自设备配置。</summary>
+        public GenMotionCard(string controllerId, short channel, short parameter, short core,
+            IEnumerable<GenAxisConfiguration> axes, IEnumerable<GenInputConfiguration> inputs,
+            IEnumerable<GenOutputConfiguration> outputs)
         {
             if (string.IsNullOrWhiteSpace(controllerId)) throw new ArgumentException("控制卡标识不能为空。", nameof(controllerId));
             if (core <= 0) throw new ArgumentOutOfRangeException(nameof(core), "固高 GEN 内核编号必须为正数。");
@@ -104,6 +115,22 @@ namespace MotionControl.Adapter.MotionCard.Googol.Gen
                     ByteOffset = input.ByteOffset,
                     Bit = input.Bit,
                     ActiveHigh = input.ActiveHigh
+                });
+            }
+            _outputs = new Dictionary<string, GenOutputConfiguration>(StringComparer.OrdinalIgnoreCase);
+            var outputBits = new HashSet<int>();
+            foreach (var output in outputs ?? Enumerable.Empty<GenOutputConfiguration>())
+            {
+                if (output == null || string.IsNullOrWhiteSpace(output.Name) || output.Bit > 7 || _outputs.ContainsKey(output.Name))
+                    throw new InvalidOperationException("固高 GEN 输出名称或 PDO 位号无效或重复。");
+                if (!outputBits.Add(output.PdoByteOffset * 8 + output.Bit))
+                    throw new InvalidOperationException("固高 GEN 输出 '" + output.Name + "' 的 PDO 位重复。");
+                _outputs.Add(output.Name, new GenOutputConfiguration
+                {
+                    Name = output.Name,
+                    PdoByteOffset = output.PdoByteOffset,
+                    Bit = output.Bit,
+                    ActiveHigh = output.ActiveHigh
                 });
             }
         }
@@ -534,9 +561,64 @@ namespace MotionControl.Adapter.MotionCard.Googol.Gen
             }, token);
         }
 
-        /// <summary>当前尚未建立总线从站 IO 地址和可靠输出回读，拒绝读取输出。</summary>
-        public Task<bool> ReadOutputAsync(string name, CancellationToken token) { throw new NotSupportedException("固高 GEN 总线 IO 输出回读尚未接入。"); }
-        /// <summary>输出写入需要先确认总线从站映射及输出读回，拒绝未知操作。</summary>
-        public Task WriteOutputAsync(string name, bool value, CancellationToken token) { throw new NotSupportedException("固高 GEN 总线 IO 写入尚未接入。"); }
+        /// <summary>从控制器输出 PDO 映像读取逻辑值。</summary>
+        public Task<bool> ReadOutputAsync(string name, CancellationToken token)
+        {
+            return Task.Run(() =>
+            {
+                lock (SessionLock)
+                {
+                    token.ThrowIfCancellationRequested();
+                    GenOutputConfiguration output = GetReadyOutput(name);
+                    byte current = ReadOutputByte(output);
+                    return ((current & (1 << output.Bit)) != 0) == output.ActiveHigh;
+                }
+            }, token);
+        }
+
+        /// <summary>在 SDK 会话锁内修改单个输出位并读回确认，保留同字节其他输出。</summary>
+        public Task WriteOutputAsync(string name, bool value, CancellationToken token)
+        {
+            return Task.Run(() =>
+            {
+                lock (SessionLock)
+                {
+                    token.ThrowIfCancellationRequested();
+                    GenOutputConfiguration output = GetReadyOutput(name);
+                    byte current = ReadOutputByte(output);
+                    int mask = 1 << output.Bit;
+                    bool physicalHigh = value == output.ActiveHigh;
+                    byte desired = (byte)(physicalHigh ? current | mask : current & ~mask);
+                    if (current == desired) return;
+
+                    token.ThrowIfCancellationRequested();
+                    Check(GenNative.WriteSinglePdoByte(_core, output.PdoByteOffset, desired),
+                        "写入输出 " + output.Name + " PDO 偏移 " + output.PdoByteOffset + "（结果未确认）");
+                    if (ReadOutputByte(output) != desired)
+                        throw new InvalidOperationException("固高 GEN 输出 '" + output.Name
+                            + "' PDO 偏移 " + output.PdoByteOffset + " 写入后回读不一致。");
+                }
+            }, token);
+        }
+
+        /// <summary>在会话锁内查找输出并核对连接与总线状态。</summary>
+        private GenOutputConfiguration GetReadyOutput(string name)
+        {
+            if (!_connected || _closePending || !ReferenceEquals(_owner, this))
+                throw new InvalidOperationException("固高 GEN 卡 " + ControllerId + " 未连接或会话状态未知。");
+            if (string.IsNullOrWhiteSpace(name) || !_outputs.TryGetValue(name, out GenOutputConfiguration output))
+                throw new InvalidOperationException("固高 GEN 输出不存在：" + name);
+            Check(GenNative.GTN_IsEcatReady(_core, out short ready), "读取总线状态");
+            if (ready != 1) throw new InvalidOperationException("固高 GEN 卡 " + ControllerId + " 总线未确认就绪。");
+            return output;
+        }
+
+        /// <summary>读取映射输出所在字节，读取失败时由调用方停止处理。</summary>
+        private byte ReadOutputByte(GenOutputConfiguration output)
+        {
+            Check(GenNative.ReadSinglePdoByte(_core, output.PdoByteOffset, out byte value),
+                "读取输出 " + output.Name + " PDO 偏移 " + output.PdoByteOffset);
+            return value;
+        }
     }
 }

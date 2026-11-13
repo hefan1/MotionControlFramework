@@ -6,12 +6,12 @@ namespace MotionControl.VendorApi.Googol.Gen
     /// <summary>
     /// GEN 系列 EtherCAT 控制器的原生 API 声明。
     /// 返回值是厂商原始错误码，调用方负责检查并报告。
-    /// 此声明对应 gts.dll 的 GTN 接口族，须按实际 SDK 版本验证。
+    /// 此声明对应 gen.dll 的 GTN 接口族，须按实际 SDK 版本验证。
     /// </summary>
     public static class GenNative
     {
         /// <summary>固高 GEN 接口依赖的原生库名称。</summary>
-        private const string LibraryName = "gts.dll";
+        private const string LibraryName = "gen.dll";
 
         /// <summary>打开 GEN 控制器，参数由设备项目配置。</summary>
         [DllImport(LibraryName, CallingConvention = CallingConvention.StdCall)]
@@ -146,6 +146,26 @@ namespace MotionControl.VendorApi.Googol.Gen
         public static short ReadSingleEcatInputByte(short core, ushort slave, ushort offset, out byte value)
         {
             return GTN_EcatIOReadInput(core, slave, offset, 1, out value);
+        }
+
+        /// <summary>读取控制器 PDO 映像，缓冲区长度固定由单字节封装传入。</summary>
+        [DllImport(LibraryName, CallingConvention = CallingConvention.StdCall)]
+        private static extern short GTN_GetEcatRawData(short core, ushort offset, ushort size, out byte value);
+
+        /// <summary>写入控制器 PDO 映像，缓冲区长度固定由单字节封装传入。</summary>
+        [DllImport(LibraryName, CallingConvention = CallingConvention.StdCall)]
+        private static extern short GTN_SetEcatRawData(short core, ushort offset, ushort size, ref byte value);
+
+        /// <summary>读取一个 PDO 映像字节，返回厂商错误码。</summary>
+        public static short ReadSinglePdoByte(short core, ushort offset, out byte value)
+        {
+            return GTN_GetEcatRawData(core, offset, 1, out value);
+        }
+
+        /// <summary>写入一个 PDO 映像字节，返回厂商错误码。</summary>
+        public static short WriteSinglePdoByte(short core, ushort offset, byte value)
+        {
+            return GTN_SetEcatRawData(core, offset, 1, ref value);
         }
         /// <summary>读取 EtherCAT 驱动器当前运行模式。</summary>
         [DllImport(LibraryName, CallingConvention = CallingConvention.StdCall)]

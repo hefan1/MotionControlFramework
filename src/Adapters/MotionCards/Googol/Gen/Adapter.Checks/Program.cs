@@ -23,6 +23,7 @@ namespace MotionControl.Adapter.MotionCard.Googol.Gen.Checks
                     || Marshal.SizeOf(typeof(GenNative.JogParameters)) != 24)
                     throw new InvalidOperationException("GEN 点位或点动参数结构与 SDK 默认对齐不一致。");
                 CheckIndependentStops();
+                CheckDisconnectedOutputs();
                 ExpectFailure(() => Create(1, Axis("X", 1, 1), Axis("Y", 2, 1)), "规划器");
                 ExpectFailure(() => Create(2, Axis("X", 1, 1)), "内核");
                 ExpectFailure(() => Create(1, Axis("X", 1, 33)), "规划器");
@@ -72,6 +73,15 @@ namespace MotionControl.Adapter.MotionCard.Googol.Gen.Checks
                 return 0;
             }
             catch (Exception error) { Console.Error.WriteLine(error); return 1; }
+        }
+
+        /// <summary>未建立会话时，通过正式逻辑 IO 入口拒绝读取及写入输出。</summary>
+        private static void CheckDisconnectedOutputs()
+        {
+            var output = new GenOutputConfiguration { Name = "Clamp", PdoByteOffset = 10, Bit = 7, ActiveHigh = false };
+            var card = new GenMotionCard("Card", 0, 0, 1, new[] { Axis("X", 1, 1) }, null, new[] { output });
+            ExpectFailure(() => card.ReadOutputAsync(output.Name, CancellationToken.None).GetAwaiter().GetResult(), "未连接");
+            ExpectFailure(() => card.WriteOutputAsync(output.Name, true, CancellationToken.None).GetAwaiter().GetResult(), "未连接");
         }
 
         /// <summary>离线验证规划停止失败时仍尝试回零停止，并保留两侧错误。</summary>

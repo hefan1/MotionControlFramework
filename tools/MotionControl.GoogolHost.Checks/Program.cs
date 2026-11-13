@@ -53,12 +53,42 @@ namespace MotionControl.GoogolHost.Checks
                 catch (TargetInvocationException error) when (error.InnerException is InvalidOperationException && error.InnerException.Message.Contains("不一致")) { }
                 File.WriteAllText(axisFile, axis.Replace("\"axisNumber\":2", "\"axisNumber\":1"));
                 validate.Invoke(connection, null);
+                CheckOutputMapping(connection, validate, hardware);
                 CheckPendingGate(connection);
                 Console.WriteLine("固高 GEN Host 后端、配置和待清理门禁离线检查通过，未启动控制器或调用 SDK。");
                 return 0;
             }
             catch (Exception error) { Console.Error.WriteLine(error); return 1; }
             finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+        }
+
+        /// <summary>验证逻辑输出必须完整映射到独立的 PDO 位，旧的无输出工程仍可导入。</summary>
+        private static void CheckOutputMapping(GenAxisMappingCardConnection connection, MethodInfo validate, string hardware)
+        {
+            string configPath = Path.Combine(hardware, "Gen.json");
+            string oldConfig = File.ReadAllText(configPath);
+            File.WriteAllText(Path.Combine(hardware, "IoMapping.json"),
+                "{\"schemaVersion\":1,\"digitalInputs\":[],\"digitalOutputs\":["
+                + "{\"controllerId\":\"Card\",\"name\":\"Lamp\",\"channel\":0,\"activeHigh\":true},"
+                + "{\"controllerId\":\"Card\",\"name\":\"Clamp\",\"channel\":1,\"activeHigh\":false}]}");
+            string mappings = ",\"outputs\":[{\"name\":\"Lamp\",\"pdoByteOffset\":10,\"bit\":0},"
+                + "{\"name\":\"Clamp\",\"pdoByteOffset\":10,\"bit\":7}]}";
+            string configured = oldConfig.Substring(0, oldConfig.Length - 1) + mappings;
+            File.WriteAllText(configPath, configured);
+            validate.Invoke(connection, null);
+            File.WriteAllText(configPath, configured.Replace("\"bit\":7", "\"bit\":0"));
+            ExpectOutputMappingRejected(connection, validate, "PDO 位重复");
+            File.WriteAllText(configPath, oldConfig);
+            ExpectOutputMappingRejected(connection, validate, "PDO");
+        }
+
+        /// <summary>确认错误的输出映射在工程预检中被拒绝。</summary>
+        private static void ExpectOutputMappingRejected(GenAxisMappingCardConnection connection, MethodInfo validate, string reason)
+        {
+            try { validate.Invoke(connection, null); }
+            catch (TargetInvocationException error) when (error.InnerException is InvalidOperationException
+                && error.InnerException.Message.Contains(reason)) { return; }
+            throw new InvalidOperationException("GEN 输出配置未按预期被拒绝：" + reason);
         }
 
         /// <summary>注入隔离的内存状态，检查待清理时不发布卡且 Host 识别门禁。</summary>

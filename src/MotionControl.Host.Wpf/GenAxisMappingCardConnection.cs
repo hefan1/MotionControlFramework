@@ -43,8 +43,8 @@ namespace MotionControl.Host.Wpf
         private IReadOnlyList<AxisHardwareDefinition> axes = Array.Empty<AxisHardwareDefinition>();
         /// <summary>成功连接后的逻辑输入映射。</summary>
         private IReadOnlyList<DigitalIoHardwareDefinition> inputs = Array.Empty<DigitalIoHardwareDefinition>();
-        /// <summary>当前驱动不提供可靠 DO 回读，不接入配置的输出。</summary>
-        private static readonly IReadOnlyList<DigitalIoHardwareDefinition> NoOutputs = Array.Empty<DigitalIoHardwareDefinition>();
+        /// <summary>成功连接后的逻辑输出映射。</summary>
+        private IReadOnlyList<DigitalIoHardwareDefinition> outputs = Array.Empty<DigitalIoHardwareDefinition>();
 
         /// <summary>绑定设备配置目录，构造时不连接 SDK。</summary>
         public GenAxisMappingCardConnection(MachineConfigurationStore store, string machineId)
@@ -72,8 +72,11 @@ namespace MotionControl.Host.Wpf
         public IReadOnlyList<AxisHardwareDefinition> AxisHardwareDefinitions { get { return axes; } }
         /// <summary>成功连接后的逻辑输入映射。</summary>
         public IReadOnlyList<DigitalIoHardwareDefinition> DigitalInputs { get { return inputs; } }
-        /// <summary>GEN 输出回读尚未确认，不公布输出映射。</summary>
-        public IReadOnlyList<DigitalIoHardwareDefinition> DigitalOutputs { get { return NoOutputs; } }
+        /// <summary>成功连接后发布输出映射，未知会话不提供输出入口。</summary>
+        public IReadOnlyList<DigitalIoHardwareDefinition> DigitalOutputs
+        {
+            get { return IsConnected ? outputs : Array.Empty<DigitalIoHardwareDefinition>(); }
+        }
 
         /// <summary>在工程配置门禁和连接门禁下装载并连接卡。</summary>
         public async Task ConnectAsync(MotionCardSettingsDocument settings, CancellationToken cancellationToken)
@@ -188,8 +191,6 @@ namespace MotionControl.Host.Wpf
             IoMappingConfigurationDocument io = store.LoadJson<IoMappingConfigurationDocument>(machineId, "HardwareConfig/IoMapping.json");
             if (io == null || io.SchemaVersion != 1 || io.DigitalInputs == null || io.DigitalOutputs == null)
                 throw new InvalidOperationException("固高 GEN 的 IO 映射无效。");
-            if (io.DigitalOutputs.Count != 0)
-                throw new NotSupportedException("固高 GEN 输出回读与写入尚未接入，不能连接配置了 DO 的设备工程。");
             var genInputs = new List<GenInputConfiguration>();
             foreach (var input in io.DigitalInputs)
             {
@@ -211,7 +212,10 @@ namespace MotionControl.Host.Wpf
                 throw new InvalidOperationException("固高 GEN 配置包含未映射或无效的输入。");
             var nextAxes = runtimeAxes.AsReadOnly();
             var nextInputs = io.DigitalInputs.ToList().AsReadOnly();
-            var candidate = new GenMotionCard(selection.ControllerId, config.Channel.Value, config.Parameter.Value, config.Core.Value, genAxes, genInputs);
+            var nextOutputs = io.DigitalOutputs.ToList().AsReadOnly();
+            IReadOnlyList<GenOutputConfiguration> genOutputs = LoadOutputMappings(selection.ControllerId, nextOutputs, config.Outputs);
+            var candidate = new GenMotionCard(selection.ControllerId, config.Channel.Value, config.Parameter.Value,
+                config.Core.Value, genAxes, genInputs, genOutputs);
             if (validateOnly) return;
             card = candidate;
             try
@@ -223,8 +227,13 @@ namespace MotionControl.Host.Wpf
                     if (status == null || !status.HasStoppedMotionFeedback())
                         throw new InvalidOperationException("固高 GEN 轴 '" + axis.Name + "' 未确认停稳，不能接管。");
                 }
+                foreach (GenOutputConfiguration output in genOutputs)
+                {
+                    await card.ReadOutputAsync(output.Name, cancellationToken).ConfigureAwait(false);
+                }
                 axes = nextAxes;
                 inputs = nextInputs;
+                outputs = nextOutputs;
                 published = true;
             }
             catch (Exception connectError)
@@ -242,6 +251,41 @@ namespace MotionControl.Host.Wpf
                 }
                 throw;
             }
+        }
+
+        /// <summary>将逻辑输出与专属配置中的 PDO 地址逐项匹配，不根据逻辑通道推算偏移。</summary>
+        private static IReadOnlyList<GenOutputConfiguration> LoadOutputMappings(string controllerId,
+            IReadOnlyList<DigitalIoHardwareDefinition> definitions, List<GenHostOutputConfiguration> configuredOutputs)
+        {
+            var mappings = new Dictionary<string, GenHostOutputConfiguration>(StringComparer.OrdinalIgnoreCase);
+            foreach (var mapping in configuredOutputs ?? Enumerable.Empty<GenHostOutputConfiguration>())
+            {
+                if (mapping == null || string.IsNullOrWhiteSpace(mapping.Name) || !mapping.PdoByteOffset.HasValue
+                    || !mapping.Bit.HasValue || mapping.Bit.Value > 7 || mappings.ContainsKey(mapping.Name))
+                    throw new InvalidOperationException("固高 GEN 输出 PDO 映射缺少名称、字节偏移或有效位号，或名称重复。");
+                mappings.Add(mapping.Name, mapping);
+            }
+
+            var result = new List<GenOutputConfiguration>();
+            foreach (var definition in definitions)
+            {
+                if (definition == null || string.IsNullOrWhiteSpace(definition.Name)
+                    || !string.Equals(definition.ControllerId, controllerId, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException("固高 GEN 输出名称或所属控制卡无效。");
+                if (!mappings.TryGetValue(definition.Name, out GenHostOutputConfiguration mapping))
+                    throw new InvalidOperationException("固高 GEN 输出 '" + definition.Name + "' 缺少唯一的 PDO 地址。");
+                mappings.Remove(definition.Name);
+                result.Add(new GenOutputConfiguration
+                {
+                    Name = definition.Name,
+                    PdoByteOffset = mapping.PdoByteOffset.Value,
+                    Bit = mapping.Bit.Value,
+                    ActiveHigh = definition.ActiveHigh
+                });
+            }
+            if (mappings.Count != 0)
+                throw new InvalidOperationException("固高 GEN 配置包含未在 IO 映射中登记的 PDO 输出。");
+            return result.AsReadOnly();
         }
 
         /// <summary>脱离 SDK 校验工程中的 GEN 连接和映射配置。</summary>
@@ -283,6 +327,7 @@ namespace MotionControl.Host.Wpf
                 published = false;
                 axes = Array.Empty<AxisHardwareDefinition>();
                 inputs = Array.Empty<DigitalIoHardwareDefinition>();
+                outputs = Array.Empty<DigitalIoHardwareDefinition>();
             }
             finally { lifecycleGate.Release(); }
         }
@@ -324,6 +369,8 @@ namespace MotionControl.Host.Wpf
         public List<GenHostAxisConfiguration> Axes { get; set; }
         /// <summary>输入名称到从站、字节和位号的映射。</summary>
         public List<GenHostInputConfiguration> Inputs { get; set; }
+        /// <summary>逻辑输出到 PDO 字节与位号的映射，无输出的旧工程可省略。</summary>
+        public List<GenHostOutputConfiguration> Outputs { get; set; }
     }
 
     /// <summary>单个逻辑轴的 GEN 实际轴号和驱动器回零参数。</summary>
@@ -365,6 +412,17 @@ namespace MotionControl.Host.Wpf
         /// <summary>从站输入 PDO 字节偏移。</summary>
         public ushort? ByteOffset { get; set; }
         /// <summary>字节中的位号。</summary>
+        public byte? Bit { get; set; }
+    }
+
+    /// <summary>逻辑输出在控制器输出 PDO 映像中的地址。</summary>
+    internal sealed class GenHostOutputConfiguration
+    {
+        /// <summary>IO 映射中的逻辑名称。</summary>
+        public string Name { get; set; }
+        /// <summary>由实际输出 PDO 映射确认的字节偏移。</summary>
+        public ushort? PdoByteOffset { get; set; }
+        /// <summary>字节中的位号，从 0 到 7。</summary>
         public byte? Bit { get; set; }
     }
 }

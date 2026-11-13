@@ -10,18 +10,22 @@ Host 已登记 `GoogolGen` 显式后端及固高 GEN EtherCAT 适配器代码，
 
 ## GEN SDK 状态读取入口
 
-Gen/VendorApi 包含按公开手册整理的 GTN 声明，Gen/Diagnostics 的 GenBusDiagnostics 在调用者已建立同进程会话的前提下读取总线就绪和单轴原始状态。声明与目标 SDK 的实际 DLL、头文件和版本仍须逐项验证。
+Gen/VendorApi 使用 `gen.dll` 中的 GTN 接口。已静态核对本地参考工程中的 DLL，`gen.dll` 导出了 `GTN_Open`、`GTN_Close` 和 PDO 读写入口，同目录的 `gts.dll` 未导出这些入口。参考 DLL 为 x86，默认 Host 为 x64，实际部署需要与 Host 位数一致的 GEN SDK。Gen/Diagnostics 的 GenBusDiagnostics 在调用者已建立同进程会话的前提下读取总线就绪和单轴原始状态。
 ## GEN 轴适配基础
 
 Gen/Adapter 的 GenMotionCard 接入 IMotionCard 和 IAxis。调用方提供控制器编号、GEN 通道、打开参数、内核号和轴配置，轴配置必须提供控制器反馈位置与设备工程单位的换算比例。连接会打开进程级 GEN SDK 会话并检查现有总线状态，不自动初始化或启动 EtherCAT。
 
-已编写状态、位置、速度、伺服、受控停止、报警状态复位及 EtherCAT 从站输入读取代码。已编写的回零、绝对和相对定位、点动代码目前全部被安全门禁拒绝：尚无法读取并核实控制轴与规划器的真实绑定，单靠配置一致或位置相同不能证明绑定。回零后坐标同步和 CSP 切换也尚未验证。停止时分别尝试规划停止和必要的回零停止，任何失败保持未确认状态。GEN 限位状态可能锁存，目前无法可靠区分实时输入与锁存位，限位触发后即使现场恢复也可能无法由本框架清除，需完成实时输入核对及恢复能力后才能使用。DO 无可信回读，读取、写入及包含 DO 的工程连接均明确拒绝。以上调用均未经过厂商 SDK、厂商软件控制器或实物动态验证。
+已编写状态、位置、速度、伺服、受控停止、报警状态复位及 EtherCAT 从站输入读取代码。已编写的回零、绝对和相对定位、点动代码目前全部被安全门禁拒绝：尚无法读取并核实控制轴与规划器的真实绑定，单靠配置一致或位置相同不能证明绑定。回零后坐标同步和 CSP 切换也尚未验证。停止时分别尝试规划停止和必要的回零停止，任何失败保持未确认状态。GEN 限位状态可能锁存，目前无法可靠区分实时输入与锁存位，限位触发后即使现场恢复也可能无法由本框架清除。
+
+DO 通过 `GTN_GetEcatRawData` 与 `GTN_SetEcatRawData` 访问控制器输出 PDO 映像。写入在会话锁内先读一个字节，仅修改目标位，并回读核对整个字节。使用此路径的设备配置须确认地址属于输出 PDO，且同一字节只有一个写入程序。回读是控制器过程数据，端子实际电平需现场核对。实现依据为[固高 GEN 手册](https://www.googoltech.com.cn/Uploads/file/20240611/20240611111501_26829.pdf)的指令 67、132 和 [GEN 应用源码](https://github.com/J-HuaQin/6931-Magneticflux/blob/675d8626bc891b5109ca0046013770690b5c049a/SDK/BoardSDK/Googol/Gen/GenCard.cs)。工程预检已覆盖有效映射、地址缺失及 PDO 位冲突。连接门禁尚未解除，本轮未动态验证 PDO 调用。
 
 ## Host 显式配置
 
 工程 `Parameters/ControllerBackend.json` 使用 `backend: "GoogolGen"`；`HardwareConfig/MotionCards.json` 的卡选择固高、总线型和适配器 `GoogolGen`，并用 `ConnectionConfigurationFile` 指向 `HardwareConfig` 内专属 JSON。配置版本 `schemaVersion` 为 1，须提供 `channel`、`parameter`、`core`、`supportedHomeModes`、`axes` 和 `inputs`。每轴按逻辑 `name` 显式填写 `axisNumber`、`profileNumber`、`profileUnitsPerEngineeringUnit`、`driveEncoderUnitsPerEngineeringUnit` 和 `homingConfigured`；启用回零配置时还须填写 `homingMethod`、`homingSpeedHigh`、`homingSpeedLow`、`homingAcceleration`、`homingOffset` 和 `homingProbeFunction`。输入需按名称提供 `slave`、`byteOffset` 和 `bit`，有效电平来自 IO 映射。
 
 轴映射页通道必须与专属配置中的 GEN 实际轴号完全相同，适配器不会自动加一；GEN 轴号范围为 1 至 64，而当前页面通道从 0 开始并受配置数量限制，因此通道 0 无效、轴号 64 在当前页面不能配置。工程导入和连接前会离线核对映射，但配置通过不代表控制器绑定、单位或安全性已经验证。连接功能目前被上述全局关闭门禁拒绝；将来解除门禁前还须验证其他内核及未映射轴的安全状态。
+
+有数字输出的工程须在专属 JSON 中提供 `outputs`，例如 `[{"name":"Lamp","pdoByteOffset":10,"bit":0}]`。示例地址仅用于说明格式。按工程的实际 ENI 输出映像填写绝对字节偏移，有效电平沿用 `IoMapping.json`。同一字节可映射不同位，每个逻辑输出与 PDO 位须唯一对应。无输出的旧工程可以省略 `outputs`。
 ## 下一步所需资料
 
 - 目标控制器的完整型号、固件和连接方式，确认所属的 SDK/API 家族。
