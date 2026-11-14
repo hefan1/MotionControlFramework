@@ -36,6 +36,8 @@ namespace MotionControl.Host.Wpf.Tasks
         private readonly TextBlock _status;
         /// <summary>运行入口的当前状态说明。</summary>
         private readonly TextBlock _runStatus;
+        /// <summary>当前整机转换原因，独立于任务启动提示。</summary>
+        private readonly TextBlock _machineStateReason;
         /// <summary>依据设备状态显示下一步操作。</summary>
         private readonly TextBlock _nextAction;
         /// <summary>未读取任务时的说明。</summary>
@@ -271,6 +273,10 @@ namespace MotionControl.Host.Wpf.Tasks
             var summary = new StackPanel();
             _runStatus = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 4), Foreground = Brush("#176BD0"), FontSize = 15, FontWeight = FontWeights.SemiBold };
             summary.Children.Add(_runStatus);
+            _machineStateReason = new TextBlock { TextWrapping = TextWrapping.Wrap,
+                Foreground = Brush("#526377"), Margin = new Thickness(0, 0, 0, 4), Visibility = Visibility.Collapsed };
+            System.Windows.Automation.AutomationProperties.SetAutomationId(_machineStateReason, "MachineStateReason");
+            summary.Children.Add(_machineStateReason);
             _nextAction = new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = Brush("#40536A"), Margin = new Thickness(0, 0, 0, 4) };
             summary.Children.Add(_nextAction);
             Grid.SetRow(summary, 1); root.Children.Add(summary);
@@ -821,20 +827,29 @@ namespace MotionControl.Host.Wpf.Tasks
         /// <summary>在可见状态下刷新任务快照和 Runtime 当前报警。</summary>
         private async void StateTimer_Tick(object sender, EventArgs e)
         {
-            if (_session == null) return;
+            var session = _session;
+            var runtime = _runtime;
+            if (session == null) return;
             _monitor?.Refresh();
             RefreshSessionSource();
             RefreshAlarms();
-            TaskMachineSnapshot snapshot = _session.Machine.GetSnapshot();
+            TaskMachineSnapshot snapshot = session.Machine.GetSnapshot();
+            var device = session.TaskDevice as MotionControl.TaskEngine.MachineDevice.MachineTaskDevice;
+            Guid? connection = device?.BoundConnectionSessionId;
             if (!_faultStatusSyncing && snapshot.State == TaskMachineState.Faulted
-                && (_runtime?.State == MachineRunState.Running || _runtime?.State == MachineRunState.Pausing
-                    || _runtime?.State == MachineRunState.Paused || _runtime?.State == MachineRunState.Stopped))
+                && connection.HasValue
+                && (runtime?.State == MachineRunState.Running || runtime?.State == MachineRunState.Pausing
+                    || runtime?.State == MachineRunState.Paused || runtime?.State == MachineRunState.Stopped))
             {
                 _faultStatusSyncing = true;
                 try
                 {
-                    string message = snapshot.Faults.LastOrDefault()?.Message ?? "任务执行异常暂停。";
-                    await _runtime.FinishTaskEngineRunAsync(true, new InvalidOperationException(message)).ConfigureAwait(true);
+                    var fault = snapshot.Faults.LastOrDefault();
+                    string message = fault?.Message ?? "任务执行异常暂停。";
+                    if (snapshot.Initialization != null && snapshot.Initialization.State == StationTaskState.WaitingReset)
+                        message = "任务初始化未完成，复位后需重新确认初始化步骤：" + message;
+                    await runtime.FinishTaskEngineRunAsync(connection.Value, device, true,
+                        new InvalidOperationException(message)).ConfigureAwait(true);
                 }
                 catch (Exception error)
                 {
@@ -842,6 +857,7 @@ namespace MotionControl.Host.Wpf.Tasks
                 }
                 finally { _faultStatusSyncing = false; }
             }
+            if (!ReferenceEquals(session, _session) || !ReferenceEquals(runtime, _runtime)) return;
             UpdateRunStatus(snapshot);
             UpdateCommandAvailability();
         }
@@ -857,8 +873,10 @@ namespace MotionControl.Host.Wpf.Tasks
         private void UpdateRunStatus(TaskMachineSnapshot snapshot = null)
         {
             if (_session != null && snapshot == null) snapshot = _session.Machine.GetSnapshot();
-            UpdateSuccessFeedback(snapshot?.State, IsControllerConnected());
-            if (!IsControllerConnected())
+            bool connected = IsControllerConnected();
+            RefreshMachineStateReason();
+            UpdateSuccessFeedback(snapshot?.State, connected);
+            if (!connected)
             {
                 _runStatus.Text = GetText("任务执行等待连接");
                 return;
@@ -883,6 +901,14 @@ namespace MotionControl.Host.Wpf.Tasks
             _runStatus.Text = string.Format(GetText("任务执行运行状态"),
                 _monitor?.T(snapshot.State.ToString()) ?? snapshot.State.ToString(),
                 GetText(MainWindow.GetMachineStateResourceKey(_runtime?.State ?? MachineRunState.Disconnected)));
+        }
+
+        /// <summary>状态变化时刷新原因；断连立即隐藏上一连接的提示。</summary>
+        internal void RefreshMachineStateReason()
+        {
+            string reason = IsControllerConnected() ? _runtime?.StateReason : null;
+            _machineStateReason.Text = reason ?? string.Empty;
+            _machineStateReason.Visibility = string.IsNullOrWhiteSpace(reason) ? Visibility.Collapsed : Visibility.Visible;
         }
 
         /// <summary>将当前控制入口转换为操作员可读的本地化名称。</summary>

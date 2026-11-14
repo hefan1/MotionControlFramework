@@ -18,9 +18,8 @@ namespace MotionControl.TaskEngine.Machine
                 {
                     bool? request, completed;
                     _device.ReadHandshake(station.Configuration.RequestVariable, station.Configuration.CompletedVariable, out request, out completed);
-                    station.State = StationTaskState.WaitingRequest;
-                    station.Detail = "等待请求：" + station.Configuration.RequestVariable + "=" + Show(request)
-                        + "；" + station.Configuration.CompletedVariable + "=" + Show(completed);
+                    station.TransitionTo(StationTaskState.WaitingRequest, "等待请求：" + station.Configuration.RequestVariable + "=" + Show(request)
+                        + "；" + station.Configuration.CompletedVariable + "=" + Show(completed));
                     string reasonCode = !request.HasValue || !completed.HasValue ? "handshake.unknown"
                         : completed.Value ? (request.Value ? "handshake.wait_request_reset" : "handshake.wait_completion_reset")
                         : request.Value ? "handshake.request_ready" : "handshake.wait_request";
@@ -57,8 +56,8 @@ namespace MotionControl.TaskEngine.Machine
             {
                 await StepAsync(() =>
                 {
-                    station.State = StationTaskState.WaitingRequest;
-                    station.Detail = "已完成，等待请求方清除 " + station.Configuration.RequestVariable + " 后复归完成信号。";
+                    station.TransitionTo(StationTaskState.WaitingRequest,
+                        "已完成，等待请求方清除 " + station.Configuration.RequestVariable + " 后复归完成信号。");
                     station.Diagnostics = DescribeHandshake(station, null, null, false, false,
                         "handshake.wait_request_reset_after_completion");
                     cleared = _device.TryClearCompletion(station.Configuration.RequestVariable, station.Configuration.CompletedVariable);

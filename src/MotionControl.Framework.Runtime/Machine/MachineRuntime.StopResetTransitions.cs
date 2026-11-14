@@ -147,8 +147,8 @@ namespace MotionControl.Framework.Runtime.Machine
                     _productionStop = null;
                     _productionStopSession = null;
                 }
-                _state = nextState;
-                _lastError = null;
+                ApplyStateTransition(nextState, nextState == MachineRunState.Ready
+                    ? "整机复位完成" : "流程和资源已收尾，所有映射轴反馈停稳");
             }
 
             var gate = _alarmService as IMachineAlarmStartGate;
@@ -173,12 +173,11 @@ namespace MotionControl.Framework.Runtime.Machine
                 {
                     if (session.HasValue && _connectionSessionId == session && _state != MachineRunState.Disconnected)
                     {
-                        _state = MachineRunState.Alarmed;
                         var failure = stop == null ? error
                             : new InvalidOperationException("生产停止未确认，保留工步和现场资源。", error);
-                        _lastError = failure;
                         var alarm = GetFirstStopAlarm();
-                        if (alarm != null) _lastError = CreateStopAlarmError(alarm, failure);
+                        ApplyStateTransition(MachineRunState.Alarmed, stop == null ? "整机复位失败" : "生产停止未确认",
+                            alarm == null ? failure : CreateStopAlarmError(alarm, failure));
                         changed = true;
                     }
                 }

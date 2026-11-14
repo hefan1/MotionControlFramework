@@ -99,8 +99,7 @@ namespace MotionControl.Framework.Runtime.Machine
                             _clearanceExecutor = null;
                             _clearancePlan = null;
                             _clearanceProfile = null;
-                            _state = MachineRunState.ResetRequired;
-                            _lastError = null;
+                            ApplyStateTransition(MachineRunState.ResetRequired, "清料现场已核查，等待整机复位");
                         }
                     });
                 }

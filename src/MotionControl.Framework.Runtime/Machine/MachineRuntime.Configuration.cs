@@ -83,7 +83,7 @@ namespace MotionControl.Framework.Runtime.Machine
                     ExceptionDispatchInfo.Capture(failure).Throw();
                 if (failure != null)
                 {
-                    SetStatus(MachineRunState.Alarmed, new InvalidOperationException(
+                    SetStatus(MachineRunState.Alarmed, "在线配置更新失败", new InvalidOperationException(
                         "控制卡配置应用未完成，请检查实际映射和设备状态后再复位。", failure));
                     ExceptionDispatchInfo.Capture(failure).Throw();
                 }

@@ -18,6 +18,10 @@
 
 断开、重连或连接失效后，旧停止和复位的结果不能改写当前连接状态。生产停止后的旧工步核查要求跨连接保留，直到同一 Runtime 完成明确核查和复位。
 
+整机状态由 `Machine/MachineRuntime.StateTransitions.cs` 提交并校验允许的来源和去向。启动、准备、清料、报警、暂停、停止与复位入口继续负责各自的反馈和互锁检查。初始化失败保留原异常和工步，并在状态原因中提示复位后核查初始化。C# 工位的调度阶段由 `MachineFlowScheduler` 确认，任务列表工位阶段由 `StationExecutionControl` 提交。工艺等待与实际硬件反馈仍取自对应执行入口。
+
+`StateTransitioned` 按提交顺序发布旧状态、新状态、原因和时间。`StateReason` 提供当前诊断说明。正式 Host 在顶部状态提示和工位运行页显示原因，将每个 Runtime 的整机转换写入设备工程 `Runtime/StateTransitions/*.jsonl`。日志用于诊断。
+
 - 如果需要清料或从新的工艺起点开始，应由设备项目定义现场处理和基线重建。目前跨进程资源恢复、清料后 C# 工位状态重建尚未打通；不能以确认对话框、复位或简单删除资源记录代替。完整输出策略、轴停止能力和硬件安全回路由设备及控制卡适配器分别验证。
 
 按职责分区：Machine（单机生命周期）、FlowScheduling（工位流程调度）、Alarms、ManualControl、Configuration、Diagnostics、Traceability。Runtime 统一持有整机状态并协调各工位的启动、暂停、复位和报警响应；工位流程本身由设备项目以 C# 步骤编写，并各自保留当前步骤。流程执行保持直观可读，Runtime 不承载具体工艺动作。

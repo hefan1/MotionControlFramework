@@ -216,7 +216,7 @@ namespace MotionControl.Host.Wpf
             }
             try
             {
-                StationOverviewData status = OperationSnapshot.ReadStation(_selectedFlow);
+                StationOverviewData status = OperationSnapshot.ReadStation(_selectedFlow, _runtime.ReadStationExecutionStatus(_selectedFlow));
                 string name = status.WaitingInputName;
                 if (HasCurrentSession() && _runtime.ControlOwner == MachineControlOwner.StationFlows && !string.IsNullOrWhiteSpace(name))
                     NavigationRequested?.Invoke(this, new OperatorNavigationEventArgs("IO监控", _selectedFlow.StationName, name));
@@ -250,7 +250,7 @@ namespace MotionControl.Host.Wpf
             if (!HasCurrentSession()) return (string)FindResource("流程页.断连未知");
             try
             {
-                StationOverviewData status = OperationSnapshot.ReadStation(flow);
+                StationOverviewData status = OperationSnapshot.ReadStation(flow, _runtime.ReadStationExecutionStatus(flow));
                 if (status.StatusReadError != null)
                     return (string)FindResource("流程页.读取失败") + "：" + status.StatusReadError.GetBaseException().Message;
                 inputName = status.WaitingInputName;
@@ -309,6 +309,9 @@ namespace MotionControl.Host.Wpf
                     : GetMachineStateResourceKey(_runtime.State);
             MachineStateText.Text = ((string)FindResource("整机当前状态"))
                 + (string)FindResource(stateResourceKey);
+            string reason = disconnected ? null : _runtime.StateReason;
+            MachineStateReason.Text = reason ?? string.Empty;
+            MachineStateReason.Visibility = string.IsNullOrWhiteSpace(reason) ? Visibility.Collapsed : Visibility.Visible;
             string recoveryBlock = _runtime.RecoveryBlockReason;
             string visibleBlock = string.IsNullOrWhiteSpace(recoveryBlock) ? _automaticStartBlockReason : recoveryBlock;
             string connectionMessage = (string)FindResource(_controllerConnectionLost ? "软件控制器通讯中断" : "状态未连接");

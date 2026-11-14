@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -33,12 +34,17 @@ namespace MotionControl.VirtualAdapter.Checks
             var station = new DeferredResetStation();
             var runtime = new MachineRuntime(group, new IStationFlow[] { station }, alarms,
                 new LogicalIoEmergencyStopStatus(card, input.Name));
+            var transitions = new ConcurrentQueue<MachineStateTransition>();
+            runtime.StateTransitioned += (_, change) => transitions.Enqueue(change);
             var alarm = new MachineAlarmDefinition("CHECK_STOP", "并发停机报警", MachineAlarmKind.StopMachine);
             DeferredPauseOwner owner = null;
             try
             {
                 await runtime.ConnectAsync(token);
                 await runtime.ResetAsync(token);
+                RequireCommandState(runtime.LatestStateTransition is MachineStateTransition reset
+                    && reset.From == MachineRunState.ResetRequired && reset.To == MachineRunState.Ready
+                    && reset.Reason.Contains("复位"), "复位未提供旧状态、新状态和操作原因");
                 Guid session = runtime.ConnectionSessionId.Value;
                 owner = new DeferredPauseOwner();
                 await runtime.AcquireTaskEngineControlAsync(owner, token);
@@ -53,6 +59,8 @@ namespace MotionControl.VirtualAdapter.Checks
                 RequireCommandState(owner.PauseCalls == 1 && runtime.State == MachineRunState.Stopped
                     && runtime.ProductionStopReviewRequired && (await axis.ReadStatusAsync(token)).HasStoppedMotionFeedback(),
                     "重复停止再次发起暂停、改写状态或缺少实际停稳反馈");
+                RequireCommandState(runtime.LatestStateTransition.To == MachineRunState.Stopped
+                    && runtime.LatestStateTransition.Reason.Contains("停稳"), "停止状态缺少停稳原因");
                 await RequireCommandRejectedAsync(() => runtime.ResetAsync(token), "停止后普通复位", "明确确认");
                 await runtime.ResetAsync(token, true);
                 RequireCommandState(runtime.State == MachineRunState.Ready && !runtime.ProductionStopReviewRequired,
@@ -159,6 +167,27 @@ namespace MotionControl.VirtualAdapter.Checks
                 await runtime.ConnectAsync(token);
                 await runtime.ResetAsync(token);
                 Console.WriteLine("[通过] 复位回调失效后未发布就绪，新连接需重新复位");
+
+                await runtime.StartAsync(token);
+                for (int i = 0; i < 100 && runtime.ReadStationExecutionStatus(station)?.State != StationOperationState.Running; i++)
+                    await Task.Delay(20);
+                RequireCommandState(runtime.ReadStationExecutionStatus(station)?.State == StationOperationState.Running,
+                    "未记录 C# 工位自身进入运行");
+                await runtime.PauseAsync(token);
+                RequireCommandState(runtime.ReadStationExecutionStatus(station)?.State == StationOperationState.Paused
+                    && runtime.ReadStationExecutionStatus(station).PreviousState == StationOperationState.Running
+                    && runtime.ReadStationExecutionStatus(station).Reason.Contains("保留工步"),
+                    "未记录 C# 工位退出并保留工步");
+                Console.WriteLine("[通过] C# 工位运行和暂停由实际调度结果确认");
+
+                var last = runtime.LatestStateTransition;
+                await runtime.WaitForStateTransitionNotificationsAsync();
+                var history = transitions.ToArray();
+                RequireCommandState(history.Length > 0 && history.Last().Sequence == last.Sequence
+                    && history.Select((change, index) => change.Sequence == index + 1
+                        && (index == 0 || change.From == history[index - 1].To)).All(matches => matches),
+                    "状态通知遗漏、顺序错误或旧状态不一致");
+                Console.WriteLine("[通过] 整机状态通知按序包含旧状态、新状态及原因");
             }
             finally
             {
@@ -193,9 +222,9 @@ namespace MotionControl.VirtualAdapter.Checks
             /// <summary>本检查只调用工位复位。</summary>
             public string CurrentStepName => "等待";
 
-            /// <summary>此检查由任务入口持权，C# 工位不执行动作。</summary>
+            /// <summary>验证调度器运行与受控暂停，等待取消且不产生物理动作。</summary>
             public Task ExecuteCurrentStepAsync(CancellationToken cancellationToken) =>
-                throw new InvalidOperationException("此回归不运行 C# 工位流程。");
+                Task.Delay(Timeout.Infinite, cancellationToken);
 
             /// <summary>需要检查并发时，等待释放后再报告工位复位完成。</summary>
             public Task ResetAsync(CancellationToken cancellationToken)

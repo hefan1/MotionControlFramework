@@ -18,8 +18,7 @@ namespace MotionControl.TaskEngine.Machine
                 await StepAsync(() =>
                 {
                     _initialized = true;
-                    _initialization.State = StationTaskState.Completed;
-                    _initialization.Detail = "设备初始化完成。";
+                    _initialization.TransitionTo(StationTaskState.Completed, "设备初始化完成。");
                     _initializationPermit.TrySetResult(true);
                 }, token).ConfigureAwait(false);
             }
@@ -40,7 +39,7 @@ namespace MotionControl.TaskEngine.Machine
                     await RunCycleAsync(station, token).ConfigureAwait(false);
                     if (station.Configuration.Mode == StationTaskMode.Once)
                     {
-                        await StepAsync(() => { station.State = StationTaskState.Completed; station.Detail = "单次工位已完成。"; }, token).ConfigureAwait(false);
+                        await StepAsync(() => { station.TransitionTo(StationTaskState.Completed, "单次工位已完成。"); }, token).ConfigureAwait(false);
                         return;
                     }
                     if (station.Configuration.Mode == StationTaskMode.OnRequest)
@@ -62,9 +61,8 @@ namespace MotionControl.TaskEngine.Machine
                 run = new TaskExecutionEngine().StartManaged(definition, _device,
                     _library.Values.Where(task => task.TaskId != definition.TaskId), station, token, AlarmService);
                 station.CurrentRun = run;
-                station.State = StationTaskState.Executing;
+                station.TransitionTo(StationTaskState.Executing, "正在执行周期 " + (station.CompletedCycles + 1) + "。");
                 station.Diagnostics = null;
-                station.Detail = "正在执行周期 " + (station.CompletedCycles + 1) + "。";
                 run.Resume();
             }, token).ConfigureAwait(false);
             TaskRunSnapshot result = await run.Completion.ConfigureAwait(false);
@@ -104,8 +102,7 @@ namespace MotionControl.TaskEngine.Machine
             {
                 if (_lifetime.IsCancellationRequested || station.Unrecoverable) return;
                 station.Unrecoverable = true;
-                station.State = StationTaskState.WaitingReset;
-                station.Detail = error.ToString();
+                station.TransitionTo(StationTaskState.WaitingReset, error.ToString());
                 AddFault(new TaskMachineFault(station.Configuration.StationId, error.Message, error.InnerException as TaskExecutionException));
                 runs = PauseAll(TaskMachineState.Pausing);
                 BeginPauseSettlement();
@@ -134,8 +131,7 @@ namespace MotionControl.TaskEngine.Machine
         {
             lock (_sync)
             {
-                station.State = StationTaskState.Executing;
-                station.Detail = "复位启动后重新进入中断步骤。";
+                station.TransitionTo(StationTaskState.Executing, "复位启动后重新进入中断步骤。");
             }
         }
     }

@@ -891,11 +891,13 @@ namespace MotionControl.Host.Wpf
 
             CurrentMachineState.SetResourceReference(TextBlock.TextProperty, stateResourceKey);
             HeaderMessage.Text = GetLocalizedText("设备状态标题") + stateText;
+            HeaderMessage.ToolTip = state == actualState ? _machineRuntime?.StateReason : null;
             UpdateAutomaticStartReadinessPages();
             MachineResetButton.SetResourceReference(
                 ContentControl.ContentProperty,
                 _isResetting ? "整机复位中" : "整机复位");
             var taskLauncher = _taskMonitorPage as Tasks.TaskMonitorLauncher;
+            taskLauncher?.RefreshMachineStateReason();
             bool taskOwner = _machineRuntime != null && _machineRuntime.ControlOwner == MachineControlOwner.TaskEngine;
             MachineResetButton.IsEnabled = !_isResetting
                 && !_isMachineCommandRunning

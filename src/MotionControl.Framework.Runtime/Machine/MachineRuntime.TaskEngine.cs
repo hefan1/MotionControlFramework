@@ -65,7 +65,7 @@ namespace MotionControl.Framework.Runtime.Machine
                     throw new InvalidOperationException("控制器连接会话已失效，不能启动任务。");
                 RecordBeforeAutomaticRun();
                 EnsureConnectionSessionCurrent(session, "启动任务");
-                SetRunningIfNoStopAlarm();
+                SetRunningIfNoStopAlarm("启动任务列表");
                 enteredRunning = true;
                 StartEmergencyStopMonitor();
                 startedSafetyMonitor = true;
@@ -79,9 +79,9 @@ namespace MotionControl.Framework.Runtime.Machine
             {
                 if (startedSafetyMonitor) await StopEmergencyStopMonitorAsync().ConfigureAwait(false);
                 if (runningConnectionInvalid || _alarmService.HasLatchedStopAlarm)
-                    SetStatus(MachineRunState.Alarmed, startError);
+                    SetStatus(MachineRunState.Alarmed, "任务列表启动失败", startError);
                 else if (enteredRunning && State == MachineRunState.Running)
-                    SetStatus(MachineRunState.Ready, startError);
+                    SetStatus(MachineRunState.Ready, "任务启动许可已撤销", startError);
                 throw;
             }
             finally
@@ -136,14 +136,12 @@ namespace MotionControl.Framework.Runtime.Machine
                     // 停机报警事件也使用此锁，不能在检查后把已报警状态覆盖成暂停。
                     if (_state == MachineRunState.Alarmed || hasStopAlarm || faulted)
                     {
-                        _state = MachineRunState.Alarmed;
-                        if (error != null) _lastError = error;
+                        ApplyStateTransition(MachineRunState.Alarmed, "任务列表故障收尾", error ?? _lastError);
                         changed = true;
                     }
                     else if (_state == MachineRunState.Running || _state == MachineRunState.Pausing)
                     {
-                        _state = MachineRunState.Paused;
-                        _lastError = error;
+                        ApplyStateTransition(MachineRunState.Paused, "任务列表已确认暂停收尾", error);
                         changed = true;
                     }
                 }

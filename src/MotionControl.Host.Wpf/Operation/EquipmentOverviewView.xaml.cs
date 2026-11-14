@@ -639,7 +639,8 @@ namespace MotionControl.Host.Wpf.Operation
                     result.HasRuntime = false;
                     result.LastError = error.ToString() + "\n" + alarmError.ToString();
                 }
-                foreach (var flow in runtime.StationFlows) result.Stations.Add(OperationSnapshot.ReadStation(flow));
+                foreach (var flow in runtime.StationFlows)
+                    result.Stations.Add(OperationSnapshot.ReadStation(flow, runtime.ReadStationExecutionStatus(flow)));
                 return result;
             }
         }

@@ -12,43 +12,43 @@ namespace MotionControl.Framework.Runtime.Machine
     public sealed partial class MachineRuntime
     {
         /// <summary>观察整机流程结束或故障，并更新设备运行状态。</summary>
-        private async Task ObserveFlowRunAsync(Task runTask)
+        private async Task ObserveFlowRunAsync(Task runTask, Guid? session)
         {
             try
             {
                 await runTask.ConfigureAwait(false);
-                if (State == MachineRunState.Running)
-                {
-                    SetStatus(
-                        MachineRunState.Alarmed,
-                        new InvalidOperationException("整机运行期间工位流程调度意外结束。"));
-                }
-                else if (State == MachineRunState.Pausing)
-                {
-                    SetPausedOrAlarmed();
-                }
+                CompleteStationFlowObservation(session, null);
             }
             catch (Exception flowError)
             {
-                if (State == MachineRunState.Running || State == MachineRunState.Pausing)
-                {
-                    if (_alarmService.HasLatchedStopAlarm)
-                    {
-                        SetStatus(
-                            MachineRunState.Alarmed,
-                            CreateStopAlarmError(GetFirstStopAlarm(), flowError));
-                        return;
-                    }
-
-                    SetStatus(
-                        MachineRunState.Alarmed,
-                        new InvalidOperationException("工位流程发生错误，整机已暂停。", flowError));
-                }
+                CompleteStationFlowObservation(session, flowError);
             }
             finally
             {
-                await StopEmergencyStopMonitorAsync().ConfigureAwait(false);
+                if (session.HasValue && ConnectionSessionId == session)
+                    await StopEmergencyStopMonitorAsync().ConfigureAwait(false);
             }
+        }
+
+        /// <summary>异步工位结果只允许更新原连接，报警优先于正常暂停。</summary>
+        private void CompleteStationFlowObservation(Guid? session, Exception error)
+        {
+            bool initializationFailed = error != null && _flowScheduler.InitializationFailed;
+            lock (_readSessionLock)
+            lock (_statusLock)
+            {
+                if (!session.HasValue || _connectionSessionId != session
+                    || (_state != MachineRunState.Running && _state != MachineRunState.Pausing)) return;
+                if (_alarmService.HasLatchedStopAlarm)
+                    ApplyStateTransition(MachineRunState.Alarmed, "停机报警后工位收尾", CreateStopAlarmError(GetFirstStopAlarm(), error));
+                else if (error != null || _state == MachineRunState.Running)
+                    ApplyStateTransition(MachineRunState.Alarmed, initializationFailed
+                        ? "设备初始化未完成，复位后需重新确认初始化步骤" : "工位流程异常结束",
+                        error ?? new InvalidOperationException("整机运行期间工位流程调度意外结束。"));
+                else
+                    ApplyStateTransition(MachineRunState.Paused, "C# 工位已退出当前动作并确认暂停");
+            }
+            RaiseStatusChanged();
         }
 
         /// <summary>收到停机报警后立即请求所有工位流程暂停。</summary>
@@ -70,7 +70,7 @@ namespace MotionControl.Framework.Runtime.Machine
             }
             if (IsPreparing)
             {
-                SetStatus(MachineRunState.Alarmed, alarmError);
+                SetStatus(MachineRunState.Alarmed, "设备准备期间触发停机报警", alarmError);
                 // 先同步取消已发布的准备许可；停止命令随后等待命令锁时不允许准备继续发动作。
                 CancellationTokenSource preparation = RequestPreparationStop();
                 if (preparation != null) _ = StopPreparationAfterAlarmAsync(preparation);
@@ -88,20 +88,17 @@ namespace MotionControl.Framework.Runtime.Machine
 
                 if (taskEngineOwnsDevice)
                 {
-                    _state = MachineRunState.Alarmed;
-                    _lastError = alarmError;
+                    ApplyStateTransition(MachineRunState.Alarmed, "任务列表触发停机报警", alarmError);
                 }
                 else if (_state == MachineRunState.Running || _state == MachineRunState.Pausing)
                 {
-                    _state = MachineRunState.Pausing;
+                    ApplyStateTransition(MachineRunState.Pausing, "停机报警，等待 C# 工位收尾", alarmError);
                     shouldPauseFlows = true;
                 }
                 else
                 {
-                    _state = MachineRunState.Alarmed;
+                    ApplyStateTransition(MachineRunState.Alarmed, "触发停机报警", alarmError);
                 }
-
-                _lastError = alarmError;
             }
 
             Exception pauseRequestError = null;
@@ -153,9 +150,8 @@ namespace MotionControl.Framework.Runtime.Machine
                     return;
                 }
 
-                _state = MachineRunState.Alarmed;
-                _lastError = new TimeoutException(
-                    "停机报警后等待工位流程退出超时；工位仍在后台运行，不能复位或断开运动控制卡。");
+                ApplyStateTransition(MachineRunState.Alarmed, "停机报警收尾超时", new TimeoutException(
+                    "停机报警后等待工位流程退出超时；工位仍在后台运行，不能复位或断开运动控制卡。"));
             }
 
             RaiseStatusChanged();
@@ -172,7 +168,7 @@ namespace MotionControl.Framework.Runtime.Machine
         }
 
         /// <summary>检查启动条件并把设备状态切换到运行或报警。</summary>
-        private void SetRunningIfNoStopAlarm()
+        private void SetRunningIfNoStopAlarm(string reason)
         {
             var hasStopAlarm = false;
 
@@ -187,13 +183,11 @@ namespace MotionControl.Framework.Runtime.Machine
                 if (_alarmService.HasLatchedStopAlarm)
                 {
                     hasStopAlarm = true;
-                    _state = MachineRunState.Alarmed;
-                    _lastError = CreateStopAlarmError(GetFirstStopAlarm(), null);
+                    ApplyStateTransition(MachineRunState.Alarmed, "停机报警阻止启动", CreateStopAlarmError(GetFirstStopAlarm(), null));
                 }
                 else
                 {
-                    _state = MachineRunState.Running;
-                    _lastError = null;
+                    ApplyStateTransition(MachineRunState.Running, reason);
                 }
             }
 
@@ -217,13 +211,11 @@ namespace MotionControl.Framework.Runtime.Machine
 
                 if (_alarmService.HasLatchedStopAlarm)
                 {
-                    _state = MachineRunState.Alarmed;
-                    _lastError = CreateStopAlarmError(GetFirstStopAlarm(), null);
+                    ApplyStateTransition(MachineRunState.Alarmed, "停机报警后工位收尾", CreateStopAlarmError(GetFirstStopAlarm(), null));
                 }
                 else
                 {
-                    _state = MachineRunState.Paused;
-                    _lastError = null;
+                    ApplyStateTransition(MachineRunState.Paused, "C# 工位已确认暂停收尾");
                 }
             }
 

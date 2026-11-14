@@ -58,6 +58,10 @@ namespace MotionControl.TaskEngine.Machine
         public StationTaskMode Mode { get; }
         /// <summary>当前工位阶段，全机暂停状态另看整机 State。</summary>
         public StationTaskState State { get; }
+        /// <summary>最近一次工位转换的来源，未转换时为空。</summary>
+        public StationTaskState? PreviousState { get; }
+        /// <summary>最近一次工位转换原因。</summary>
+        public string TransitionReason { get; }
         /// <summary>已成功完成的周期数。</summary>
         public long CompletedCycles { get; }
         /// <summary>等待的信号或阶段说明。</summary>
@@ -73,6 +77,7 @@ namespace MotionControl.TaskEngine.Machine
             StationId = station.Configuration.StationId; Name = station.Configuration.Name;
             TaskId = station.Configuration.TaskId; Mode = station.Configuration.Mode;
             State = station.State; CompletedCycles = station.CompletedCycles; Detail = station.Detail;
+            PreviousState = station.PreviousState; TransitionReason = station.TransitionReason;
             Run = station.CurrentRun?.GetSnapshot() ?? station.LastRun;
             Diagnostics = State == StationTaskState.WaitingRequest || State == StationTaskState.WaitingReset
                 ? station.Diagnostics : null;

@@ -27,6 +27,13 @@ namespace MotionControl.Framework.Runtime.FlowScheduling
         /// <summary>保护当前运行任务和取消令牌，避免重复启动或并发暂停。</summary>
         private readonly object _runSync = new object();
 
+        /// <summary>保护各工位独立的调度阶段；不在该锁内调用设备或工艺。</summary>
+        private readonly object _stationStatusSync = new object();
+
+        /// <summary>各工位的最新调度阶段，重连时清除旧轮次。</summary>
+        private readonly Dictionary<IStationFlow, StationFlowExecutionStatus> _stationStatus =
+            new Dictionary<IStationFlow, StationFlowExecutionStatus>();
+
         /// <summary>当前这一轮所有工位共用的暂停令牌。</summary>
         private CancellationTokenSource _runCancellation;
 
@@ -41,6 +48,12 @@ namespace MotionControl.Framework.Runtime.FlowScheduling
 
         /// <summary>当前控制卡连接周期内，设备初始化是否已经完成。</summary>
         private bool _equipmentInitializationCompleted;
+
+        /// <summary>本轮异常发生在初始化阶段，复位继续保留初始化工步。</summary>
+        private bool _initializationFailed;
+
+        /// <summary>用于区分初始化故障与工位生产故障的恢复提示。</summary>
+        public bool InitializationFailed { get { lock (_runSync) return _initializationFailed; } }
 
         /// <summary>恢复文件记录初始化曾完成；仍需设备流程重新检查现场状态。</summary>
         private bool _initializationRecoveryRequested;
@@ -145,8 +158,10 @@ namespace MotionControl.Framework.Runtime.FlowScheduling
                 }
 
                 _equipmentInitializationCompleted = false;
+                _initializationFailed = false;
                 _lastRunSettledSuccessfully = true;
                 _stopRequestFailed = false;
+                lock (_stationStatusSync) _stationStatus.Clear();
             }
         }
 
@@ -495,6 +510,7 @@ namespace MotionControl.Framework.Runtime.FlowScheduling
                 var runCancellation = new CancellationTokenSource();
                 _runCancellation = runCancellation;
                 _lastRunSettledSuccessfully = false;
+                _initializationFailed = false;
                 _runGeneration++;
                 // 不把暂停令牌交给 Task.Run；即使刚启动就暂停，也让调度方法运行并正常收尾。
                 _runTask = Task.Run(async () =>
@@ -633,6 +649,11 @@ namespace MotionControl.Framework.Runtime.FlowScheduling
             {
                 return;
             }
+            catch
+            {
+                lock (_runSync) _initializationFailed = true;
+                throw;
+            }
 
             var stationTasks = _stationFlows
                 .Select(flow => Task.Run(() => RunStationAsync(flow, cancellation.Token), cancellation.Token))
@@ -753,27 +774,45 @@ namespace MotionControl.Framework.Runtime.FlowScheduling
         }
 
         /// <summary>重复执行单个工位的当前步骤，并保留步骤执行异常。</summary>
-        private static async Task RunStationAsync(IStationFlow stationFlow, CancellationToken cancellationToken)
+        private async Task RunStationAsync(IStationFlow stationFlow, CancellationToken cancellationToken)
         {
-            while (true)
+            SetStationExecutionStatus(stationFlow, StationOperationState.Running, "调度器开始执行工位流程。");
+            try
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                try
+                while (true)
                 {
+                    cancellationToken.ThrowIfCancellationRequested();
                     await stationFlow.ExecuteCurrentStepAsync(cancellationToken).ConfigureAwait(false);
+                    cancellationToken.ThrowIfCancellationRequested();
                 }
-                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-                {
-                    throw;
-                }
-                catch (Exception stepError)
-                {
-                    throw new InvalidOperationException(
-                        "工位 '" + stationFlow.StationName + "' 的步骤 '" + stationFlow.CurrentStepName + "' 执行失败。",
-                        stepError);
-                }
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                SetStationExecutionStatus(stationFlow, StationOperationState.Paused, "工位已退出执行并保留工步。");
+                throw;
+            }
+            catch (Exception stepError)
+            {
+                SetStationExecutionStatus(stationFlow, StationOperationState.WaitingReset, stepError.Message);
+                throw new InvalidOperationException(
+                    "工位 '" + stationFlow.StationName + "' 的步骤 '" + stationFlow.CurrentStepName + "' 执行失败。", stepError);
+            }
+        }
 
-                cancellationToken.ThrowIfCancellationRequested();
+        /// <summary>读取调度器独立观察到的工位阶段，未调度时为空。</summary>
+        public StationFlowExecutionStatus ReadStationExecutionStatus(IStationFlow flow)
+        {
+            lock (_stationStatusSync)
+                return _stationStatus.TryGetValue(flow, out var status) ? status : null;
+        }
+
+        /// <summary>只提交工位调度阶段及原因，不推断轴反馈或工艺等待。</summary>
+        private void SetStationExecutionStatus(IStationFlow flow, StationOperationState state, string reason)
+        {
+            lock (_stationStatusSync)
+            {
+                _stationStatus.TryGetValue(flow, out var previous);
+                _stationStatus[flow] = new StationFlowExecutionStatus(previous?.State, state, reason);
             }
         }
 

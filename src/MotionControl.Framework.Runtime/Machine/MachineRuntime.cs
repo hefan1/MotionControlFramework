@@ -536,13 +536,13 @@ namespace MotionControl.Framework.Runtime.Machine
                     InvalidatePreparations("控制器已重新连接，请重新确认工位准备。");
                     await _motionCards.ConnectAsync(cancellationToken).ConfigureAwait(false);
                     lock (_readSessionLock) _connectionSessionId = Guid.NewGuid();
-                    SetStatus(MachineRunState.ResetRequired, null);
+                    SetStatus(MachineRunState.ResetRequired, "控制卡连接成功，等待整机复位");
                     StartControlInputMonitor();
                 }
                 catch (Exception connectionError)
                 {
                     lock (_readSessionLock) _connectionSessionId = null;
-                    SetStatus(MachineRunState.Disconnected, connectionError);
+                    SetStatus(MachineRunState.Disconnected, "控制卡连接失败", connectionError);
                     throw;
                 }
             }
@@ -581,11 +581,11 @@ namespace MotionControl.Framework.Runtime.Machine
                     InvalidatePreparationSnapshots("控制器连接会话已失效，准备状态需重新确认。");
                     await StopControlInputMonitorAsync().ConfigureAwait(false);
                     await _motionCards.DisconnectAsync(cancellationToken).ConfigureAwait(false);
-                    SetDisconnectStatus(MachineRunState.Disconnected, null);
+                    SetDisconnectStatus(MachineRunState.Disconnected, "控制卡已断开");
                 }
                 catch (Exception disconnectError)
                 {
-                    SetDisconnectStatus(MachineRunState.Alarmed, disconnectError);
+                    SetDisconnectStatus(MachineRunState.Alarmed, "控制卡断开失败", disconnectError);
                     // 断卡失败后仍有卡连接时，恢复现场按钮轮询；重新建立输入基线，
                     // 不把断卡期间已经有效的电平误当成新的按钮上升沿。
                     try
@@ -931,7 +931,7 @@ namespace MotionControl.Framework.Runtime.Machine
                         throw new InvalidOperationException("上一次工位流程或停机报警尚未确认收尾，不能启动。");
                     RecordBeforeAutomaticRun();
                     EnsureConnectionSessionCurrent(session, "启动工位");
-                    SetRunningIfNoStopAlarm();
+                    SetRunningIfNoStopAlarm("启动 C# 工位流程");
                     StartEmergencyStopMonitor();
                     var startGate = _alarmService as IMachineAlarmStartGate;
                     if (startGate == null)
@@ -950,7 +950,7 @@ namespace MotionControl.Framework.Runtime.Machine
                     }
                     finally { if (runTask == null) activation.TrySetResult(true); }
                     MarkPreparationProductionStarted();
-                    _flowObserverTask = ObserveFlowRunAsync(runTask);
+                    _flowObserverTask = ObserveFlowRunAsync(runTask, session);
 
                     if (_alarmService.HasLatchedStopAlarm)
                     {
@@ -970,7 +970,7 @@ namespace MotionControl.Framework.Runtime.Machine
                         throw;
                     }
 
-                    SetStatus(MachineRunState.Alarmed, startError);
+                    SetStatus(MachineRunState.Alarmed, "C# 工位启动失败", startError);
                     throw;
                 }
             }
@@ -1021,7 +1021,7 @@ namespace MotionControl.Framework.Runtime.Machine
 
                 if (currentState == MachineRunState.Running)
                 {
-                    SetStatus(MachineRunState.Pausing, null);
+                    SetStatus(MachineRunState.Pausing, allowAlreadyPaused ? "生产停止，等待工位收尾" : "请求暂停 C# 工位");
                 }
 
                 try
@@ -1032,7 +1032,7 @@ namespace MotionControl.Framework.Runtime.Machine
                 }
                 catch (Exception pauseError)
                 {
-                    SetStatus(MachineRunState.Alarmed, pauseError);
+                    SetStatus(MachineRunState.Alarmed, "C# 工位暂停失败", pauseError);
                     throw;
                 }
             }
@@ -1085,16 +1085,16 @@ namespace MotionControl.Framework.Runtime.Machine
         }
 
         /// <summary>线程安全地更新设备状态和最近错误，并通知界面。</summary>
-        private void SetStatus(MachineRunState state, Exception error)
+        private void SetStatus(MachineRunState state, string reason, Exception error = null)
         {
-            UpdateStatusFields(state, error);
+            lock (_statusLock) ApplyStateTransition(state, reason, error);
             RaiseStatusChanged();
         }
 
         /// <summary>先提交驱动断卡的真实结果，再独立通知每个订阅者；界面异常只记录诊断。</summary>
-        private void SetDisconnectStatus(MachineRunState state, Exception error)
+        private void SetDisconnectStatus(MachineRunState state, string reason, Exception error = null)
         {
-            UpdateStatusFields(state, error);
+            lock (_statusLock) ApplyStateTransition(state, reason, error);
             NotifyStatusSubscribers(StatusChanged, "断卡状态");
         }
 
@@ -1110,17 +1110,6 @@ namespace MotionControl.Framework.Runtime.Machine
                     System.Diagnostics.Trace.TraceError(source + "订阅者处理失败：" + notificationError);
                 }
             }
-        }
-
-        /// <summary>在同一状态锁内更新整机状态及对应错误，不调用外部代码。</summary>
-        private void UpdateStatusFields(MachineRunState state, Exception error)
-        {
-            lock (_statusLock)
-            {
-                _state = state;
-                _lastError = error;
-            }
-
         }
 
         /// <summary>通知订阅者设备状态已变化。</summary>

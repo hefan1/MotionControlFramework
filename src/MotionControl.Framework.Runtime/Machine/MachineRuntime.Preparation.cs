@@ -201,7 +201,7 @@ namespace MotionControl.Framework.Runtime.Machine
                 lock (_preparationSync)
                     if (_preparationProductionStarted)
                         throw new InvalidOperationException("当前生产会话已运行，不能重新回零；请保留当前工步继续生产，或结束会话并核对在制品后重新准备。");
-                EnsureOneOfStates(new[] { MachineRunState.Ready, MachineRunState.ResetRequired, MachineRunState.Paused },
+                EnsurePreparationOrClearanceState(
                     "设备当前不能执行工位回零；有报警时请先处理并复位。");
                 if (_flowScheduler.IsRunning) throw new InvalidOperationException("生产流程尚未退出，不能准备设备。");
                 EnsureNoManualOperationsInProgress("准备设备");
@@ -261,8 +261,7 @@ namespace MotionControl.Framework.Runtime.Machine
                                     _preparationStates[item.StationId] = new StationPreparationSnapshot(item.StationId,
                                         item.StationName, StationPreparationState.Waiting, "等待准备", "等待前序工位和条件检查。");
                         }
-                        _state = MachineRunState.Preparing;
-                        _lastError = null;
+                        ApplyStateTransition(MachineRunState.Preparing, "开始设备准备");
                     });
                 }
                 RaiseStatusChanged();
@@ -275,7 +274,7 @@ namespace MotionControl.Framework.Runtime.Machine
                     lock (_preparationSync) { _preparing = false; pendingCancellation = _preparationCancellationTask; _preparationCancellation = null; }
                     _preparationCallerCancellation.Dispose();
                     _ = pendingCancellation.ContinueWith(_ => currentPreparation.Dispose(), TaskScheduler.Default);
-                    SetStatus(MachineRunState.Alarmed, new InvalidOperationException("设备准备安全监控未能启动。"));
+                    SetStatus(MachineRunState.Alarmed, "启动设备准备失败", new InvalidOperationException("设备准备安全监控未能启动。"));
                     throw;
                 }
                 lock (_preparationSync)
@@ -346,7 +345,7 @@ namespace MotionControl.Framework.Runtime.Machine
             catch (Exception error)
             {
                 lock (_preparationSync) { _preparationStopUnconfirmed = true; _preparing = true; }
-                SetStatus(MachineRunState.Alarmed, error);
+                SetStatus(MachineRunState.Alarmed, "设备准备停止未确认", error);
                 throw error;
             }
             finally
@@ -386,7 +385,7 @@ namespace MotionControl.Framework.Runtime.Machine
                         _preparationCallerCancellation = default(CancellationTokenRegistration);
                         _preparationStopRequested = false;
                     }
-                    if (finishError != null) SetStatus(MachineRunState.Alarmed, finishError);
+                    if (finishError != null) SetStatus(MachineRunState.Alarmed, "设备准备收尾未确认", finishError);
                     else if (lastStop) TryConfirmPreparationRecordReuse(preparationSession);
                 }
                 finally { _commandLock.Release(); }
@@ -401,7 +400,7 @@ namespace MotionControl.Framework.Runtime.Machine
         private async Task StopPreparationAfterAlarmAsync(CancellationTokenSource preparation)
         {
             try { await StopPreparationAsync(CancellationToken.None, preparation).ConfigureAwait(false); }
-            catch (Exception error) { SetStatus(MachineRunState.Alarmed, error); }
+            catch (Exception error) { SetStatus(MachineRunState.Alarmed, "报警后的准备停止未确认", error); }
         }
 
         /// <summary>首次登记取消时返回对应准备令牌；重复报警不另起停止任务，显式停止仍可重新核查停稳。</summary>
@@ -638,8 +637,7 @@ namespace MotionControl.Framework.Runtime.Machine
             {
                 if (failure != null || _state == MachineRunState.Alarmed)
                 {
-                    _state = MachineRunState.Alarmed;
-                    _lastError = failure ?? _lastError;
+                    ApplyStateTransition(MachineRunState.Alarmed, "设备准备失败", failure ?? _lastError);
                     if (failure == null && !stopped)
                         failure = _lastError ?? new InvalidOperationException("准备结束期间出现停机报警。");
                 }
@@ -652,15 +650,14 @@ namespace MotionControl.Framework.Runtime.Machine
                         // 延续状态锁到报警锁的既有顺序；门禁中只提交内存状态。
                         gate.ExecuteWhenNoStopAlarm(() =>
                         {
-                            _state = stopped ? MachineRunState.ResetRequired : MachineRunState.Ready;
-                            _lastError = null;
+                            ApplyStateTransition(stopped ? MachineRunState.ResetRequired : MachineRunState.Ready,
+                                stopped ? "设备准备已停止，等待复位" : "设备准备完成，等待启动");
                         });
                     }
                     catch (Exception error)
                     {
-                        _state = MachineRunState.Alarmed;
                         failure = new InvalidOperationException("准备结束时存在未确认的停机报警。", error);
-                        _lastError = failure;
+                        ApplyStateTransition(MachineRunState.Alarmed, "设备准备收尾失败", failure);
                     }
                 }
             }

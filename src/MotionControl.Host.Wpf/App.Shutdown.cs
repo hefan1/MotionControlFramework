@@ -242,6 +242,7 @@ namespace MotionControl.Host.Wpf
             }
 
             _exitingApplication = true;
+            DrainMachineStateLog(_machineRuntime);
             CloseAlarmHistory();
             FinishAlarmHistoryAtExit();
             // 只有设备项目明确约束所有报警来源，且正常断卡已确认收尾时才能结束本会话。

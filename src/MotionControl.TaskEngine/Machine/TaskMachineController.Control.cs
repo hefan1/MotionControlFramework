@@ -275,8 +275,7 @@ namespace MotionControl.TaskEngine.Machine
             lock (_sync)
             {
                 _lifetime.Token.ThrowIfCancellationRequested();
-                station.State = StationTaskState.WaitingReset;
-                station.Detail = error.Message;
+                station.TransitionTo(StationTaskState.WaitingReset, error.Message);
                 if (station.RecoveryPermit == null) station.RecoveryPermit = NewSignal();
                 AddFault(new TaskMachineFault(station.Configuration.StationId, error.Message, error));
                 runs = PauseAll(TaskMachineState.Pausing);
@@ -392,7 +391,7 @@ namespace MotionControl.TaskEngine.Machine
                 {
                     station.LastRun = station.CurrentRun?.GetSnapshot() ?? station.LastRun;
                     station.CurrentRun = null;
-                    if (station.Configuration.Enabled) station.State = StationTaskState.Stopped;
+                    if (station.Configuration.Enabled) station.TransitionTo(StationTaskState.Stopped, "任务会话已终止。");
                 }
         }
 

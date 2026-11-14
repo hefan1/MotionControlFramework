@@ -663,6 +663,7 @@ namespace MotionControl.Host.Wpf
                     {
                         Trace.TraceWarning("控制卡断开后停止现场按钮监控失败：" + monitorError.Message);
                     }
+                    DrainMachineStateLog(_machineRuntime);
                 }
 
                 _machineRuntime = null;
@@ -757,6 +758,7 @@ namespace MotionControl.Host.Wpf
                     _machineRecoveryCoordinator.SaveClearanceActionsObserved, _machineRecoveryCoordinator.RecordClearanceInspection);
                 createdRuntime.ConfigureControlledClearanceProfiles(clearanceProfiles);
                 createdRuntime.ConfigurePreparations(preparations);
+                AttachMachineStateLog(createdRuntime);
                 await createdRuntime.ConnectAsync(CancellationToken.None);
 
                 _machineRuntime = createdRuntime;

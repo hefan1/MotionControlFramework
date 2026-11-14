@@ -72,6 +72,9 @@ namespace MotionControl.VirtualAdapter.Checks
                     "暂停未确认任务收尾及 Runtime 状态");
                 await operations.AbortAsync();
                 RequireCommandState(machine.GetSnapshot().State == TaskMachineState.Stopped, "终止没有结束原任务");
+                var stoppedStation = machine.GetSnapshot().Stations[0];
+                RequireCommandState(stoppedStation.PreviousState.HasValue && stoppedStation.State == StationTaskState.Stopped
+                    && stoppedStation.TransitionReason.Contains("终止"), "任务工位停止缺少来源状态与原因");
                 await machine.CloseAsync();
                 machine = null;
                 await runtime.DisconnectAsync(CancellationToken.None);

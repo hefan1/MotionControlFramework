@@ -18,7 +18,11 @@ namespace MotionControl.TaskEngine.Machine
         /// <summary>本会话成功完成的周期数。</summary>
         internal long CompletedCycles { get; set; }
         /// <summary>当前工位阶段。</summary>
-        internal StationTaskState State { get; set; }
+        internal StationTaskState State { get; private set; }
+        /// <summary>最近一次转换的来源阶段，未发生转换时为空。</summary>
+        internal StationTaskState? PreviousState { get; private set; }
+        /// <summary>最近一次实际转换的原因，同阶段采样不会覆盖。</summary>
+        internal string TransitionReason { get; private set; }
         /// <summary>当前等待或阶段说明。</summary>
         internal string Detail { get; set; }
         /// <summary>交接等待的结构化证据；开始新周期时清空，避免显示上一周期信号。</summary>
@@ -34,6 +38,18 @@ namespace MotionControl.TaskEngine.Machine
             Machine = machine; Configuration = configuration;
             State = configuration.Enabled ? StationTaskState.WaitingInitialization : StationTaskState.Disabled;
             Detail = configuration.Enabled ? "等待设备启动和初始化。" : "未启用。";
+        }
+
+        /// <summary>在整机锁内一并提交阶段与原因，重复采样只更新当前详情。</summary>
+        internal void TransitionTo(StationTaskState next, string reason)
+        {
+            if (State != next)
+            {
+                PreviousState = State;
+                State = next;
+                TransitionReason = reason;
+            }
+            Detail = reason;
         }
 
         /// <summary>当前动作完成收尾后报告故障，暂停整机并等待复位启动；保留当前调用栈。</summary>

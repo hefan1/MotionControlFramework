@@ -4,6 +4,7 @@ using System.Linq;
 using MotionControl.Framework.Contracts.Alarms;
 using MotionControl.Framework.Contracts.Flow;
 using MotionControl.Framework.Runtime.Machine;
+using MotionControl.Framework.Runtime.FlowScheduling;
 
 namespace MotionControl.Host.Wpf.Operation
 {
@@ -53,7 +54,8 @@ namespace MotionControl.Host.Wpf.Operation
                 return result;
             }
             if (result.ControlOwner != MachineControlOwner.StationFlows) return result;
-            foreach (var flow in runtime.StationFlows) result.Stations.Add(ReadStation(flow));
+            foreach (var flow in runtime.StationFlows)
+                result.Stations.Add(ReadStation(flow, runtime.ReadStationExecutionStatus(flow)));
 
             if (result.Stations.Count == 1)
             {
@@ -64,7 +66,7 @@ namespace MotionControl.Host.Wpf.Operation
             return result;
         }
         /// <summary>只读取一个 C# 工位主动保存的状态；不反射代码，也不借用整机状态填充工位状态。</summary>
-        public static StationOverviewData ReadStation(IStationFlow flow)
+        public static StationOverviewData ReadStation(IStationFlow flow, StationFlowExecutionStatus execution = null)
         {
             if (flow == null) throw new ArgumentNullException(nameof(flow));
             var result = new StationOverviewData { Id = flow.StationName, Name = flow.StationName };
@@ -104,6 +106,13 @@ namespace MotionControl.Host.Wpf.Operation
                     }
                 }
                 result.WaitingInputName = FindSingleWaitingInput(result.WaitItems, result.HasWaitInformation);
+                if (execution != null && (result.IndependentState == StationOperationState.NotProvided
+                    || execution.State == StationOperationState.Paused || execution.State == StationOperationState.WaitingReset))
+                {
+                    result.IndependentState = execution.State;
+                    result.Detail = execution.Reason;
+                    result.StatusCapturedAtUtc = execution.TimeUtc;
+                }
             }
             catch (Exception error)
             {

@@ -98,7 +98,7 @@ namespace MotionControl.Framework.Runtime.Machine
                     _motionCards.GetAxis(axis.Substring(5));
                 EnsureNoPreparationInProgress("启动清料");
                 EnsureRecoveryTrusted();
-                EnsureOneOfStates(new[] { MachineRunState.Ready, MachineRunState.ResetRequired, MachineRunState.Paused },
+                EnsurePreparationOrClearanceState(
                     "当前设备状态不能清料；请先停止生产并处理报警。");
                 if (_flowScheduler.IsRunning || !_flowScheduler.IsSettlementConfirmed)
                     throw new InvalidOperationException("旧工位仍运行或停止尚未确认，不能清料。");
@@ -168,8 +168,7 @@ namespace MotionControl.Framework.Runtime.Machine
                             runCancellation = _preparationCancellation = new CancellationTokenSource();
                             _preparationTask = Task.Run(async () => { await start.Task.ConfigureAwait(false); await RunControlledClearanceAsync(plan, executor, reservation, runCancellation, session).ConfigureAwait(false); });
                         }
-                        _state = MachineRunState.Preparing;
-                        _lastError = null;
+                        ApplyStateTransition(MachineRunState.Preparing, "开始受控清料");
                     });
                 }
                 NotifyClearanceStatusChanged();
@@ -348,8 +347,7 @@ namespace MotionControl.Framework.Runtime.Machine
                                     _clearanceExecutor = null;
                                     _clearancePlan = null;
                                     _clearanceProfile = null;
-                                    _state = MachineRunState.ResetRequired;
-                                    _lastError = null;
+                                    ApplyStateTransition(MachineRunState.ResetRequired, "清料完成，等待整机复位");
                                 }
                             });
                         }
@@ -406,7 +404,7 @@ namespace MotionControl.Framework.Runtime.Machine
         /// <summary>更新清料状态，再独立通知订阅者。</summary>
         private void SetClearanceStatus(MachineRunState state, Exception error)
         {
-            lock (_statusLock) { _state = state; _lastError = error; }
+            lock (_statusLock) ApplyStateTransition(state, "受控清料故障或停止未确认", error);
             NotifyClearanceStatusChanged();
         }
 
