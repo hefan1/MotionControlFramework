@@ -5,6 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 using MotionControl.Framework.Contracts.Alarms;
 using MotionControl.Framework.Contracts.Flow;
 using MotionControl.Framework.Contracts.Motion;
@@ -25,14 +26,23 @@ namespace MotionControl.OperatorPages.Checks
             var snapshot = new OperationSnapshot { IsPreview = true, HasRuntime = true, State = MachineRunState.Alarmed };
             snapshot.Stations.Add(new StationOverviewData { Name = "测试工位", CurrentStep = "已提供工步" });
             snapshot.Alarms.Add(new MachineAlarmRecord(definition, "测试工位", "报警记录详情", true, now, now));
+            string longSource = new string('长', 80);
+            snapshot.Alarms.Add(new MachineAlarmRecord(new MachineAlarmDefinition("UI_NOTICE", "测试非停机提醒", MachineAlarmKind.NonStop), longSource, "提醒记录", true, now, now));
             var view = new CurrentAlarmsView();
             view.SetPreview(snapshot);
             var list = view.FindName("AlarmListPanel") as FrameworkElement;
             var details = view.FindName("DetailsPanel") as FrameworkElement;
             Require(list != null && details != null, "缺少报警列表或选中报警指导区域。");
             Layout(view, 1200, 800);
+            var kindLabels = Descendants(view).OfType<TextBlock>().Where(text => text.Name == "AlarmKindText").ToList();
+            Require(kindLabels.Any(text => text.Text == "停机" && ((SolidColorBrush)text.Foreground).Color == (Color)ColorConverter.ConvertFromString("#BE3737"))
+                && kindLabels.Any(text => text.Text == "非停机" && ((SolidColorBrush)text.Foreground).Color == (Color)ColorConverter.ConvertFromString("#946200")),
+                "报警卡片应区分停机级红色与非停机提醒颜色。 ");
+            var sourceLabel = Descendants(view).OfType<TextBlock>().FirstOrDefault(text => text.Name == "AlarmSourceText" && text.Text == longSource);
+            Require(sourceLabel != null && sourceLabel.ActualWidth <= ((DataGrid)view.FindName("AlarmGrid")).ActualWidth
+                && sourceLabel.ActualHeight > sourceLabel.FontSize * 2, "超长报警来源应在卡片宽度内换行。");
             Rect a = Bounds(list, view), b = Bounds(details, view);
-            Require(a.Width > 400 && b.Width > 300 && a.Right <= b.Left && a.Height > 300 && b.Height > 300,
+            Require(a.Width > 300 && b.Width > 400 && a.Right <= b.Left && a.Height > 300 && b.Height > 300,
                 "宽屏应同时并列显示报警列表和处理指导。");
             var actions = (FrameworkElement)view.FindName("AlarmActions");
             var detailsScroll = (ScrollViewer)view.FindName("AlarmDetailsScroll");
@@ -42,13 +52,24 @@ namespace MotionControl.OperatorPages.Checks
             var grid = (DataGrid)view.FindName("AlarmGrid");
             Layout(view, 1160, 800);
             a = Bounds(list, view); b = Bounds(details, view);
-            Require(a.Right <= b.Left && grid.Columns.Sum(column => column.ActualWidth) <= a.Width + 1,
+            Require(a.Right <= b.Left && grid.Columns.Where(column => column.Visibility == Visibility.Visible).Sum(column => column.ActualWidth) <= a.Width + 1,
                 "宽屏断点附近应完整显示报警状态列，不要求横向滚动才能阅读。");
             string selected = ((AlarmDisplayRow)grid.SelectedItem).Key;
             Layout(view, 700, 700);
             a = Bounds(list, view); b = Bounds(details, view);
             Require(a.Width > 500 && b.Width > 500 && a.Bottom <= b.Top && a.Height >= 100 && b.Height >= 160,
                 "窄屏应上下显示报警列表和处理指导。");
+            var selectedRow = grid.ItemContainerGenerator.ContainerFromItem(grid.SelectedItem) as DataGridRow;
+            Require(a.Height > 140 && selectedRow != null && selectedRow.ActualHeight > 70
+                && Bounds(selectedRow, list).Bottom <= list.ActualHeight + 1,
+                "窄屏应为报警卡片分配足够高度，完整显示至少一条报警。列表高度=" + a.Height
+                + "，行高度=" + (selectedRow == null ? "未生成" : selectedRow.ActualHeight.ToString())
+                + "，行底部=" + (selectedRow == null ? "未生成" : Bounds(selectedRow, list).Bottom.ToString())
+                + "，来源=" + (selectedRow?.Item as AlarmDisplayRow)?.Alarm.SourceName
+                + "，列表宽=" + a.Width + "，表格宽=" + grid.ActualWidth + "，列宽=" + string.Join(",", grid.Columns.Select(column => column.ActualWidth))
+                + "，行宽=" + (selectedRow == null ? "未生成" : selectedRow.ActualWidth.ToString())
+                + "，单元宽=" + (selectedRow == null ? "未生成" : string.Join(",", Descendants(selectedRow).OfType<DataGridCell>().Select(cell => cell.ActualWidth)))
+                + "，内部文本=" + (selectedRow == null ? "未生成" : string.Join(" | ", Descendants(selectedRow).OfType<TextBlock>().Select(text => text.Text + ":" + text.ActualHeight))));
             Require(detailsScroll.ScrollableHeight > 0 && ((FrameworkElement)view.FindName("AlarmScrollHint")).Visibility == Visibility.Visible,
                 "窄屏处理指导超出视口时应提示可以滚动。");
             detailsScroll.ScrollToEnd();
@@ -81,8 +102,15 @@ namespace MotionControl.OperatorPages.Checks
                 "重连后报警应仍标为软件记录，并保留普通查看入口。");
             ((TextBox)view.FindName("SearchBox")).Text = "无匹配内容";
             Layout(view, 1200, 800);
-            Require(grid.Items.Count == 0 && details.Visibility == Visibility.Collapsed
-                && Bounds(list, view).Width > 1000, "空筛选不应显示旧详情或保留空白详情列。");
+            Require(grid.Items.Count == 0 && details.Visibility == Visibility.Visible
+                && ((FrameworkElement)view.FindName("DetailsEmptyText")).Visibility == Visibility.Visible
+                && ((FrameworkElement)view.FindName("AlarmActions")).Visibility == Visibility.Collapsed
+                && Bounds(list, view).Right <= Bounds(details, view).Left
+                && Bounds(list, view).Height <= 180 && Bounds(details, view).Height <= 180,
+                "宽屏空筛选应紧凑显示空详情卡，不应显示旧详情或操作入口。");
+            Layout(view, 700, 700);
+            Require(Bounds(list, view).Bottom <= Bounds(details, view).Top && Bounds(details, view).Bottom <= 700,
+                "窄屏空筛选应紧凑上下排列，详情不能超出视口。");
             ((TextBox)view.FindName("SearchBox")).Text = string.Empty;
             Require(((AlarmDisplayRow)grid.SelectedItem).Key == selected, "清除筛选后未恢复原报警选择。");
 
@@ -149,6 +177,16 @@ namespace MotionControl.OperatorPages.Checks
         /// <summary>读取控件相对页面的可见区域。</summary>
         private static Rect Bounds(FrameworkElement element, FrameworkElement page)
         { return new Rect(element.TransformToAncestor(page).Transform(new Point(0, 0)), element.RenderSize); }
+        /// <summary>枚举报警卡片内可见控件以检查实际渲染的等级颜色。</summary>
+        private static IEnumerable<DependencyObject> Descendants(DependencyObject root)
+        {
+            for (int i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+            {
+                var child = VisualTreeHelper.GetChild(root, i);
+                yield return child;
+                foreach (var nested in Descendants(child)) yield return nested;
+            }
+        }
         /// <summary>失败时说明操作员可见问题。</summary>
         private static void Require(bool condition, string message)
         { if (!condition) throw new InvalidOperationException(message); }

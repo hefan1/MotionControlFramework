@@ -37,7 +37,7 @@ namespace MotionControl.Host.Wpf.Operation
         /// <summary>有 Runtime 但连接周期无法确认时，不能把软件记录当成现场状态。</summary>
         private bool _connectionUnconfirmed;
         /// <summary>记录最近布局，避免轮询时反复改变工作区。</summary>
-        private bool? _layoutNarrow, _layoutHasDetails;
+        private bool? _layoutNarrow, _layoutHasDetails, _layoutHasRows;
         /// <summary>只在可见时刷新报警软件状态。</summary>
         private readonly DispatcherTimer _timer;
         /// <summary>初始化空状态与只读列表。</summary>
@@ -76,20 +76,32 @@ namespace MotionControl.Host.Wpf.Operation
         private void ViewUnloaded(object sender, RoutedEventArgs e) { _timer.Stop(); }
         /// <summary>根据窗口宽度和选中报警调整列表与指导的位置。</summary>
         private void AlarmWorkspace_SizeChanged(object sender, SizeChangedEventArgs e) { UpdateAlarmLayout(); }
-        /// <summary>宽屏并列、窄屏上下；没有报警详情时列表使用完整工作区。</summary>
+        /// <summary>为唯一可见的报警卡片列保留滚动条宽度，随列表尺寸变化更新列宽。</summary>
+        private void AlarmGrid_SizeChanged(object sender, SizeChangedEventArgs e)
+        {
+            if (AlarmGrid.Columns.Count == 0) return;
+            double width = Math.Max(20, e.NewSize.Width - Math.Max(20, SystemParameters.VerticalScrollBarWidth) - 2);
+            if (Math.Abs(AlarmGrid.Columns[0].Width.Value - width) > 0.5 || !AlarmGrid.Columns[0].Width.IsAbsolute)
+                AlarmGrid.Columns[0].Width = new DataGridLength(width);
+        }
+        /// <summary>宽屏并列、窄屏上下；空状态也保留报警详情位置。</summary>
         private void UpdateAlarmLayout()
         {
             bool narrow = AlarmWorkspace.ActualWidth < 1100;
             bool hasDetails = DetailsPanel.Visibility == Visibility.Visible;
-            if (_layoutNarrow == narrow && _layoutHasDetails == hasDetails) return;
-            _layoutNarrow = narrow; _layoutHasDetails = hasDetails;
-            AlarmListColumn.Width = new GridLength(hasDetails && !narrow ? 1.2 : 1, GridUnitType.Star);
-            AlarmGapColumn.Width = new GridLength(hasDetails && !narrow ? 10 : 0);
-            AlarmDetailsColumn.Width = hasDetails && !narrow ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
-            AlarmListRow.Height = hasDetails && narrow ? new GridLength(130) : new GridLength(1, GridUnitType.Star);
-            AlarmListRow.MinHeight = hasDetails && narrow ? 100 : 0;
+            bool hasRows = AlarmGrid.Items.Count > 0;
+            if (_layoutNarrow == narrow && _layoutHasDetails == hasDetails && _layoutHasRows == hasRows) return;
+            _layoutNarrow = narrow; _layoutHasDetails = hasDetails; _layoutHasRows = hasRows;
+            // 空列表只需展示来源及选择提示；有记录时占用可用空间并由列表和详情各自滚动。
+            AlarmWorkspace.VerticalAlignment = hasRows ? VerticalAlignment.Stretch : VerticalAlignment.Top;
+            AlarmWorkspace.Height = hasRows ? double.NaN : narrow ? 308 : 180;
+            AlarmListColumn.Width = new GridLength(1, GridUnitType.Star);
+            AlarmGapColumn.Width = new GridLength(hasDetails && !narrow ? 12 : 0);
+            AlarmDetailsColumn.Width = hasDetails && !narrow ? new GridLength(1.6, GridUnitType.Star) : new GridLength(0);
+            AlarmListRow.Height = hasDetails && narrow ? new GridLength(0.45, GridUnitType.Star) : new GridLength(1, GridUnitType.Star);
+            AlarmListRow.MinHeight = hasDetails && narrow ? 140 : 0;
             AlarmGapRow.Height = new GridLength(hasDetails && narrow ? 8 : 0);
-            AlarmDetailsRow.Height = hasDetails && narrow ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
+            AlarmDetailsRow.Height = hasDetails && narrow ? new GridLength(0.55, GridUnitType.Star) : new GridLength(0);
             AlarmDetailsRow.MinHeight = hasDetails && narrow ? 160 : 0;
             Grid.SetColumn(DetailsPanel, hasDetails && !narrow ? 2 : 0);
             Grid.SetRow(DetailsPanel, hasDetails && narrow ? 2 : 0);
@@ -136,9 +148,7 @@ namespace MotionControl.Host.Wpf.Operation
                 _rows.Clear();
                 _displaySession = null;
                 _connectionUnconfirmed = true;
-                DetailsPanel.Visibility = Visibility.Collapsed;
-                UpdateAlarmLayout();
-                FlowButton.IsEnabled = IoButton.IsEnabled = AxisButton.IsEnabled = false;
+                ShowDetails();
                 return;
             }
             SourceText.ToolTip = null;
@@ -208,22 +218,26 @@ namespace MotionControl.Host.Wpf.Operation
         }
         /// <summary>只有人员实际选择或刷新完成后才改变详情。</summary>
         private void AlarmSelected(object sender, SelectionChangedEventArgs e) { if (!_refreshing) ShowDetails(); }
-        /// <summary>显示报警处理指导；未选中报警时折叠详情区，让列表空态占满可用区域。</summary>
+        /// <summary>显示报警处理指导；未选中报警时保留详情卡并清除旧记录。</summary>
         private void ShowDetails()
         {
             var row = AlarmGrid.SelectedItem as AlarmDisplayRow;
             bool retained = _connectionUnconfirmed;
             FlowButton.IsEnabled = row != null && !retained;
             IoButton.IsEnabled = AxisButton.IsEnabled = row != null && !retained;
+            DetailsTitle.Text = _guidanceEnglish ? "Selected alarm" : "所选报警";
+            DetailsEmptyText.Text = _guidanceEnglish ? "Select an alarm to view details." : "选择报警查看详情。";
+            DetailsEmptyText.Visibility = row == null ? Visibility.Visible : Visibility.Collapsed;
+            AlarmActions.Visibility = row == null ? Visibility.Collapsed : Visibility.Visible;
+            AlarmDetailsScroll.Visibility = row == null ? Visibility.Collapsed : Visibility.Visible;
+            DetailsPanel.Visibility = Visibility.Visible;
             if (row == null)
             {
-                DetailsPanel.Visibility = Visibility.Collapsed;
                 UpdateAlarmLayout();
                 WhereText.Text = CauseText.Text = CheckText.Text = AfterText.Text = string.Empty;
                 DiagnosticText.Clear();
                 return;
             }
-            DetailsPanel.Visibility = Visibility.Visible;
             UpdateAlarmLayout();
             _selectedKey = row.Key;
             var alarm = row.Alarm;

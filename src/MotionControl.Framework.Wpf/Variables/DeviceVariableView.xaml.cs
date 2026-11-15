@@ -41,6 +41,8 @@ namespace MotionControl.Framework.Wpf.Variables
         private bool _isRefreshingRows;
         /// <summary>右栏正在填写新增定义；刷新变量值或切换列表选择不会重置该表单。</summary>
         private bool _isAddingVariable;
+        /// <summary>内联编辑时冻结原定义，避免覆盖其他来源更新后的内容；新增时为空。</summary>
+        private DeviceVariableDefinition _editingDefinition;
 
         /// <summary>创建设备变量页面并订阅运行时变量变化通知。</summary>
         public DeviceVariableView(
@@ -168,8 +170,8 @@ namespace MotionControl.Framework.Wpf.Variables
                 "变量名称",
                 "变量类型",
                 "当前值",
-                "变量工程单位",
-                "变量人工可写"
+                "变量写入值",
+                "变量表格操作"
             };
 
             for (int columnIndex = 0; columnIndex < columnHeaderResourceKeys.Length; columnIndex++)
@@ -240,6 +242,7 @@ namespace MotionControl.Framework.Wpf.Variables
                     if (!HasSameInputMeaning(row, snapshot))
                     {
                         _pendingInputByName.Remove(row.Name);
+                        row.PendingWriteValue = null;
                         if (ReferenceEquals(SelectedVariable, row)) ManualValueTextBox.Clear();
                     }
                     row.Update(snapshot);
@@ -298,7 +301,11 @@ namespace MotionControl.Framework.Wpf.Variables
             }
             finally { _refreshingSearch = false; }
             UpdateActionAvailability();
-            VariableSearchCountText.Text = string.Format(GetLocalizedText("变量筛选数量"), Variables.Count(row => row.IsSearchMatch), Variables.Count);
+            int matched = Variables.Count(row => row.IsSearchMatch);
+            VariableSearchCountText.Text = string.Format(GetLocalizedText("变量筛选数量"), matched, Variables.Count);
+            VariablesGrid.Visibility = matched > 0 ? Visibility.Visible : Visibility.Collapsed;
+            VariableEmptyText.Visibility = matched == 0 ? Visibility.Visible : Visibility.Collapsed;
+            VariableEmptyText.SetResourceReference(TextBlock.TextProperty, Variables.Count == 0 ? "变量列表为空" : "变量筛选无匹配");
         }
 
         /// <summary>根据设备运行状态和变量权限锁定工具栏操作。</summary>
@@ -346,6 +353,9 @@ namespace MotionControl.Framework.Wpf.Variables
         /// <summary>只读展示当前服务定义与内存值，缺项不以初始值冒充运行值。</summary>
         private void UpdateSelectedDefinitionSummary()
         {
+            string notice = SelectedVariable?.ValueNotice;
+            VariableValueNoticeText.Text = string.IsNullOrWhiteSpace(notice) ? string.Empty
+                : (TryFindResource("变量值提示." + notice) as string ?? notice);
             if (SelectedVariable == null)
             {
                 SelectedDefinitionSummaryText.Text = GetLocalizedText("变量摘要未选择");
@@ -375,7 +385,8 @@ namespace MotionControl.Framework.Wpf.Variables
                 && string.Equals(NumericValueMetadata.NormalizeUnit(row.EngineeringUnit), NumericValueMetadata.NormalizeUnit(snapshot.EngineeringUnit), StringComparison.Ordinal)
                 && string.Equals(NumericValueMetadata.NormalizeText(row.Dimension), NumericValueMetadata.NormalizeText(snapshot.Dimension), StringComparison.OrdinalIgnoreCase)
                 && string.Equals(row.SourceId ?? string.Empty, snapshot.SourceId ?? string.Empty, StringComparison.Ordinal)
-                && row.MinimumValue == snapshot.MinimumValue && row.MaximumValue == snapshot.MaximumValue;
+                && row.MinimumValue == snapshot.MinimumValue && row.MaximumValue == snapshot.MaximumValue
+                && row.AllowOperatorWrite == snapshot.AllowOperatorWrite;
         }
 
         /// <summary>当前值仍使用原整机状态许可；定义被任务目录锁定时，不额外禁止合法的现场写值。</summary>
@@ -403,7 +414,10 @@ namespace MotionControl.Framework.Wpf.Variables
                 return;
             }
 
-            if (!_isAddingVariable) NewDefinitionEditor.SetDefinition(null);
+            if (_isAddingVariable) return;
+
+            NewDefinitionEditor.SetDefinition(null);
+            _editingDefinition = null;
             _isAddingVariable = true;
             NewDefinitionEditor.Visibility = Visibility.Visible;
             VariableReadOnlyDetails.Visibility = Visibility.Collapsed;
@@ -423,11 +437,23 @@ namespace MotionControl.Framework.Wpf.Variables
             }
             DeviceVariableDefinition definition = NewDefinitionEditor.VariableDefinition;
             var definitions = _variableStore.GetDefinitions().ToList();
-            definitions.Add(definition);
-            if (!SaveDefinitions(definitions, "变量新增成功")) return;
+            bool editing = _editingDefinition != null;
+            if (editing)
+            {
+                int index = definitions.FindIndex(item => string.Equals(item.Name, _editingDefinition.Name, StringComparison.OrdinalIgnoreCase));
+                if (index < 0 || !SameDefinition(definitions[index], _editingDefinition))
+                {
+                    NewDefinitionEditor.ShowError(GetLocalizedText("变量编辑来源已变化"));
+                    return;
+                }
+                definitions[index] = definition;
+            }
+            else definitions.Add(definition);
+            string result = editing ? "变量保存成功" : "变量新增成功";
+            if (!SaveDefinitions(definitions, result)) return;
             EndNewVariableDefinition();
             FocusVariableByName(definition.Name);
-            SetStatusResource("变量新增成功");
+            SetStatusResource(result);
         }
 
         /// <summary>取消当前新增输入，不保存文件、定义或运行当前值。</summary>
@@ -440,6 +466,7 @@ namespace MotionControl.Framework.Wpf.Variables
         private void EndNewVariableDefinition()
         {
             _isAddingVariable = false;
+            _editingDefinition = null;
             NewDefinitionEditor.Visibility = Visibility.Collapsed;
             NewDefinitionEditor.SetDefinition(null);
             VariableReadOnlyDetails.Visibility = Visibility.Visible;
@@ -467,15 +494,25 @@ namespace MotionControl.Framework.Wpf.Variables
                 return;
             }
 
-            var dialog = new DeviceVariableEditDialog(definitions[selectedIndex])
-            {
-                Owner = Window.GetWindow(this)
-            };
-            if (dialog.ShowDialog() == true)
-            {
-                definitions[selectedIndex] = dialog.VariableDefinition;
-                SaveDefinitions(definitions, "变量保存成功");
-            }
+            if (_isAddingVariable) return;
+            _editingDefinition = definitions[selectedIndex].Copy();
+            NewDefinitionEditor.SetDefinition(_editingDefinition);
+            _isAddingVariable = true;
+            NewDefinitionEditor.Visibility = Visibility.Visible;
+            VariableReadOnlyDetails.Visibility = Visibility.Collapsed;
+            VariableDetailHeading.SetResourceReference(TextBlock.TextProperty, "变量编辑定义标题");
+            UpdateActionAvailability();
+        }
+
+        /// <summary>比较完整定义，防止保存时覆盖表单打开之后其他来源的修改。</summary>
+        private static bool SameDefinition(DeviceVariableDefinition left, DeviceVariableDefinition right)
+        {
+            return left.Name == right.Name && left.DisplayName == right.DisplayName && left.DataType == right.DataType
+                && left.InitialValue == right.InitialValue && left.Description == right.Description
+                && left.EngineeringUnit == right.EngineeringUnit && left.Dimension == right.Dimension
+                && left.MinimumValue == right.MinimumValue && left.MaximumValue == right.MaximumValue
+                && left.DecimalPlaces == right.DecimalPlaces && left.SourceId == right.SourceId
+                && left.SourceDescription == right.SourceDescription && left.AllowOperatorWrite == right.AllowOperatorWrite;
         }
 
         /// <summary>经现场确认后删除所选变量并保存更新后的变量定义。</summary>
@@ -512,6 +549,25 @@ namespace MotionControl.Framework.Wpf.Variables
         /// <summary>校验待写入值，向现场人员展示新旧值并在确认后更新运行时变量。</summary>
         private void WriteValueButton_Click(object sender, RoutedEventArgs e)
         {
+            WriteVariableValue(SelectedVariable, ManualValueTextBox.Text);
+        }
+
+        /// <summary>行内写入先选择实际行，复用同一现场条件、定义核对和确认入口。</summary>
+        private void WriteRowValue_Click(object sender, RoutedEventArgs e)
+        {
+            var row = (sender as FrameworkElement)?.DataContext as DeviceVariableRow;
+            if (row == null || !row.IsSearchMatch || !Variables.Contains(row))
+            {
+                SetStatusResource("变量筛选目标隐藏");
+                return;
+            }
+            VariablesGrid.SelectedItem = row;
+            WriteVariableValue(row, row.PendingWriteValue ?? string.Empty);
+        }
+
+        /// <summary>核对变量身份、实时状态及定义，确认后更新当前值。</summary>
+        private void WriteVariableValue(DeviceVariableRow target, string inputText)
+        {
             if (!EnsureVisibleVariableTarget()) return;
             if (!CanWriteCurrentValue())
             {
@@ -522,6 +578,12 @@ namespace MotionControl.Framework.Wpf.Variables
             if (SelectedVariable == null)
             {
                 SetStatusResource("变量请先选择");
+                return;
+            }
+
+            if (!ReferenceEquals(target, SelectedVariable))
+            {
+                SetStatusResource("变量写入定义已变化");
                 return;
             }
 
@@ -542,13 +604,14 @@ namespace MotionControl.Framework.Wpf.Variables
             if (!MatchesWriteDefinition(SelectedVariable, expectedDefinition))
             {
                 ManualValueTextBox.Clear();
+                target.PendingWriteValue = null;
                 _pendingInputByName.Remove(targetName);
                 RefreshRows();
                 StatusText.Text = GetLocalizedText("变量写入定义已变化");
                 return;
             }
             DeviceVariableDefinition inputDefinition = expectedDefinition.Copy();
-            inputDefinition.InitialValue = ManualValueTextBox.Text;
+            inputDefinition.InitialValue = inputText;
             string normalizedValue;
             try
             {
@@ -609,6 +672,8 @@ namespace MotionControl.Framework.Wpf.Variables
             }
 
             ManualValueTextBox.Clear();
+            target.PendingWriteValue = null;
+            _pendingInputByName.Remove(targetName);
             SetStatusResource("变量写入成功");
         }
 

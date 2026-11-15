@@ -32,10 +32,13 @@ namespace MotionControl.OperatorPages.Checks
                 actualGrid.SelectedItem = view.Variables.First(row => row.Name == "Flag");
                 Require(view.SelectedVariable != null && view.SelectedVariable.Name == "Flag", "夹具未通过真实网格建立初始选择");
                 var selected = view.SelectedVariable;
+                selected.PendingWriteValue = "true";
                 var input = (TextBox)view.FindName("ManualValueTextBox");
                 input.Text = "尚未提交";
                 var search = (TextBox)view.FindName("VariableSearchBox");
                 var grid = (DataGrid)view.FindName("VariablesGrid");
+                var emptyText = (TextBlock)view.FindName("VariableEmptyText");
+                Require(grid.Visibility == Visibility.Visible && emptyText.Visibility == Visibility.Collapsed, "有变量时空状态未收起。");
                 search.Text = "FLAG";
                 Require(selected.IsSearchMatch && view.Variables.Count(row => row.IsSearchMatch) == 1, "名称搜索未忽略大小写");
                 search.Text = "夹紧";
@@ -43,17 +46,21 @@ namespace MotionControl.OperatorPages.Checks
                 search.Text = "无匹配";
                 Require(view.Variables.All(row => !row.IsSearchMatch), "零匹配未隐藏所有行");
                 Require(grid.Items.Count == 0 && grid.SelectedItem == null, "筛选视图异常：Items=" + grid.Items.Count + "; Selected=" + (grid.SelectedItem as DeviceVariableRow)?.Name + "; View=" + grid.ItemsSource.GetType().FullName);
+                Require(grid.Visibility == Visibility.Collapsed && emptyText.Visibility == Visibility.Visible
+                    && emptyText.Text == view.FindResource("变量筛选无匹配").ToString(), "筛选无匹配时未显示正确空态或表头仍可见。");
                 Require(!((Button)view.FindName("EditVariableButton")).IsEnabled && !((Button)view.FindName("DeleteVariableButton")).IsEnabled
                     && !((Button)view.FindName("WriteValueButton")).IsEnabled, "隐藏目标仍开放操作");
                 foreach (string handler in new[] { "WriteValueButton_Click", "EditVariableButton_Click", "DeleteVariableButton_Click" })
                     typeof(DeviceVariableView).GetMethod(handler, BindingFlags.Instance | BindingFlags.NonPublic).Invoke(view, new object[] { view, new RoutedEventArgs() });
                 Require(store.GetDefinitions().Count == 2 && !store.GetBoolean("Flag") && input.Text == "尚未提交", "隐藏目标事件执行了写入/编辑/删除");
                 store.SetBoolean("Flag", true);
-                Require(ReferenceEquals(selected, view.SelectedVariable) && input.Text == "尚未提交" && !selected.IsSearchMatch, "刷新丢失选择、输入或筛选");
+                Require(ReferenceEquals(selected, view.SelectedVariable) && input.Text == "尚未提交" && !selected.IsSearchMatch
+                    && selected.PendingWriteValue == "true", "刷新丢失选择、输入或筛选");
                 view.Resources["变量筛选数量"] = "Matches {0} / Total {1}";
                 view.RefreshLocalizedText();
                 Require(((TextBlock)view.FindName("VariableSearchCountText")).Text == "Matches 0 / Total 2", "语言未刷新计数");
                 search.Text = string.Empty;
+                Require(grid.Visibility == Visibility.Visible && emptyText.Visibility == Visibility.Collapsed, "清除筛选未恢复变量表格。");
                 Require(view.Variables.All(row => row.IsSearchMatch) && selected.AllowOperatorWrite && !view.Variables.Single(row => row.Name == "Other").AllowOperatorWrite, "清除或真实人工权限丢失");
                 Require(input.Text == "尚未提交" && ReferenceEquals(selected, view.SelectedVariable), "清除改变当前编辑目标");
                 Require(grid.Items.Count == 2 && ReferenceEquals(grid.SelectedItem, selected), "清除未恢复真实网格选择");
@@ -70,7 +77,37 @@ namespace MotionControl.OperatorPages.Checks
                     "外页定位返回成功但目标不可见，或丢失真实身份与输入");
                 search.Text = "Other";
                 Require(!view.FocusVariableByName("Missing") && search.Text == "Other", "定位不存在对象擅自清除筛选");
+                var readOnly = view.Variables.Single(row => row.Name == "Other");
+                readOnly.PendingWriteValue = "5";
+                var rowWrite = new Button { DataContext = readOnly };
+                typeof(DeviceVariableView).GetMethod("WriteRowValue_Click", BindingFlags.Instance | BindingFlags.NonPublic)
+                    .Invoke(view, new object[] { rowWrite, new RoutedEventArgs() });
+                Require(readOnly.CurrentValue != "5" && readOnly.PendingWriteValue == "5", "只读变量的行内写入绕过权限或丢失输入。");
+                var changedDefinitions = store.GetDefinitions().Select(item => item.Copy()).ToList();
+                changedDefinitions.Single(item => item.Name == "Flag").AllowOperatorWrite = false;
+                store.ReplaceDefinitions(changedDefinitions);
+                Require(selected.PendingWriteValue == null, "变量人工写入权限改变后沿用了旧的行内输入。");
+                Require(view.FocusVariableByName("Flag"), "未能定位内联编辑测试变量。");
+                ((Button)view.FindName("EditVariableButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                var editor = (DeviceVariableDefinitionEditor)view.FindName("NewDefinitionEditor");
+                Require(editor.Visibility == Visibility.Visible, "编辑定义没有进入右侧表单。");
+                var changedAgain = store.GetDefinitions().Select(item => item.Copy()).ToList();
+                changedAgain.Single(item => item.Name == "Flag").Description = "外部更新";
+                store.ReplaceDefinitions(changedAgain);
+                ((Button)editor.FindName("SaveDefinitionButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Require(store.GetDefinitions().Single(item => item.Name == "Flag").Description == "外部更新"
+                    && !string.IsNullOrWhiteSpace(((TextBlock)editor.FindName("ErrorText")).Text), "内联编辑覆盖了外部更新或未显示原因。");
                 Require(!Directory.Exists(root), "筛选意外持久化配置");
+                var emptyStore = new DeviceVariableStore(Array.Empty<DeviceVariableDefinition>());
+                var emptyView = new DeviceVariableView(emptyStore, new MachineConfigurationStore(root), "Machine01");
+                var emptyGrid = (DataGrid)emptyView.FindName("VariablesGrid");
+                var emptyNotice = (TextBlock)emptyView.FindName("VariableEmptyText");
+                Require(emptyGrid.Visibility == Visibility.Collapsed && emptyNotice.Visibility == Visibility.Visible
+                    && emptyNotice.Text == emptyView.FindResource("变量列表为空").ToString(), "无变量定义时未显示独立空态。");
+                emptyView.Resources["变量列表为空"] = "No variables configured.";
+                Require(emptyNotice.Text == "No variables configured.", "空状态未随页面语言资源更新。");
+                emptyStore.ReplaceDefinitions(new[] { new DeviceVariableDefinition { Name = "NewVariable", DataType = "Boolean" } });
+                Require(emptyGrid.Visibility == Visibility.Visible && emptyNotice.Visibility == Visibility.Collapsed, "新增变量后未恢复表格。");
             }
             finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
         }

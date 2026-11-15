@@ -17,6 +17,27 @@ namespace MotionControl.Framework.Wpf.Variables
         /// <summary>同时显示人读名称与稳定键，避免同名显示导致误认对象。</summary>
         public string NameDisplay { get; private set; }
 
+        /// <summary>优先显示工程师设置的名称，稳定名称另行显示。</summary>
+        public string DisplayTitle { get { return string.IsNullOrWhiteSpace(DisplayName) ? Name : DisplayName; } }
+
+        /// <summary>当前行尚未提交的写入文本，变量刷新和筛选不会改变它。</summary>
+        public string PendingWriteValue
+        {
+            get { return _pendingWriteValue; }
+            set { if (_pendingWriteValue != value) { _pendingWriteValue = value; NotifyPropertyChanged(nameof(PendingWriteValue)); } }
+        }
+        /// <summary>只保存在页面中的写入文本。</summary>
+        private string _pendingWriteValue;
+
+        /// <summary>布尔变量使用明确的 true / false 选择。</summary>
+        public bool IsBoolean { get { return string.Equals(DataType, "Boolean", StringComparison.OrdinalIgnoreCase); } }
+
+        /// <summary>当前值连同已配置的工程单位；无有效值时不附加单位。</summary>
+        public string CurrentValueWithUnitDisplay
+        {
+            get { return CurrentValueDisplay + (HasValue && !string.IsNullOrWhiteSpace(EngineeringUnit) ? " " + EngineeringUnit : string.Empty); }
+        }
+
         /// <summary>数据类型的内部英文名称。</summary>
         public string DataType { get; private set; }
 
@@ -64,6 +85,9 @@ namespace MotionControl.Framework.Wpf.Variables
 
         /// <summary>来源的说明文字。</summary>
         public string SourceDescription { get; private set; }
+
+        /// <summary>优先显示来源说明，未填写时显示稳定来源标识。</summary>
+        public string SourceDisplay { get { return string.IsNullOrWhiteSpace(SourceDescription) ? SourceId : SourceDescription; } }
 
         /// <summary>旧值隔离或恢复来源说明，属于本次快照。</summary>
         public string ValueNotice { get; private set; }
@@ -135,6 +159,7 @@ namespace MotionControl.Framework.Wpf.Variables
             CurrentValueDisplay = HasValue ? FormatCurrentValue(DataType, CurrentValue, DecimalPlaces) : noValueText;
             EngineeringUnitDisplay = ReadUnitDisplay(undefinedText, notApplicableText);
             NotifyPropertyChanged(nameof(CurrentValueDisplay));
+            NotifyPropertyChanged(nameof(CurrentValueWithUnitDisplay));
             NotifyPropertyChanged(nameof(EngineeringUnitDisplay));
         }
 

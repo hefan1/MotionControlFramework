@@ -43,17 +43,13 @@ namespace MotionControl.OperatorPages.Checks
                     var variables = new DeviceVariableView(new DeviceVariableStore(definitions), new MachineConfigurationStore(Path.Combine(output, "unused-config")), "Machine01");
                     SetLanguage(variables, language); variables.RefreshLocalizedText(); variables.FocusVariableByName("Variable_0");
                     var variableGrid = (DataGrid)variables.FindName("VariablesGrid");
-                    var writeColumn = variableGrid.Columns.OfType<DataGridCheckBoxColumn>()
-                        .Single(column => ((Binding)column.Binding).Path.Path == "AllowOperatorWrite");
-                    if (!Equals(writeColumn.Header, variables.TryFindResource("变量人工可写")))
-                        throw new InvalidOperationException("变量人工可写列未随页面语言刷新：" + language);
-                    var unitColumn = variableGrid.Columns.OfType<DataGridTextColumn>()
-                        .Single(column => ((Binding)column.Binding).Path.Path == "EngineeringUnitDisplay");
-                    if (!Equals(unitColumn.Header, variables.TryFindResource("变量工程单位")))
-                        throw new InvalidOperationException("变量工程单位列未随页面语言刷新：" + language);
+                    if (!Equals(variableGrid.Columns[3].Header, variables.TryFindResource("变量写入值")))
+                        throw new InvalidOperationException("行内写入值列未随页面语言刷新：" + language);
+                    if (!Equals(variableGrid.Columns[4].Header, variables.TryFindResource("变量表格操作")))
+                        throw new InvalidOperationException("行内操作列未随页面语言刷新：" + language);
                     ((TextBox)variables.FindName("VariableSearchBox")).Text = "Variable";
                     Render(variables, output, "variable-filter", language, width, height,
-                        new[] { "VariableSearchBox", "ClearVariableSearchButton", "VariableSearchCountText", "VariablesGrid", "ManualValueTextBox", "WriteValueButton" });
+                        new[] { "VariableSearchBox", "ClearVariableSearchButton", "VariableSearchCountText", "VariablesGrid", "VariableDetailHeading", "EditVariableButton" });
                 }
             File.WriteAllText(Path.Combine(output, "README.txt"), "Internal offscreen layout only. No window was activated; no device or mouse was controlled. Not Sandbox or hardware acceptance.\r\nEntry: V14FilterLayoutChecks.Run().");
         }
