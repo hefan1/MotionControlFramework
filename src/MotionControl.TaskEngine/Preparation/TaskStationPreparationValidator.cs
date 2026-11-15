@@ -11,9 +11,9 @@ namespace MotionControl.TaskEngine.Preparation
     /// <summary>准备定义的共享纯校验：只使用配置、任务库与资源目录，不读取现场反馈或下发动作。</summary>
     public static class TaskStationPreparationValidator
     {
-        /// <summary>返回带准备项和字段位置的问题；编辑检查、工程导入和最终装载必须复用此入口。</summary>
+        /// <summary>返回带准备项和字段位置的问题；显示关联只能引用传入的工位，未提供工位时只接受空关联。</summary>
         public static IReadOnlyList<TaskValidationIssue> Validate(TaskStationPreparationConfiguration configuration,
-            TaskResourceCatalog catalog, IEnumerable<TaskDefinition> definitions)
+            TaskResourceCatalog catalog, IEnumerable<TaskDefinition> definitions, IEnumerable<string> stationIds = null)
         {
             if (catalog == null) throw new ArgumentNullException(nameof(catalog));
             if (definitions == null) throw new ArgumentNullException(nameof(definitions));
@@ -32,6 +32,7 @@ namespace MotionControl.TaskEngine.Preparation
 
             var preparations = new Dictionary<string, TaskStationPreparationDefinition>(StringComparer.OrdinalIgnoreCase);
             var taskOwners = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var knownStations = new HashSet<string>(stationIds ?? Enumerable.Empty<string>(), StringComparer.OrdinalIgnoreCase);
             for (int index = 0; index < configuration.Stations.Count; index++)
             {
                 TaskStationPreparationDefinition item = configuration.Stations[index];
@@ -50,13 +51,22 @@ namespace MotionControl.TaskEngine.Preparation
                 else if (!taskOwners.Add(item.TaskId))
                     AddIssue(issues, item, path + ".taskId", "同一任务不能重复登记给多个准备项：" + item.TaskId);
 
-                if (item.Dependencies == null || item.Axes == null || item.Inputs == null || item.Outputs == null || item.EmptyVariables == null)
+                if (item.StationIds == null || item.Dependencies == null || item.Axes == null || item.Inputs == null || item.Outputs == null || item.EmptyVariables == null)
                 {
                     AddIssue(issues, item, path, "准备条件列表不能为 null。");
                     continue;
                 }
                 if (item.Axes.Count == 0 && item.Inputs.Count == 0)
                     AddIssue(issues, item, path, "必须配置至少一个轴或输入的准备完成条件。");
+
+                // 显示关联与准备依赖分开检查；不会给关联的生产工位增加任何执行或就绪条件。
+                var associatedStations = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                for (int stationIndex = 0; stationIndex < item.StationIds.Count; stationIndex++)
+                {
+                    string station = item.StationIds[stationIndex];
+                    if (string.IsNullOrWhiteSpace(station) || !knownStations.Contains(station) || !associatedStations.Add(station))
+                        AddIssue(issues, item, path + ".stationIds[" + stationIndex + "]", "显示关联必须引用不重复的已有工位：" + station);
+                }
 
                 ValidateAxes(item, path, catalog, issues);
                 ValidateSignals(item, item.Inputs, catalog.Inputs, path + ".inputs", issues);

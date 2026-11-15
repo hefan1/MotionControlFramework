@@ -1,12 +1,62 @@
 using System;
 using System.Linq;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
 using MotionControl.TaskEngine.Editing;
+using MotionControl.TaskEngine.Preparation;
 using MotionControl.TaskEngine.Validation;
 
 namespace MotionControl.TaskEngine.Wpf.Editing
 {
     public partial class TaskConfigurationView
     {
+        /// <summary>独立准备配置存储不改生产任务文件。</summary>
+        private readonly TaskStationPreparationStore _preparationStore;
+        /// <summary>正式 Host 对准备配置写入时的状态许可。</summary>
+        private Func<string> _getPreparationUpdateBlockedReason;
+        /// <summary>准备文件应用期间与 Host 工程切换、控制器连接操作互斥。</summary>
+        private Func<Task<IDisposable>> _acquirePreparationUpdateGate;
+
+        /// <summary>接入正式 Host 的准备文件更新门禁。</summary>
+        public void SetPreparationUpdateGuard(Func<string> getBlockedReason, Func<Task<IDisposable>> acquireGate)
+        {
+            _getPreparationUpdateBlockedReason = getBlockedReason ?? throw new ArgumentNullException(nameof(getBlockedReason));
+            _acquirePreparationUpdateGate = acquireGate ?? throw new ArgumentNullException(nameof(acquireGate));
+        }
+
+        /// <summary>准备项有独立工具栏，原任务配置摘要只在其他标签显示。</summary>
+        private void SetPreparationSectionVisibility(bool showIndependentEditor)
+        {
+            ConfigToolbar.Visibility = ConfigurationStatusScroll.Visibility = showIndependentEditor ? Visibility.Collapsed : Visibility.Visible;
+        }
+
+        /// <summary>切到准备标签时读取当前准备配置，并提供最新已知的任务与资源目录。</summary>
+        private void PreparationTabChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (!ReferenceEquals(e.Source, MainTabs) || _workspace == null || PreparationEditor == null) return;
+            bool selected = MainTabs.SelectedItem == PreparationTab;
+            SetPreparationSectionVisibility(selected);
+            if (!selected) return;
+            ShowIssues(new TaskValidationIssue[0]);
+            PreparationEditor.ShowDocument(_preparationStore, _machineId, _catalog, _workspace, _activeWorkspace,
+                _getPreparationUpdateBlockedReason, _acquirePreparationUpdateGate);
+        }
+
+        /// <summary>按准备任务引用进入原任务编辑器，不复制、不运行任务。</summary>
+        private void OpenPreparationTask(string id)
+        {
+            var entry = _workspace?.Tasks.FirstOrDefault(task => string.Equals(task.Definition.TaskId, id, StringComparison.OrdinalIgnoreCase));
+            if (entry != null && ReadSettings()) OpenEditor(entry);
+        }
+
+        /// <summary>准备文件改动使此前任务检查和工作区来源结论失效。</summary>
+        private void PreparationFileChanged()
+        {
+            RefreshPreparationSource();
+            RefreshPermission(null, EventArgs.Empty);
+        }
+
         /// <summary>本页最近观察到的准备文件字节签名；不存在时为 null，不代表准备已完成。</summary>
         private string _observedPreparationSignature;
         /// <summary>来源检查读取失败时使旧检查结论失效，恢复读取后仍需重新检查。</summary>

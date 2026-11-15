@@ -13,6 +13,7 @@ using MotionControl.TaskEngine.Definitions;
 using MotionControl.TaskEngine.Device.InMemory;
 using MotionControl.TaskEngine.Machine;
 using MotionControl.TaskEngine.MachineDevice.Preparation;
+using Newtonsoft.Json.Linq;
 
 namespace MotionControl.TaskPreparation.Checks
 {
@@ -24,6 +25,7 @@ namespace MotionControl.TaskPreparation.Checks
         {
             try
             {
+                PreparationEditingChecks.Run();
                 string sample = args.Length == 1 ? args[0] : Path.Combine(Environment.CurrentDirectory, "src/MotionControl.TaskEngine/Samples/ClipWelding");
                 CheckAsync(sample).GetAwaiter().GetResult();
                 Console.WriteLine("任务工位准备检查通过：不启动生产、顺序准备、占料拦截、取消/超时、结果复查和生产后禁止重新准备。");
@@ -63,8 +65,14 @@ namespace MotionControl.TaskPreparation.Checks
                     Stations = new List<StationTaskConfiguration> { new StationTaskConfiguration { StationId = "Production", Name = "生产工位", TaskId = "Production", Mode = StationTaskMode.Cyclic } } };
                 machine = new TaskMachineController(configuration, definitions, device);
                 V18PreparationLoaderChecks.Run(new MachineConfigurationStore(root), machine, device, library);
+                // 显示关联可以指向正式生产工位，但不改变准备项标识、执行范围或依赖。
+                string preparationPath = Path.Combine(root, "Machine01", TaskStationPreparationLoader.RelativePath);
+                JObject displayAssociated = JObject.Parse(File.ReadAllText(preparationPath));
+                displayAssociated["stations"][0]["stationIds"] = new JArray("Production");
+                File.WriteAllText(preparationPath, displayAssociated.ToString());
                 var preparation = TaskStationPreparationLoader.Load(new MachineConfigurationStore(root), "Machine01", machine, device, library);
                 Ensure(preparation.Count == 2 && preparation[1].Dependencies.Single() == preparation[0].StationId, "工位依赖没有正确加载。");
+                Ensure(preparation[0].StationId != "Production", "显示关联错误改变了准备项的运行标识。");
                 machine.Reset();
                 Throws(() => machine.Start(), "未准备允许生产启动。");
                 device.SetVariable("Clip.Weld.Occupied", "true");

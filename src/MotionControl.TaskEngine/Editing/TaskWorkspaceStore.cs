@@ -275,9 +275,22 @@ namespace MotionControl.TaskEngine.Editing
         /// <summary>只检查与任务有关的运行文件和引用目录，排除草稿、备份、变量恢复运行值。</summary>
         public string ComputeSignature(string machineId)
         {
+            return ComputeSignature(machineId, true);
+        }
+
+        /// <summary>在持有任务编辑锁时核对准备文件以外的来源，避免同步掩盖其他并发修改。</summary>
+        internal string ComputeSignatureWithoutPreparation(string machineId)
+        {
+            return ComputeSignature(machineId, false);
+        }
+
+        /// <summary>计算当前正式文件的内容签名，按调用需要决定是否包含准备文件。</summary>
+        private string ComputeSignature(string machineId, bool includePreparation)
+        {
             string root = _store.GetMachineDirectory(machineId);
             var paths = new List<string> { "Parameters/TaskMachine.json", TaskStationPreparationStore.RelativePath, "HardwareConfig/AxisParameters.json", "HardwareConfig/IoMapping.json",
                 "Parameters/DeviceVariables.json", "Parameters/ManualAxisPositions.json", MachineAlarmCatalogStore.RelativeFilePath };
+            if (!includePreparation) paths.Remove(TaskStationPreparationStore.RelativePath);
             string tasks = Path.Combine(root, "Tasks");
             if (Directory.Exists(tasks)) paths.AddRange(Directory.GetFiles(tasks, "*.json").Select(path => "Tasks/" + Path.GetFileName(path)));
             using (var bytes = new MemoryStream())
@@ -337,8 +350,8 @@ namespace MotionControl.TaskEngine.Editing
                 throw new InvalidDataException("任务文件名不是安全的单个 JSON 文件名：" + value);
         }
 
-        /// <summary>不同编辑窗口不能同时写同一设备的草稿或运行定义。</summary>
-        private FileStream AcquireEditLock(string machineId)
+        /// <summary>任务草稿、任务应用和独立准备更新共用同一文件锁，避免来源检查与写入互相穿插。</summary>
+        internal FileStream AcquireEditLock(string machineId)
         {
             string root = _store.GetMachineDirectory(machineId);
             RequirePlainTaskDirectory(root);

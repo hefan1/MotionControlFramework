@@ -1,5 +1,6 @@
 ﻿<UserControl x:Class="MotionControl.TaskEngine.Wpf.Editing.TaskConfigurationView"
- xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Background="#F3F6FA">
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:editing="clr-namespace:MotionControl.TaskEngine.Wpf.Editing" Background="#F3F6FA">
  <UserControl.Resources><ResourceDictionary><ResourceDictionary.MergedDictionaries><ResourceDictionary Source="../Styles/TaskEditingStyles.xaml"/><ResourceDictionary Source="../Localization/Strings.Editor.zh-CN.xaml"/></ResourceDictionary.MergedDictionaries></ResourceDictionary></UserControl.Resources>
  <Grid Margin="12,0,12,14">
   <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition x:Name="ConfigIssueRow" Height="0"/></Grid.RowDefinitions>
@@ -108,7 +109,7 @@
    </Expander>
   </StackPanel>
   </ScrollViewer>
-  <ContentControl x:Name="ContentHost" Grid.Row="2"><TabControl x:Name="MainTabs" Style="{StaticResource 编辑页签栏}">
+  <ContentControl x:Name="ContentHost" Grid.Row="2"><TabControl x:Name="MainTabs" Style="{StaticResource 编辑页签栏}" SelectionChanged="PreparationTabChanged">
    <TabItem Header="{DynamicResource 任务编辑.工位安排}">
     <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
     <Border x:Name="NarrowStationIdentity" Visibility="Collapsed" Margin="0,0,0,8" Padding="8,5" Background="#EAF2FC" BorderBrush="#D8E2EE" BorderThickness="1" CornerRadius="4">
@@ -179,7 +180,7 @@
     </Grid>
    </TabItem>
    <TabItem Header="{DynamicResource 任务编辑.任务库}">
-    <Border Style="{StaticResource 内容边框}">
+    <Border Style="{StaticResource 内容边框}" VerticalAlignment="Top">
      <DockPanel Margin="12">
       <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
        <Border DockPanel.Dock="Right" Style="{StaticResource 编辑徽标}"><TextBlock x:Name="TaskCountText" Style="{StaticResource 编辑徽标文字}"/></Border>
@@ -195,22 +196,43 @@
         <Button x:Name="RemoveTaskButton" Content="{DynamicResource 任务编辑.删除任务}" Click="RemoveTask_Click" ToolTipService.ShowOnDisabled="True"/>
         <TextBox x:Name="LibrarySearchBox" Width="240" MinHeight="36" Margin="3" TextChanged="LibrarySearchChanged"
                  Tag="{DynamicResource 任务编辑.任务搜索标签}" ToolTip="{DynamicResource 任务编辑.任务搜索标签}" AutomationProperties.Name="{DynamicResource 任务编辑.任务搜索标签}"/>
-        <Button x:Name="ClearLibrarySearchButton" Content="{DynamicResource 任务编辑.清除任务筛选}" Click="ClearLibrarySearch_Click"/>
+        <Button x:Name="ClearLibrarySearchButton" Content="{DynamicResource 任务编辑.清除任务筛选}" Click="ClearLibrarySearch_Click">
+         <Button.Style><Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+          <Style.Triggers><Trigger Property="IsEnabled" Value="False"><Setter Property="Visibility" Value="Collapsed"/></Trigger></Style.Triggers>
+         </Style></Button.Style>
+        </Button>
         <TextBlock x:Name="LibraryMatchText" VerticalAlignment="Center" FontSize="12" Margin="5,0"/>
+        <TextBlock x:Name="LibrarySelectionText" Text="{DynamicResource 任务编辑.当前未选中任务}" VerticalAlignment="Center" FontSize="12" Margin="5,0" Foreground="#3D5069"/>
        </WrapPanel>
       </Border>
       <TextBlock x:Name="LibraryEmptyText" DockPanel.Dock="Top" VerticalAlignment="Center" Margin="4,0,4,8" Foreground="#61758D" TextWrapping="Wrap"/>
-      <DataGrid x:Name="TasksGrid" Style="{StaticResource 编辑列表}" SelectionChanged="LibrarySelectionChanged" AutoGenerateColumns="False" IsReadOnly="True" MouseDoubleClick="EditTask_Click">
+      <DataGrid x:Name="TasksGrid" Style="{StaticResource 编辑列表}" VerticalAlignment="Top" ScrollViewer.HorizontalScrollBarVisibility="Auto" SelectionChanged="LibrarySelectionChanged" AutoGenerateColumns="False" IsReadOnly="True" MouseDoubleClick="EditTask_Click">
        <DataGrid.Columns>
-        <DataGridTextColumn Binding="{Binding Definition.Name}" Width="1.3*" MinWidth="105" ElementStyle="{StaticResource 编辑首列}"/>
+        <DataGridTextColumn Binding="{Binding Definition.Name}" Width="*" MinWidth="105" ElementStyle="{StaticResource 编辑首列}"/>
         <DataGridTextColumn Binding="{Binding Definition.TaskId}" Width="*" MinWidth="90" ElementStyle="{StaticResource 编辑正文列}"/>
-        <DataGridTextColumn Binding="{Binding FileName}" Width="1.5*" MinWidth="95" ElementStyle="{StaticResource 编辑正文列}"/>
-        <DataGridTextColumn Binding="{Binding DraftState}" Width="130" ElementStyle="{StaticResource 编辑正文列}"/>
-        <DataGridTextColumn Binding="{Binding StepCount}" Width="70" ElementStyle="{StaticResource 编辑正文列}"/>
+        <DataGridTextColumn Binding="{Binding FileName}" Width="*" MinWidth="95" ElementStyle="{StaticResource 编辑正文列}"/>
+        <DataGridTemplateColumn Width="*" MinWidth="85">
+         <DataGridTemplateColumn.CellTemplate><DataTemplate>
+          <Border HorizontalAlignment="Left" VerticalAlignment="Center" CornerRadius="3" Padding="6,3" Margin="7,0">
+           <Border.Style><Style TargetType="Border">
+            <Setter Property="Background" Value="#EDF1F5"/>
+            <Style.Triggers>
+             <DataTrigger Binding="{Binding DraftState}" Value="未保存修改"><Setter Property="Background" Value="#FFF2CF"/></DataTrigger>
+             <DataTrigger Binding="{Binding DraftState}" Value="Unsaved changes"><Setter Property="Background" Value="#FFF2CF"/></DataTrigger>
+            </Style.Triggers>
+           </Style></Border.Style>
+           <TextBlock Text="{Binding DraftState}" FontSize="11" Foreground="#627489" TextTrimming="CharacterEllipsis"/>
+          </Border>
+         </DataTemplate></DataGridTemplateColumn.CellTemplate>
+        </DataGridTemplateColumn>
+        <DataGridTextColumn Binding="{Binding StepCount}" Width="*" MinWidth="50" ElementStyle="{StaticResource 编辑正文列}"/>
        </DataGrid.Columns>
       </DataGrid>
      </DockPanel>
     </Border>
+   </TabItem>
+   <TabItem x:Name="PreparationTab" Header="{DynamicResource 任务编辑.设备准备配置}">
+    <editing:TaskPreparationConfigurationView x:Name="PreparationEditor"/>
    </TabItem>
    <TabItem Header="{DynamicResource 任务编辑.共享资源}">
     <Border Style="{StaticResource 内容边框}" Padding="12" VerticalAlignment="Top">

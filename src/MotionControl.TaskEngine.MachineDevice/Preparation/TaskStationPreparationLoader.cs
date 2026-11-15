@@ -27,7 +27,8 @@ namespace MotionControl.TaskEngine.MachineDevice.Preparation
             TaskStationPreparationConfiguration configuration = new TaskStationPreparationStore(store).Load(machineId);
             if (configuration == null) return new List<IStationPreparation>().AsReadOnly();
 
-            var errors = TaskStationPreparationValidator.Validate(configuration, device.Catalog, library.Values)
+            var errors = TaskStationPreparationValidator.Validate(configuration, device.Catalog, library.Values,
+                machine.GetSnapshot().Stations.Select(station => station.StationId))
                 .Where(issue => issue.Severity == TaskIssueSeverity.Error).ToList();
             if (errors.Count > 0) throw new InvalidDataException("设备准备配置校验失败：\n" + string.Join("\n", errors));
 

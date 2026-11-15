@@ -404,4 +404,10 @@
  <sys:String x:Key="任务编辑.无法确认任务引用，不能删除">无法确认任务引用，不能删除</sys:String>
  <sys:String x:Key="任务编辑.空任务库配置指引">任务库为空。点击“新增任务”建立步骤并保存草稿，再回到“工位安排”选择执行任务。</sys:String>
  <sys:String x:Key="任务编辑.请求变量为空配置指引">当前没有布尔变量。请先在“设备变量”建立并保存请求和完成变量，再返回此页点击“保存并检查”刷新选项。工位仍是待配置草稿，保存不会装载或启动设备。</sys:String>
+ <sys:String x:Key="任务编辑.设备准备配置">设备准备配置</sys:String>
+ <sys:String x:Key="任务编辑.标识">标识</sys:String>
+ <sys:String x:Key="任务编辑.任务文件">任务文件</sys:String>
+ <sys:String x:Key="任务编辑.当前未选中任务">当前未选中任务</sys:String>
+ <sys:String x:Key="任务编辑.当前选中任务格式">当前选中：{0}</sys:String>
+ <sys:String x:Key="任务编辑.选中任务不在筛选结果">（不在筛选结果中）</sys:String>
 </ResourceDictionary>

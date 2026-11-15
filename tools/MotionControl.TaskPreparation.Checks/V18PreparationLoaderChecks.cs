@@ -22,7 +22,7 @@ namespace MotionControl.TaskPreparation.Checks
             byte[] original = File.ReadAllBytes(path);
             try
             {
-                foreach (string scenario in new[] { "task", "cycle", "axis", "output" })
+                foreach (string scenario in new[] { "task", "cycle", "axis", "station", "output" })
                 {
                     JObject configuration = JObject.Parse(System.Text.Encoding.UTF8.GetString(original));
                     switch (scenario)
@@ -30,6 +30,7 @@ namespace MotionControl.TaskPreparation.Checks
                         case "task": configuration["stations"][0]["taskId"] = "MissingTask"; break;
                         case "cycle": configuration["stations"][0]["dependencies"] = new JArray("ClipPress"); break;
                         case "axis": configuration["stations"][0]["axes"][0]["name"] = "MissingAxis"; break;
+                        case "station": configuration["stations"][0]["stationIds"] = new JArray("MissingStation"); break;
                         default: configuration["stations"][0]["outputs"][0]["name"] = "MissingOutput"; break;
                     }
                     File.WriteAllText(path, configuration.ToString());

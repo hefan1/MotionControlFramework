@@ -20,6 +20,8 @@ namespace MotionControl.TaskEngine.Preparation
         public string Name { get; set; }
         /// <summary>已有任务库中的独立准备任务编号。</summary>
         public string TaskId { get; set; }
+        /// <summary>仅供界面显示关联的已有生产工位标识；旧文件未填写时为空，不参与执行或准备依赖。</summary>
+        public List<string> StationIds { get; set; } = new List<string>();
         /// <summary>必须先完成并通过现场复核的其他准备工位标识。</summary>
         public List<string> Dependencies { get; set; } = new List<string>();
         /// <summary>需要建立坐标、停稳并到达待机位置的轴。</summary>

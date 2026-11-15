@@ -16,6 +16,7 @@ using MotionControl.TaskEngine.Definitions;
 using MotionControl.TaskEngine.Device;
 using MotionControl.TaskEngine.Editing;
 using MotionControl.TaskEngine.Machine;
+using MotionControl.TaskEngine.Preparation;
 using MotionControl.TaskEngine.Validation;
 using MotionControl.TaskEngine.Wpf.Monitoring;
 using MotionControl.TaskEngine.Wpf.Simulation;
@@ -112,7 +113,10 @@ namespace MotionControl.TaskEngine.Wpf.Editing
             _getRuntimeStationNames = getRuntimeStationNames;
             _getRuntimeReadinessReason = getRuntimeReadinessReason;
             _isTaskEngineOwner = isTaskEngineOwner;
+            _preparationStore = new TaskStationPreparationStore(store);
             InitializeComponent();
+            PreparationEditor.OpenTask += OpenPreparationTask;
+            PreparationEditor.Applied += PreparationFileChanged;
             UpdateHeaders(); IssuesGrid.Visibility = Visibility.Collapsed; ConfigIssueRow.Height = new GridLength(0);
             AddHandler(TextBox.TextChangedEvent, new TextChangedEventHandler(TextChanged));
             AddHandler(Selector.SelectionChangedEvent, new SelectionChangedEventHandler(ChoiceChanged));
@@ -131,6 +135,7 @@ namespace MotionControl.TaskEngine.Wpf.Editing
         public void SetLanguage(string language)
         {
             _language = language; TaskEditingUi.SetLanguage(this, language);
+            if (MainTabs.SelectedItem == PreparationTab) PreparationEditor.RefreshLanguage();
             UpdateHeaders();
             if (_editor != null) _editor.SetLanguage(language);
             else if (ReadSettings()) Rebuild();
@@ -424,7 +429,7 @@ namespace MotionControl.TaskEngine.Wpf.Editing
         private void UpdateHeaders()
         {
             string[][] texts = { new[] { "工位", "执行任务", "运行方式", "参与", "文件快照版本", "操作" },
-                new[] { "任务名称", "任务标识", "文件", "草稿状态", "步骤" },
+                new[] { "任务", "标识", "任务文件", "草稿状态", "步骤" },
                 new[] { "等级", "任务", "动作步骤", "字段", "说明" } };
             DataGrid[] grids = { StationsGrid, TasksGrid, IssuesGrid };
             for (int g = 0; g < grids.Length; g++) for (int i = 0; i < texts[g].Length; i++) grids[g].Columns[i].Header = T(texts[g][i]);
@@ -492,7 +497,7 @@ namespace MotionControl.TaskEngine.Wpf.Editing
         private void LibrarySelectionChanged(object sender, SelectionChangedEventArgs e)
         {
             if (!_refreshingLibraryFilter && SelectedLibraryTask != null) _librarySelectionId = SelectedLibraryTask.Definition.TaskId;
-            if (!_refreshingLibraryFilter) { RefreshLibraryActionAvailability(); RefreshTaskDeletePermission(); }
+            if (!_refreshingLibraryFilter) { RefreshLibrarySelectionText(); RefreshLibraryActionAvailability(); RefreshTaskDeletePermission(); }
         }
         /// <summary>搜索只改变可见任务，删除按钮仍按所选任务的真实引用刷新。</summary>
         private void LibrarySearchChanged(object sender, TextChangedEventArgs e) { if (_workspace != null) RefreshLibraryRows(); }
@@ -514,14 +519,29 @@ namespace MotionControl.TaskEngine.Wpf.Editing
                 TasksGrid.SelectedItem = rows.FirstOrDefault(row => string.Equals(row.Definition.TaskId, id, StringComparison.OrdinalIgnoreCase));
             }
             finally { _refreshingLibraryFilter = false; }
+            AdjustLibraryColumns(rows);
             _librarySelectionId = id;
             TaskCountText.Text = string.Format(T("任务数量格式"), _workspace.Tasks.Count);
             LibraryMatchText.Text = query.Length == 0 ? string.Empty : string.Format(T("任务筛选数量格式"), rows.Count, _workspace.Tasks.Count);
             LibraryEmptyText.Text = _workspace.Tasks.Count == 0 ? T("空任务库配置指引") : rows.Count == 0 ? T("没有匹配任务") : string.Empty;
             LibraryEmptyText.Visibility = LibraryEmptyText.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
             ClearLibrarySearchButton.IsEnabled = LibrarySearchBox.Text.Length > 0;
+            RefreshLibrarySelectionText();
             RefreshLibraryActionAvailability();
             RefreshTaskDeletePermission();
+        }
+        /// <summary>显示选中任务及筛选隐藏状态；只读展示稳定任务标识对应的名称。</summary>
+        private void RefreshLibrarySelectionText()
+        {
+            if (LibrarySelectionText == null) return;
+            TaskWorkspaceTask selected = SelectedLibraryTask;
+            bool hidden = selected == null && !string.IsNullOrWhiteSpace(LibrarySearchBox.Text)
+                && !string.IsNullOrEmpty(_librarySelectionId);
+            if (hidden) selected = _workspace?.Tasks.FirstOrDefault(task =>
+                string.Equals(task.Definition.TaskId, _librarySelectionId, StringComparison.OrdinalIgnoreCase));
+            if (selected == null) { LibrarySelectionText.Text = T("当前未选中任务"); return; }
+            string name = string.IsNullOrWhiteSpace(selected.Definition.Name) ? selected.Definition.TaskId : selected.Definition.Name;
+            LibrarySelectionText.Text = string.Format(T("当前选中任务格式"), name) + (hidden ? T("选中任务不在筛选结果") : string.Empty);
         }
         /// <summary>没有实际选中目标时，不开放复制、编辑或查看引用。</summary>
         private void RefreshLibraryActionAvailability()
@@ -716,7 +736,21 @@ namespace MotionControl.TaskEngine.Wpf.Editing
         }
         /// <summary>新增稳定标识的请求触发工位；任务和握手变量留待配置，默认不参与运行。</summary>
         private void AddStation_Click(object sender, RoutedEventArgs e)
-        { if (!ReadSettings() || _workspace == null) return; _workspace.Machine.Stations.Add(new StationTaskConfiguration { StationId = "Station_" + Guid.NewGuid().ToString("N").Substring(0, 8), Name = T("新工位"), TaskId = "", Enabled = false, Mode = StationTaskMode.OnRequest }); _dirty = true; Rebuild(); StationsGrid.SelectedIndex = StationsGrid.Items.Count - 1; }
+        {
+            if (!ReadSettings() || _workspace == null) return;
+            _workspace.Machine.Stations.Add(new StationTaskConfiguration
+            {
+                StationId = "Station_" + Guid.NewGuid().ToString("N").Substring(0, 8),
+                Name = T("新工位"),
+                TaskId = "",
+                Enabled = false,
+                Mode = StationTaskMode.OnRequest,
+                CycleIntervalMs = 1000
+            });
+            _dirty = true;
+            Rebuild();
+            StationsGrid.SelectedIndex = StationsGrid.Items.Count - 1;
+        }
         /// <summary>移除仅改变草稿清单，需要明确确认。</summary>
         private void RemoveStation_Click(object sender, RoutedEventArgs e)
         { if (_station == null || MessageBox.Show(T("确认移除工位") + "：" + _station.Name, T("移除工位"), MessageBoxButton.YesNo) != MessageBoxResult.Yes) return; _workspace.Machine.Stations.Remove(_station); _dirty = true; Rebuild(); }
@@ -849,7 +883,7 @@ namespace MotionControl.TaskEngine.Wpf.Editing
         /// <summary>编辑器显示自己的工具栏和问题表，避免同屏重复两套保存检查。</summary>
         private void ShowEditor(bool visible)
         {
-            ConfigToolbar.Visibility = ConfigurationStatusScroll.Visibility = visible ? Visibility.Collapsed : Visibility.Visible;
+            SetPreparationSectionVisibility(visible || MainTabs.SelectedItem == PreparationTab);
             ShowIssues(new TaskValidationIssue[0]);
         }
         /// <summary>只传递已有对象定位请求。</summary>
@@ -1133,7 +1167,7 @@ namespace MotionControl.TaskEngine.Wpf.Editing
             if (task != null) { OpenEditor(task); _editor?.FocusIssue(issue); } else { MainTabs.SelectedIndex = 0; SetStatusText(issue.Message); }
         }
         /// <summary>任务清单或当前编辑器存在尚未保存的内容时为真。</summary>
-        public bool HasUnsavedChanges { get { return _dirty || (_editor != null && _editor.IsDirty); } }
+        public bool HasUnsavedChanges { get { return _dirty || (_editor != null && _editor.IsDirty) || PreparationEditor.IsDirty; } }
 
         /// <summary>Host 关闭时允许保存、放弃或取消；不能因关闭丢失人员编辑。</summary>
         public bool ConfirmClose()

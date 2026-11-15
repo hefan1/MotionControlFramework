@@ -18,18 +18,30 @@ namespace MotionControl.TaskEditing.Checks
                 var grid = (DataGrid)page.FindName("TasksGrid");
                 var search = (TextBox)page.FindName("LibrarySearchBox");
                 var count = (TextBlock)page.FindName("LibraryMatchText");
+                var selection = (TextBlock)page.FindName("LibrarySelectionText");
                 var empty = (TextBlock)page.FindName("LibraryEmptyText");
                 var clear = (Button)page.FindName("ClearLibrarySearchButton");
                 int total = grid.Items.Count;
                 if (total < 2) throw new InvalidOperationException("隔离数据不足以验证筛选");
                 var target = (TaskLibraryRow)grid.Items[1];
                 grid.SelectedItem = target;
+                if (!selection.Text.Contains(target.Definition.Name)) throw new InvalidOperationException("任务库没有显示当前选中任务。");
                 string before = test.ActiveBytes();
                 search.Text = target.Definition.TaskId.ToLowerInvariant();
                 if (!grid.Items.Cast<TaskLibraryRow>().Any(row => row.Definition.TaskId == target.Definition.TaskId)
                     || ((TaskLibraryRow)grid.SelectedItem).Definition.TaskId != target.Definition.TaskId) throw new InvalidOperationException("ID搜索或稳定选择失败");
+                double originalNameWidth = grid.Columns[0].Width.Value;
+                string originalName = target.Definition.Name;
+                target.Definition.Name = new string('长', 80);
+                search.Text = target.Definition.TaskId + " ";
+                if (grid.Columns[0].Width.Value <= originalNameWidth) throw new InvalidOperationException("任务列宽未根据筛选后可见内容扩大。");
+                target.Definition.Name = originalName;
+                search.Text = target.Definition.TaskId;
+                if (grid.Columns[0].Width.Value >= originalNameWidth * 2) throw new InvalidOperationException("任务列宽未随内容缩短而恢复。");
                 search.Text = "definitely-no-task";
                 if (grid.Items.Count != 0 || !empty.Text.Contains("没有匹配") || grid.SelectedItem != null) throw new InvalidOperationException("无匹配与空任务库混淆或偷偷改选目标");
+                if (!selection.Text.Contains(target.Definition.Name) || !selection.Text.Contains("不在筛选结果中"))
+                    throw new InvalidOperationException("筛选隐藏选中项后没有说明保留的任务身份。");
                 clear.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 if (grid.Items.Count != total || ((TaskLibraryRow)grid.SelectedItem).Definition.TaskId != target.Definition.TaskId || clear.IsEnabled)
                     throw new InvalidOperationException("清除筛选未恢复列表或原TaskId选择");
@@ -38,6 +50,8 @@ namespace MotionControl.TaskEditing.Checks
                 if (test.ActiveBytes() != before) throw new InvalidOperationException("搜索改动运行文件");
                 page.SetLanguage("en-US");
                 if (!count.Text.StartsWith("Matches")) throw new InvalidOperationException("筛选数量未切英文");
+                if (!selection.Text.StartsWith("Selected:") || !selection.Text.Contains(target.Definition.Name))
+                    throw new InvalidOperationException("选中任务提示未随语言切换。");
                 var workspaceField = typeof(TaskConfigurationView).GetField("_workspace", BindingFlags.Instance | BindingFlags.NonPublic);
                 var workspace = (MotionControl.TaskEngine.Editing.TaskWorkspaceDocument)workspaceField.GetValue(page);
                 if (workspace.Tasks.Count != total) throw new InvalidOperationException("筛选删改工作区定义集合");
@@ -93,6 +107,9 @@ namespace MotionControl.TaskEditing.Checks
                 search.Clear();
                 if (grid.Items.Count != 0 || empty.Text.IndexOf("task library is empty", StringComparison.OrdinalIgnoreCase) < 0)
                     throw new InvalidOperationException("空库与无匹配混淆");
+                if (selection.Text != "No task selected") throw new InvalidOperationException("空任务库保留了过期选中提示。");
+                if (grid.Columns.Any(column => !column.Width.IsStar || column.Width.Value <= 0))
+                    throw new InvalidOperationException("空任务库列宽无效。");
             }
         }
     }

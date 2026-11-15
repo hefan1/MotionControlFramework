@@ -9,7 +9,7 @@ using Newtonsoft.Json.Linq;
 namespace MotionControl.TaskEngine.Preparation
 {
     /// <summary>读取独立的准备配置；编辑检查、工程预检和最终装载使用同一文件格式，不访问设备。</summary>
-    public sealed class TaskStationPreparationStore
+    public sealed partial class TaskStationPreparationStore
     {
         /// <summary>准备配置与生产任务清单分开保存，任务草稿应用不会覆盖本文件。</summary>
         public const string RelativePath = "Parameters/StationPreparation.json";

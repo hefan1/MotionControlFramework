@@ -37,6 +37,7 @@ namespace MotionControl.TaskEditing.Checks
                 Assert(saved.Machine.Stations[0].Mode == StationTaskMode.OnRequest
                     && string.IsNullOrEmpty(saved.Machine.Stations[0].RequestVariable)
                     && string.IsNullOrEmpty(saved.Machine.Stations[0].CompletedVariable), "新工位未保持待配置的请求触发草稿。");
+                Assert(saved.Machine.Stations[0].CycleIntervalMs == 1000, "新工位的默认间隔未与浏览器原型一致。");
                 Assert(test.Store.Check(saved).Any(issue => issue.Severity == TaskIssueSeverity.Error), "空任务与未绑定工位被错误判为可运行。");
                 Throws(() => { string warning; test.Store.Apply(saved, out warning); });
                 var requestField = typeof(TaskConfigurationView).GetField("_request", BindingFlags.NonPublic | BindingFlags.Instance);
