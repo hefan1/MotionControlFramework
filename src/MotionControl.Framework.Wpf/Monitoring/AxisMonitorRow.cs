@@ -11,6 +11,9 @@ namespace MotionControl.Framework.Wpf.Monitoring
         /// <summary>设备流程和配置使用的逻辑轴名称。</summary>
         public string LogicalAxisName { get; set; }
 
+        /// <summary>行来自控制器轴回退，而非已确认的设备逻辑轴映射。</summary>
+        public bool IsControllerFallback { get; set; }
+
         /// <summary>映射到的控制卡标识和物理轴号。</summary>
         public string PhysicalAxisText { get; set; }
 

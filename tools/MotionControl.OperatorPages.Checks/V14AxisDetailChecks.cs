@@ -1,6 +1,8 @@
 using System;
 using System.Reflection;
+using System.Windows;
 using System.Windows.Controls;
+using MotionControl.Framework.Contracts.Configuration;
 using MotionControl.Framework.Wpf.Monitoring;
 namespace MotionControl.OperatorPages.Checks
 {
@@ -16,6 +18,18 @@ namespace MotionControl.OperatorPages.Checks
                 new MotionControl.Framework.Contracts.Configuration.AxisHardwareDefinition { Name = "Press", ControllerId = "CARD_B", AxisNumber = 1 }
             });
             var filteredGrid = (DataGrid)filtered.FindName("AxisStatusGrid");
+            Require((string)filteredGrid.Columns[0].Header == (string)filtered.FindResource("轴监控逻辑轴列"), "有映射时不应误标为控制器回退轴。");
+            var filteredEmpty = (TextBlock)filtered.FindName("AxisListEmptyText");
+            var detailEmpty = (TextBlock)filtered.FindName("AxisDetailEmptyText");
+            var detailFields = (FrameworkElement)filtered.FindName("AxisDetailFields");
+            Require(detailEmpty.Visibility == Visibility.Visible && detailFields.Visibility == Visibility.Collapsed, "未选择轴时应显示详情提示。");
+            ((TextBox)filtered.FindName("AxisSearchBox")).Text = "NO_MATCH";
+            Require(filteredGrid.Visibility == Visibility.Collapsed && filteredEmpty.Visibility == Visibility.Visible
+                && filteredEmpty.Text == filtered.FindResource("轴筛选无匹配").ToString(), "无匹配时未显示列表空态。");
+            ((TextBox)filtered.FindName("AxisSearchBox")).Clear();
+            Require(filteredGrid.Visibility == Visibility.Visible && filteredEmpty.Visibility == Visibility.Collapsed, "清除筛选后未恢复列表。");
+            filteredGrid.SelectedIndex = 0;
+            Require(detailEmpty.Visibility == Visibility.Collapsed && detailFields.Visibility == Visibility.Visible, "选择轴后未显示真实反馈详情。");
             ((Button)filtered.FindName("UnknownAxesButton")).RaiseEvent(new System.Windows.RoutedEventArgs(Button.ClickEvent));
             Require(filteredGrid.Items.Count == 2, "未知页签遗漏未连接轴。");
             ((TextBox)filtered.FindName("AxisSearchBox")).Text = "card_b";
@@ -23,6 +37,9 @@ namespace MotionControl.OperatorPages.Checks
             ((Button)filtered.FindName("ClearAxisFilterButton")).RaiseEvent(new System.Windows.RoutedEventArgs(Button.ClickEvent));
             Require(filteredGrid.Items.Count == 2, "清除筛选没有恢复全部逻辑轴。");
             var view = new AxisMonitorView(false, null, null);
+            Require(((TextBlock)view.FindName("AxisListEmptyText")).Text == view.FindResource("轴监控映射未提供").ToString(), "未提供映射时不能显示为空映射。");
+            var emptyMapping = new AxisMonitorView(false, null, new AxisHardwareDefinition[0]);
+            Require(((TextBlock)emptyMapping.FindName("AxisListEmptyText")).Text == emptyMapping.FindResource("轴监控映射未提供").ToString(), "空列表不能证明映射已读取为空。");
             var grid = (DataGrid)view.FindName("AxisStatusGrid");
             var text = (TextBox)view.FindName("AxisDetailText");
             var type = typeof(AxisMonitorView).Assembly.GetType("MotionControl.Framework.Wpf.Monitoring.AxisMonitorRow");
@@ -41,7 +58,8 @@ namespace MotionControl.OperatorPages.Checks
             typeof(AxisMonitorView).GetMethod("RefreshAxisDetail", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(view, null);
             Require(text.Text.Contains("未知") && ReferenceEquals(grid.SelectedItem, row), "语言重绘改变选择或沿用旧文字");
             grid.SelectedItem = null;
-            Require(!text.Text.Contains(name), "取消选择仍显示旧轴详情");
+            Require(!text.Text.Contains(name) && ((FrameworkElement)view.FindName("AxisDetailEmptyText")).Visibility == Visibility.Visible
+                && ((FrameworkElement)view.FindName("AxisDetailFields")).Visibility == Visibility.Collapsed, "取消选择仍显示旧轴详情");
         }
 
         /// <summary>失败时给出详情边界诊断。</summary>

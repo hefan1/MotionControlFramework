@@ -1,16 +1,20 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Reflection;
 using System.Runtime.Serialization;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Windows.Controls;
 using MotionControl.Framework.Contracts.Configuration;
 using MotionControl.Framework.Contracts.Flow;
 using MotionControl.Framework.Contracts.IO;
 using MotionControl.Framework.Contracts.Motion;
 using MotionControl.Framework.Runtime.Alarms;
 using MotionControl.Framework.Runtime.Machine;
+using MotionControl.Framework.Runtime.Configuration;
 using MotionControl.Framework.Wpf.Configuration;
+using MotionControl.Framework.Wpf.Monitoring;
 using MotionControl.Host.Wpf;
 
 namespace MotionControl.OperatorPages.Checks
@@ -21,6 +25,7 @@ namespace MotionControl.OperatorPages.Checks
         /// <summary>运行真实同步入口的复用与排队分支，不显示窗口或执行设备 IO。</summary>
         internal static void Run()
         {
+            CheckDisconnectedAxisMonitor();
             var window = new MainWindow();
             var connection = new ProbeConnection();
             var alarms = new MachineAlarmService();
@@ -72,6 +77,30 @@ namespace MotionControl.OperatorPages.Checks
                 gate.Dispose();
                 window.Close();
             }
+        }
+
+        /// <summary>通过 Host 正式组合入口验证未连接时的非 null 空映射不能冒充已读空配置。</summary>
+        private static void CheckDisconnectedAxisMonitor()
+        {
+            var window = new MainWindow();
+            var app = (App)FormatterServices.GetUninitializedObject(typeof(App));
+            var store = new MachineConfigurationStore(Path.Combine(Path.GetTempPath(), "AxisHost-" + Guid.NewGuid().ToString("N")));
+            var connection = new VirtualAxisMappingCardConnection(store, "Unconnected", 19001);
+            try
+            {
+                Set(app, "_mainWindow", window);
+                Set(app, "_cardConnection", connection);
+                if (connection.IsConnected || connection.AxisHardwareDefinitions == null || connection.AxisHardwareDefinitions.Count != 0)
+                    throw new InvalidOperationException("断连测试必须使用真实连接器的非 null 空轴列表。");
+                Invoke(app, "RefreshAxisMonitorPage", (object)null);
+                var page = (AxisMonitorView)Get(app, "_axisMonitorPage");
+                string expected = (string)page.FindResource("轴监控映射未提供");
+                if (((TextBlock)page.FindName("AxisListEmptyText")).Text != expected
+                    || ((TextBlock)page.FindName("MonitorStatusText")).Text != expected
+                    || !((TextBlock)page.FindName("AxisMatchText")).Text.Contains(expected))
+                    throw new InvalidOperationException("Host 未连接时把连接器初始空列表当成已读空映射。");
+            }
+            finally { window.Close(); }
         }
 
         /// <summary>连接无轴内存卡，取得真实 Runtime 会话编号；不访问任何现场硬件。</summary>

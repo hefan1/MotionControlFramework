@@ -12,7 +12,12 @@ namespace MotionControl.OperatorPages.Checks
         {
             string root = Path.Combine(Path.GetTempPath(), "SafetyUi-" + Guid.NewGuid().ToString("N"));
             var view = new SafetyInterlockConfigurationView(new MachineConfigurationStore(root), "Machine01");
-            if (!view.PauseMappingSummary.Contains("未配置")) throw new InvalidOperationException("空绑定未说明");
+            if (!view.PauseMappingSummary.Contains("映射读取失败") || view.HasNoDigitalInputs) throw new InvalidOperationException("缺少 IO 文件被误报为空绑定或空列表");
+            string hardware = Path.Combine(root, "Machine01", "HardwareConfig");
+            Directory.CreateDirectory(hardware);
+            File.WriteAllText(Path.Combine(hardware, "IoMapping.json"), "{\"schemaVersion\":1,\"digitalInputs\":[],\"digitalOutputs\":[]}");
+            view.RefreshDigitalInputNames();
+            if (!view.HasNoDigitalInputs || !view.PauseMappingSummary.Contains("未配置")) throw new InvalidOperationException("明确的空列表未说明");
             view.PauseInputName = "尚未映射的现场输入";
             if (!view.PauseMappingSummary.Contains("引用未映射")) throw new InvalidOperationException("失效绑定未说明");
             view.RefreshDigitalInputNames();

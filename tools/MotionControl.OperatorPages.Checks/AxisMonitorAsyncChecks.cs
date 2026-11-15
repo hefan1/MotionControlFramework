@@ -22,7 +22,7 @@ namespace MotionControl.OperatorPages.Checks
             var second = new SampleAxis("Second");
             var card = new SampleCard(first, second);
             Guid? session = Guid.NewGuid();
-            var view = new AxisMonitorView(true, new MotionCardGroup(new[] { card }), null, () => session);
+            var view = new AxisMonitorView(true, new MotionCardGroup(new[] { card }), new MotionControl.Framework.Contracts.Configuration.AxisHardwareDefinition[0], () => session);
             var window = new Window { Content = view, Width = 1000, Height = 600, ShowActivated = false,
                 ShowInTaskbar = false, Opacity = 0, WindowStartupLocation = WindowStartupLocation.Manual, Left = -32000, Top = -32000 };
             try
@@ -35,13 +35,36 @@ namespace MotionControl.OperatorPages.Checks
                 second.Pending.SetException(new InvalidOperationException("isolated failure"));
                 await DrainAsync(view);
                 IList rows = (IList)typeof(AxisMonitorView).GetField("_axisRows", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(view);
+                Assert(rows.Count == 2 && (string)Get(rows[0], "PhysicalAxisText") == (string)view.FindResource("轴监控未配置物理轴")
+                    && ((string)Get(rows[0], "PhysicalAxisText")).Contains("未提供"), "空映射的控制器轴应保留行并明确物理映射未提供。");
                 Assert(Get(rows[0], "LastStatus") != null, "单轴失败清除了其他轴结果。");
                 Assert((bool)Get(rows[1], "HasReadError"), "单轴失败没有标为未知。");
                 Assert(((TextBlock)view.FindName("MonitorStatusText")).Text.Contains("设备采样时间"), "时间说明缺少设备采样能力边界。");
+                Assert(((TextBlock)view.FindName("MonitorStatusText")).Text.Contains("控制器轴")
+                    && !((TextBlock)view.FindName("MonitorStatusText")).Text.Contains("逻辑轴 2"), "连接状态错误地把控制器轴当作逻辑映射。");
                 var grid = (DataGrid)view.FindName("AxisStatusGrid");
                 var search = (TextBox)view.FindName("AxisSearchBox");
                 var attention = (CheckBox)view.FindName("AttentionOnlyBox");
                 grid.SelectedItem = rows[0];
+                Assert((string)grid.Columns[0].Header == (string)view.FindResource("轴监控控制器轴列")
+                    && ((TextBlock)view.FindName("AxisDetailTitle")).Text.Contains((string)view.FindResource("轴监控控制器轴列")),
+                    "回退行未明确标为控制器轴。");
+                int readsBeforeLanguage = first.ReadCount;
+                view.Resources["轴监控控制器轴列"] = "Controller Axis";
+                view.Resources["轴监控未配置物理轴"] = "Physical mapping not provided";
+                view.Resources["轴监控连接状态格式"] = "Connected · {0} displayed axes · {1} read errors · {2}";
+                view.RefreshLocalizedText();
+                Assert((string)grid.Columns[0].Header == "Controller Axis"
+                    && (string)Get(rows[0], "PhysicalAxisText") == "Physical mapping not provided"
+                    && ((TextBlock)view.FindName("AxisMappingText")).Text == "Physical mapping not provided"
+                    && ((TextBlock)view.FindName("AxisDetailTitle")).Text.Contains("Controller Axis")
+                    && ((TextBlock)view.FindName("MonitorStatusText")).Text.Contains("Physical mapping not provided")
+                    && ((TextBlock)view.FindName("MonitorStatusText")).Text.Contains("displayed axes")
+                    && first.ReadCount == readsBeforeLanguage, "语言更新未重绘回退轴标识，或额外读取了控制卡。");
+                view.Resources.Remove("轴监控控制器轴列");
+                view.Resources.Remove("轴监控未配置物理轴");
+                view.Resources.Remove("轴监控连接状态格式");
+                view.RefreshLocalizedText();
                 search.Text = "SECOND"; attention.IsChecked = true;
                 Assert(grid.ItemsSource is System.ComponentModel.ICollectionView && grid.Items.Count == 1 && ReferenceEquals(grid.Items[0], rows[1]),
                     "失败轴筛选不一致：可见=" + grid.Items.Count + "，查询=" + search.Text + "，失败轴=" + Get(rows[1], "LogicalAxisName")
@@ -50,7 +73,7 @@ namespace MotionControl.OperatorPages.Checks
                 await Refresh(view);
                 Assert(first.ReadCount > hiddenReads && rows.Count == 2, "只读筛选改变全量采集集合。");
                 search.Text = "no-matching-axis";
-                Assert(grid.Items.Count == 0 && ((TextBlock)view.FindName("AxisMatchText")).Text.Contains("匹配 0 / 已映射 2"), "无匹配被误报为无映射。");
+                Assert(grid.Items.Count == 0 && ((TextBlock)view.FindName("AxisMatchText")).Text.Contains("匹配 0 / 轴 2"), "无匹配被误报为无映射。");
                 ((Button)view.FindName("ClearAxisFilterButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 Assert(grid.Items.Count == 2 && ReferenceEquals(grid.SelectedItem, rows[0]) && (bool)Get(rows[1], "HasReadError"), "清除筛选丢选择或清除了轴错误。");
                 await CheckStopFeedbackAsync(view, first, rows[0]);
@@ -66,6 +89,18 @@ namespace MotionControl.OperatorPages.Checks
                 first.Pending.SetResult(Status(99));
                 await refresh;
                 Assert(Get(rows[0], "LastStatus") == null && Get(rows[1], "LastStatus") == null, "断连迟到结果覆盖了未知。");
+                Assert(((TextBlock)view.FindName("MonitorStatusText")).Text.Contains("控制器轴")
+                    && !((TextBlock)view.FindName("MonitorStatusText")).Text.Contains("已配置轴"), "断连状态错误地把控制器轴当作已配置轴。");
+                int disconnectedReads = first.ReadCount;
+                view.Resources["轴监控断开状态格式"] = "Disconnected · {0} displayed axes · State unavailable";
+                view.Resources["轴监控未配置物理轴"] = "Physical mapping not provided";
+                view.RefreshLocalizedText();
+                Assert(((TextBlock)view.FindName("MonitorStatusText")).Text.Contains("displayed axes")
+                    && ((TextBlock)view.FindName("MonitorStatusText")).Text.Contains("Physical mapping not provided")
+                    && first.ReadCount == disconnectedReads, "断连后的语言切换丢失来源或产生读卡。");
+                view.Resources.Remove("轴监控断开状态格式");
+                view.Resources.Remove("轴监控未配置物理轴");
+                view.RefreshLocalizedText();
 
                 card.Connected = true;
                 first.Pending = new TaskCompletionSource<AxisStatus>();

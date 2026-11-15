@@ -37,6 +37,10 @@
         </Border>
         <ScrollViewer x:Name="SafetyContentScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <StackPanel>
+                <Border x:Name="NoDigitalInputsNotice" Background="#FFF8E8" BorderBrush="#F0D59A" BorderThickness="1" CornerRadius="5" Padding="12" Margin="0,0,0,10">
+                    <Border.Style><Style TargetType="Border"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding HasNoDigitalInputs}" Value="True"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></Border.Style>
+                    <TextBlock Text="{DynamicResource 安全联锁无DI提示}" TextWrapping="Wrap" Foreground="#765515"/>
+                </Border>
                 <Border Style="{StaticResource 内容边框}" Padding="12" Margin="0,0,0,10">
                     <StackPanel>
                         <TextBlock Text="{DynamicResource 整机操作按钮输入}" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,12"/>

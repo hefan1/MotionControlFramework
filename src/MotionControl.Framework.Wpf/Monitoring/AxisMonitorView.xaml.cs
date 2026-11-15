@@ -98,6 +98,7 @@ namespace MotionControl.Framework.Wpf.Monitoring
             BuildColumns();
             foreach (AxisMonitorRow row in _axisRows)
             {
+                if (row.IsControllerFallback) row.PhysicalAxisText = GetText("轴监控未配置物理轴");
                 ApplyCachedStatus(row);
             }
 
@@ -161,6 +162,7 @@ namespace MotionControl.Framework.Wpf.Monitoring
                     {
                         Axis = axis,
                         LogicalAxisName = axis.Name,
+                        IsControllerFallback = true,
                         PhysicalAxisText = GetText("轴监控未配置物理轴"),
                         EngineeringUnit = string.Empty
                     });
@@ -184,7 +186,7 @@ namespace MotionControl.Framework.Wpf.Monitoring
         private void BuildColumns()
         {
             AxisStatusGrid.Columns.Clear();
-            AddTextColumn("轴监控逻辑轴列", "LogicalAxisName", 110);
+            AddTextColumn(_axisRows.Any(row => row.IsControllerFallback) ? "轴监控控制器轴列" : "轴监控逻辑轴列", "LogicalAxisName", 110);
             AddTextColumn("轴监控位置列", "PositionText", 150);
             AddTextColumn("轴监控当前速度列", "VelocityText", 95);
             AddTextColumn("轴监控伺服状态列", "ServoStateText", 78);
@@ -566,8 +568,11 @@ namespace MotionControl.Framework.Wpf.Monitoring
             if (_filterSelection != null && _axisRows.Contains(_filterSelection) && MatchesAxisFilter(_filterSelection))
                 AxisStatusGrid.SelectedItem = _filterSelection;
             int count = _axisRows.Count(MatchesAxisFilter);
+            AxisStatusGrid.Visibility = count == 0 ? Visibility.Collapsed : Visibility.Visible;
+            AxisListEmptyText.Visibility = count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            AxisListEmptyText.Text = GetText(_axisRows.Count > 0 ? "轴筛选无匹配" : "轴监控映射未提供");
             AxisMatchText.Text = string.Format(GetText("轴筛选数量"), count, _axisRows.Count)
-                + (_axisRows.Count == 0 ? " · " + GetText("轴监控没有映射轴") : count == 0 ? " · " + GetText("轴筛选无匹配") : string.Empty);
+                + (_axisRows.Count == 0 ? " · " + GetText("轴监控映射未提供") : count == 0 ? " · " + GetText("轴筛选无匹配") : string.Empty);
             RefreshAxisDetail();
             AllAxesButton.Content = GetText("轴监控筛选全部") + " · " + _axisRows.Count;
             AttentionAxesButton.Content = GetText("轴监控筛选关注") + " · " + _axisRows.Count(NeedsAttention);
@@ -592,7 +597,10 @@ namespace MotionControl.Framework.Wpf.Monitoring
         {
             if (AxisDetailText == null) return;
             var row = AxisStatusGrid.SelectedItem as AxisMonitorRow;
-            AxisDetailTitle.Text = row?.LogicalAxisName ?? GetText("轴监控详情标题");
+            AxisDetailFields.Visibility = row == null ? Visibility.Collapsed : Visibility.Visible;
+            AxisDetailEmptyText.Visibility = row == null ? Visibility.Visible : Visibility.Collapsed;
+            AxisDetailTitle.Text = row == null ? GetText("轴监控详情标题")
+                : row.IsControllerFallback ? GetText("轴监控控制器轴列") + " · " + row.LogicalAxisName : row.LogicalAxisName;
             AxisMappingText.Text = row?.PhysicalAxisText ?? "—";
             AxisReadText.Text = row?.ReadStateText ?? "—";
             AxisPositionText.Text = row?.PositionText ?? "—";
@@ -648,7 +656,7 @@ namespace MotionControl.Framework.Wpf.Monitoring
         {
             if (_axisRows.Count == 0)
             {
-                MonitorStatusText.Text = GetText("轴监控没有映射轴");
+                MonitorStatusText.Text = GetText("轴监控映射未提供");
                 return;
             }
 
@@ -656,7 +664,7 @@ namespace MotionControl.Framework.Wpf.Monitoring
             {
                 MonitorStatusText.Text = string.Format(
                     GetText("轴监控断开状态格式"),
-                    _axisRows.Count);
+                    _axisRows.Count) + ControllerFallbackStatus();
                 return;
             }
 
@@ -667,7 +675,13 @@ namespace MotionControl.Framework.Wpf.Monitoring
                 GetText("轴监控连接状态格式"),
                 _axisRows.Count,
                 failedAxisCount,
-                refreshTime) + (GetText("轴监控读取失败") == "读取失败" ? " · 界面轮次完成时间；设备采样时间/逐字段质量未提供" : " · UI round completion; device sample time / field quality not provided");
+                refreshTime) + ControllerFallbackStatus() + (GetText("轴监控读取失败") == "读取失败" ? " · 界面轮次完成时间；设备采样时间/逐字段质量未提供" : " · UI round completion; device sample time / field quality not provided");
+        }
+
+        /// <summary>存在控制器回退行时说明来源；语言刷新只重绘文字，不采集设备。</summary>
+        private string ControllerFallbackStatus()
+        {
+            return _axisRows.Any(row => row.IsControllerFallback) ? " · " + GetText("轴监控未配置物理轴") : string.Empty;
         }
 
         /// <summary>按中文资源键读取当前语言对应的文字。</summary>
