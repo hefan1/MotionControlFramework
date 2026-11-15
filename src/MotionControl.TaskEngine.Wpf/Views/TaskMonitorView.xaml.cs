@@ -52,12 +52,17 @@ namespace MotionControl.TaskEngine.Wpf.Views
         /// <summary>请求 Host 定位关联配置；示例模式不跳转现场同名对象。</summary>
         public event EventHandler<TaskReferenceEventArgs> ReferenceRequested;
 
+        /// <summary>独立窗口有自己的页边距，嵌入正式工位页时由容器提供边距。</summary>
+        public Thickness ContentPadding { get => MonitorContent.Margin; set => MonitorContent.Margin = value; }
+
         /// <summary>创建监控页；构造和定时刷新均不启动任务。</summary>
         public TaskMonitorView(TaskMonitorSession session)
         {
             _session = session ?? throw new ArgumentNullException(nameof(session));
             InitializeComponent();
+            UpdateStationColumnHeaders();
             StationsGrid.ItemsSource = _stations;
+            InitializeStationFilters();
             _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) };
             _timer.Tick += RefreshTick;
             Loaded += View_Loaded;
@@ -78,30 +83,20 @@ namespace MotionControl.TaskEngine.Wpf.Views
             Refresh();
         }
 
-        /// <summary>宽屏依次显示工位、步骤和详情；窄屏使用工位选择栏并上下排列内容。</summary>
+        /// <summary>窄屏将工位清单和详情上下排列，步骤展开区沿用同样的排布。</summary>
         private void TaskRunWorkspace_SizeChanged(object sender, SizeChangedEventArgs e)
         {
-            bool narrow = e.NewSize.Width < 900;
-            if ((Grid.GetColumn(TaskStepsCard) == 0) == narrow) return;
-            TaskWorkspaceScroll.VerticalScrollBarVisibility = narrow ? ScrollBarVisibility.Auto : ScrollBarVisibility.Disabled;
-            // 限定窄屏工作区高度，避免长步骤树把详情推到很远的页面底部。
-            TaskRunWorkspace.Height = narrow ? 560 : double.NaN;
-            TaskStationColumn.Width = new GridLength(narrow ? 1 : 1.1, GridUnitType.Star);
+            bool narrow = e.NewSize.Width < 700;
+            if ((Grid.GetColumn(TaskStationStatusCard) == 0) == narrow) return;
             TaskFirstGapColumn.Width = new GridLength(narrow ? 0 : 10);
-            TaskStepsColumn.Width = narrow ? new GridLength(0) : new GridLength(2.4, GridUnitType.Star);
-            TaskSecondGapColumn.Width = new GridLength(narrow ? 0 : 10);
-            TaskDetailsColumn.Width = narrow ? new GridLength(0) : new GridLength(1.8, GridUnitType.Star);
-            TaskStationRow.Height = narrow ? GridLength.Auto : new GridLength(1, GridUnitType.Star);
-            TaskFirstGapRow.Height = new GridLength(narrow ? 8 : 0);
-            TaskStepsRow.Height = narrow ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
-            TaskSecondGapRow.Height = new GridLength(narrow ? 8 : 0);
-            TaskDetailsRow.Height = narrow ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
-            Grid.SetColumn(TaskStepsCard, narrow ? 0 : 2);
-            Grid.SetRow(TaskStepsCard, narrow ? 2 : 0);
-            Grid.SetColumn(TaskStepDetailsCard, narrow ? 0 : 4);
-            Grid.SetRow(TaskStepDetailsCard, narrow ? 4 : 0);
-            StationsGrid.Visibility = narrow ? Visibility.Collapsed : Visibility.Visible;
-            NarrowTaskStationPicker.Visibility = narrow ? Visibility.Visible : Visibility.Collapsed;
+            TaskDetailsColumn.Width = narrow ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
+            Grid.SetColumn(TaskStationStatusCard, narrow ? 0 : 2);
+            Grid.SetRow(TaskStationStatusCard, narrow ? 2 : 1);
+            TaskStationStatusCard.Margin = narrow ? new Thickness(0, 8, 0, 0) : new Thickness(0);
+            TaskFlowGapColumn.Width = new GridLength(narrow ? 0 : 8);
+            TaskFlowDetailsColumn.Width = narrow ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
+            Grid.SetColumn(TaskStepDetailsCard, narrow ? 0 : 2);
+            Grid.SetRow(TaskStepDetailsCard, narrow ? 1 : 0);
         }
 
         /// <summary>按唯一工位标识或名称定位实际工位，并显示该工位的故障或当前活动步骤。</summary>
@@ -112,15 +107,16 @@ namespace MotionControl.TaskEngine.Wpf.Views
             var source = _session.Machine.GetSnapshot();
             var candidates = source.Stations.ToList();
             if (source.Initialization != null) candidates.Add(source.Initialization);
-            if (candidates.Count(station => string.Equals(station.StationId, name, StringComparison.OrdinalIgnoreCase)
-                || string.Equals(station.Name, name, StringComparison.OrdinalIgnoreCase)) != 1) return false;
-            Refresh();
-            if (_refreshFailed || _snapshot == null) return false;
-            var matches = _stations.Where(row => string.Equals(row.Id, name, StringComparison.OrdinalIgnoreCase)
-                || string.Equals(row.Name, name, StringComparison.OrdinalIgnoreCase)).ToList();
+            var matches = candidates.Where(station => string.Equals(station.StationId, name, StringComparison.OrdinalIgnoreCase)).ToList();
+            if (matches.Count == 0)
+                matches = candidates.Where(station => string.Equals(station.Name, name, StringComparison.OrdinalIgnoreCase)).ToList();
             if (matches.Count != 1) return false;
+            Refresh();
+            if (_refreshFailed || !_sessionIdentityCurrent || _snapshot == null) return false;
 
-            TaskStationRow selectedStation = matches[0];
+            TaskStationRow selectedStation = _stations.FirstOrDefault(row => row.Id == matches[0].StationId);
+            if (selectedStation == null) return false;
+            ShowStationForNavigation(selectedStation);
             _unlocatedFault = null;
             StationsGrid.SelectedItem = selectedStation;
             StationsGrid.ScrollIntoView(selectedStation);
@@ -172,6 +168,13 @@ namespace MotionControl.TaskEngine.Wpf.Views
         /// <summary>界面线程每次读取一份快照。</summary>
         private void RefreshTick(object sender, EventArgs e) { Refresh(); }
 
+        /// <summary>手动刷新只重新获取监控快照，读回恢复后重新开启轮询。</summary>
+        private void RefreshStations_Click(object sender, RoutedEventArgs e)
+        {
+            Refresh();
+            if (!_refreshFailed && IsLoaded) _timer.Start();
+        }
+
         /// <summary>刷新工位和步骤；失败时明确标记陈旧数据，保留原始错误。</summary>
         public void Refresh()
         {
@@ -212,7 +215,8 @@ namespace MotionControl.TaskEngine.Wpf.Views
                         : "任务会话未确认；保留步骤仅供核查，不能代表当前设备状态。")
                     : metadata == null
                         ? (_hideSourcePath ? T("任务来源摘要") : string.Format(T("流程数据来源格式"), source))
-                        : (_guidanceEnglish ? "Execution source: task list · " : "执行来源：任务列表 · ") + metadata.FormatSummary(_guidanceEnglish);
+                        : _hideSourcePath ? T("设备流程已读取")
+                            : (_guidanceEnglish ? "Execution source: task list · " : "执行来源：任务列表 · ") + metadata.FormatSummary(_guidanceEnglish);
                 if (!_sessionIdentityCurrent && !string.IsNullOrWhiteSpace(sessionValidityError))
                     SourceText.Text += (_guidanceEnglish ? " Session check failed: " : " 会话核查失败：") + sessionValidityError;
                 if (metadata != null && !_hideSourcePath)
@@ -231,6 +235,7 @@ namespace MotionControl.TaskEngine.Wpf.Views
                 SourceText.Visibility = string.IsNullOrWhiteSpace(SourceText.Text) ? Visibility.Collapsed : Visibility.Visible;
                 RefreshStatus.Text = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
                 _refreshFailed = false;
+                RefreshStationFilters();
                 if (_followAfterFaultRecovery && _snapshot.State == TaskMachineState.Running)
                 {
                     _followAfterFaultRecovery = false;
@@ -269,7 +274,6 @@ namespace MotionControl.TaskEngine.Wpf.Views
             SetFollowExecution(true);
             StepsTitle.Text = station.Name + " · " + T("运行步骤");
             RefreshSteps();
-            if (_selected == null && _steps.Count > 0) SelectFollowing(_steps[0]);
         }
 
         /// <summary>应用整机状态、循环待执行提示并选择当前活动末端；多个并行步骤仍同时显示状态。</summary>
@@ -375,10 +379,33 @@ namespace MotionControl.TaskEngine.Wpf.Views
             finally { _updatingFollowBox = false; }
         }
 
+        /// <summary>定位所选工位当前节点，保留设备实际执行位置。</summary>
+        private void ViewCurrentNode_Click(object sender, RoutedEventArgs e)
+        {
+            if (!_sessionIdentityCurrent || _refreshFailed || _snapshot?.State != TaskMachineState.Running
+                || !(StationsGrid.SelectedItem is TaskStationRow station) || station.Snapshot.State != StationTaskState.Executing)
+            {
+                DetailNotice.Text = T("所选工位暂无活动节点");
+                return;
+            }
+            var active = TaskStepTree.Flatten(_steps).Where(row =>
+                row.Snapshot?.State == TaskNodeState.Running || row.Snapshot?.State == TaskNodeState.Moving
+                || row.Snapshot?.State == TaskNodeState.Waiting).ToList();
+            var current = active.FirstOrDefault(row => !active.Any(child => child.Parent == row));
+            if (current == null)
+            {
+                DetailNotice.Text = T("所选工位暂无活动节点");
+                return;
+            }
+            SetFollowExecution(false);
+            SelectFollowing(current);
+            BringFocusedStepIntoView(current);
+        }
+
         /// <summary>有停机故障时定位故障步骤；无故障时定位当前等待步骤。</summary>
         private void LocateCurrentCause_Click(object sender, RoutedEventArgs e)
         {
-            if (_snapshot == null || _refreshFailed) return;
+            if (_snapshot == null || _refreshFailed || !_sessionIdentityCurrent) return;
             _unlocatedFault = null;
             // 报警代码可能先于工位故障入列；先找选中工位，再找能明确对应工位的故障。
             var selectedStation = StationsGrid.SelectedItem as TaskStationRow;
@@ -398,10 +425,16 @@ namespace MotionControl.TaskEngine.Wpf.Views
                     DetailNotice.Text = fault.Message + "\n" + T("报警无法定位工位");
                     return;
                 }
+                ShowStationForNavigation(faultStation);
                 StationsGrid.SelectedItem = faultStation;
                 SetFollowExecution(false);
                 var faultStep = fault.Error == null ? null : TaskStepTree.Flatten(_steps).FirstOrDefault(item => item.Snapshot?.ExecutionId == fault.Error.ExecutionId);
-                if (faultStep != null) SelectFollowing(faultStep);
+                if (faultStep != null)
+                {
+                    TaskFlowExpander.IsExpanded = true;
+                    SelectFollowing(faultStep);
+                    BringFocusedStepIntoView(faultStep);
+                }
                 _followAfterFaultRecovery = faultStation != null;
                 DetailNotice.Text = fault.Message + "\n" + T("故障恢复提示");
                 return;
@@ -415,12 +448,18 @@ namespace MotionControl.TaskEngine.Wpf.Views
                 return;
             }
 
+            ShowStationForNavigation(waitingStation);
             StationsGrid.SelectedItem = waitingStation;
             SetFollowExecution(false);
             var waitingNode = FindWaitingLeaf(waitingStation.Snapshot.Run);
             var waitingStep = waitingNode == null ? null : TaskStepTree.Flatten(_steps)
                 .FirstOrDefault(item => item.Snapshot?.ExecutionId == waitingNode.ExecutionId);
-            if (waitingStep != null) SelectFollowing(waitingStep);
+            if (waitingStep != null)
+            {
+                TaskFlowExpander.IsExpanded = true;
+                SelectFollowing(waitingStep);
+                BringFocusedStepIntoView(waitingStep);
+            }
             else DetailNotice.Text = waitingStation.Detail;
         }
 
@@ -469,7 +508,7 @@ namespace MotionControl.TaskEngine.Wpf.Views
         /// <summary>只有存在故障或等待步骤时才启用原因定位入口。</summary>
         private void RefreshCurrentCauseButton()
         {
-            LocateCurrentCauseButton.IsEnabled = _snapshot.Faults.Any() || _stations.Any(HasActiveWaitingStep);
+            LocateCurrentCauseButton.IsEnabled = _sessionIdentityCurrent && (_snapshot.Faults.Any() || _stations.Any(HasActiveWaitingStep));
         }
 
         /// <summary>按中文资源键读取文字，方便开发者从页面搜索到代码。</summary>
@@ -482,6 +521,7 @@ namespace MotionControl.TaskEngine.Wpf.Views
             var dictionaries = Resources.MergedDictionaries;
             dictionaries[1] = new ResourceDictionary { Source = new Uri("/MotionControl.TaskEngine.Wpf;component/Localization/Strings."
                 + (language == "en-US" ? "en-US" : "zh-CN") + ".xaml", UriKind.Relative) };
+            UpdateStationColumnHeaders();
             if (StationsGrid.SelectedItem is TaskStationRow station)
                 StepsTitle.Text = station.Name + " · " + T("运行步骤");
             Refresh();

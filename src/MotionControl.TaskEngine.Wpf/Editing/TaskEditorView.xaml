@@ -1,39 +1,145 @@
 ﻿<UserControl x:Class="MotionControl.TaskEngine.Wpf.Editing.TaskEditorView"
  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Background="#F3F6FA">
  <UserControl.Resources><ResourceDictionary><ResourceDictionary.MergedDictionaries>
-  <ResourceDictionary Source="../Styles/TaskMonitorStyles.xaml"/><ResourceDictionary Source="../Styles/TaskEditingStyles.xaml"/>
+  <ResourceDictionary Source="../Styles/TaskEditingStyles.xaml"/>
   <ResourceDictionary Source="../Localization/Strings.Editor.zh-CN.xaml"/>
  </ResourceDictionary.MergedDictionaries></ResourceDictionary></UserControl.Resources>
- <Grid Margin="14,8,14,12"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition x:Name="IssuesRow" Height="0"/></Grid.RowDefinitions>
-  <Border Background="#F7F9FC" BorderBrush="#D8E2EE" BorderThickness="1" CornerRadius="6" Padding="7">
-   <WrapPanel>
-    <Button Content="{DynamicResource 任务编辑.返回任务配置}" Click="Back_Click"/>
-    <TextBox x:Name="TaskNameBox" Width="190" Margin="7,0" ToolTip="{DynamicResource 任务编辑.任务名称}"/>
-    <TextBlock x:Name="TaskVersionText" VerticalAlignment="Center" Margin="2,0,6,0" Foreground="#596B7D"/><TextBlock x:Name="DirtyIndicator" Text="{DynamicResource 任务编辑.未保存修改}" Visibility="Collapsed" Foreground="#AD6500" VerticalAlignment="Center" Margin="0,0,7,0"/>
-    <Button Content="{DynamicResource 任务编辑.新增步骤}" Click="Add_Click"/>
-    <Button x:Name="UpButton" Content="{DynamicResource 任务编辑.上移}" Click="Up_Click"/><Button x:Name="DownButton" Content="{DynamicResource 任务编辑.下移}" Click="Down_Click"/>
-    <Button x:Name="CopyButton" Content="{DynamicResource 任务编辑.复制}" Click="Copy_Click"/><Button x:Name="DeleteButton" Content="{DynamicResource 任务编辑.删除}" Click="Delete_Click"/>
-    <Button Content="{DynamicResource 任务编辑.保存草稿}" Click="Save_Click" Style="{StaticResource 编辑主要按钮}"/>
-    <Button Content="{DynamicResource 任务编辑.检查任务}" Click="Check_Click"/>
-    <Button Content="{DynamicResource 任务编辑.导出当前任务备份}" ToolTip="{DynamicResource 任务编辑.备份说明}" Click="ExportBackup_Click"/>
-   </WrapPanel>
+ <Grid>
+  <Grid.RowDefinitions>
+   <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+   <RowDefinition x:Name="IssuesRow" Height="0"/><RowDefinition Height="*"/>
+  </Grid.RowDefinitions>
+  <Border Style="{StaticResource 编辑工具栏}" Margin="0,0,0,10">
+   <Grid>
+    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+    <Button Content="{DynamicResource 任务编辑.返回任务库}" Click="Back_Click"/>
+    <Grid Grid.Column="1" HorizontalAlignment="Left" Margin="5,0,8,0" VerticalAlignment="Center">
+     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+     <TextBlock Text="{Binding Text, ElementName=TaskNameBox}" FontSize="16" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
+                ToolTip="{Binding Text, ElementName=TaskNameBox}" VerticalAlignment="Center"/>
+     <Border Grid.Column="1" Margin="8,0,0,0">
+      <Border.Style><Style TargetType="Border" BasedOn="{StaticResource 编辑徽标}">
+       <Style.Triggers><DataTrigger Binding="{Binding Visibility, ElementName=DirtyIndicator}" Value="Visible">
+        <Setter Property="Background" Value="#FFF0C7"/>
+       </DataTrigger></Style.Triggers>
+      </Style></Border.Style>
+      <StackPanel>
+       <TextBlock x:Name="EditorDraftText" Style="{StaticResource 编辑徽标文字}" Text="{DynamicResource 任务编辑.草稿}"/>
+       <TextBlock x:Name="DirtyIndicator" Style="{StaticResource 编辑徽标文字}" Text="{DynamicResource 任务编辑.未保存}"
+                  Visibility="Collapsed" Foreground="#966823"/>
+      </StackPanel>
+     </Border>
+    </Grid>
+    <StackPanel Grid.Column="2" Orientation="Horizontal">
+     <Button Content="{DynamicResource 任务编辑.检查任务}" Click="Check_Click"/>
+     <Button Content="{DynamicResource 任务编辑.保存草稿}" Click="Save_Click" Style="{StaticResource 编辑主要按钮}"/>
+    </StackPanel>
+   </Grid>
   </Border>
-  <StackPanel Grid.Row="1">
-   <ScrollViewer MaxHeight="90" VerticalScrollBarVisibility="Auto"><TextBlock x:Name="EditorSourceSummaryText" TextWrapping="Wrap" Foreground="#596B7D" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/></ScrollViewer>
-   <TextBlock x:Name="StatusText" TextWrapping="Wrap" Foreground="#176BD0" Margin="2,8"/>
-  </StackPanel>
-  <Grid Grid.Row="2"><Grid.ColumnDefinitions><ColumnDefinition Width="*" MinWidth="260"/><ColumnDefinition Width="8"/><ColumnDefinition Width="1.05*" MinWidth="340"/></Grid.ColumnDefinitions>
-   <Border Style="{StaticResource 内容边框}"><DockPanel Margin="9">
-    <TextBlock DockPanel.Dock="Top" Text="{DynamicResource 任务编辑.选中步骤只编辑参数，不执行动作}" Foreground="#596B7D" Margin="4,2,4,8" TextWrapping="Wrap"/>
-    <Border DockPanel.Dock="Top" Background="#F0F5FB" BorderBrush="#D9E0E8" BorderThickness="1" Padding="18,10,5,10"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="45"/><ColumnDefinition Width="*"/><ColumnDefinition Width="110"/></Grid.ColumnDefinitions>
-     <TextBlock Text="{DynamicResource 任务编辑.步号}"/><TextBlock Grid.Column="1" Text="{DynamicResource 任务编辑.动作说明}"/><TextBlock Grid.Column="2" Text="{DynamicResource 任务编辑.类型}"/>
-    </Grid></Border>
-    <TreeView x:Name="StepsTree" SelectedItemChanged="SelectionChanged" ScrollViewer.HorizontalScrollBarVisibility="Disabled" BorderThickness="0"/>
-   </DockPanel></Border>
-   <GridSplitter Grid.Column="1" Width="4" HorizontalAlignment="Center" Background="#D8E2EE"/>
-   <Border Grid.Column="2" Style="{StaticResource 内容边框}"><ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel x:Name="Details" Margin="13"/></ScrollViewer></Border>
+  <Expander Grid.Row="1" Style="{StaticResource 编辑披露}" Margin="0,0,0,10" Padding="8,6">
+   <Expander.Header>
+    <WrapPanel>
+     <TextBlock Text="{DynamicResource 任务编辑.任务设置}" FontSize="12" FontWeight="SemiBold" Foreground="#2375D1" Margin="0,0,10,0"/>
+     <TextBlock x:Name="TaskVersionText" FontSize="12" Foreground="#526987"/>
+    </WrapPanel>
+   </Expander.Header>
+   <ScrollViewer MaxHeight="180" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+    <StackPanel Margin="4,2,4,0">
+     <TextBlock Text="{DynamicResource 任务编辑.任务名称}"/>
+     <TextBox x:Name="TaskNameBox" Width="405" HorizontalAlignment="Left" Margin="0,4,0,7"
+              ToolTip="{DynamicResource 任务编辑.任务名称}"/>
+     <ScrollViewer MaxHeight="90" VerticalScrollBarVisibility="Auto"><TextBlock x:Name="EditorSourceSummaryText" TextWrapping="Wrap" Foreground="#596B7D"/></ScrollViewer>
+     <Button Content="{DynamicResource 任务编辑.导出当前任务备份}" ToolTip="{DynamicResource 任务编辑.备份说明}"
+             Click="ExportBackup_Click" HorizontalAlignment="Left" Margin="0,8,0,0"/>
+    </StackPanel>
+   </ScrollViewer>
+  </Expander>
+  <Border Grid.Row="2" Margin="0,0,0,10" Background="#EDF5FF" BorderBrush="#BDD4ED" BorderThickness="1" CornerRadius="4" Padding="10,6">
+   <Border.Style><Style TargetType="Border">
+    <Style.Triggers><DataTrigger Binding="{Binding Text, ElementName=StatusText}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers>
+   </Style></Border.Style>
+   <ScrollViewer MaxHeight="55" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+    <TextBlock x:Name="StatusText" TextWrapping="Wrap" FontSize="12" Foreground="#33638F"/>
+   </ScrollViewer>
+  </Border>
+  <Grid Grid.Row="4">
+   <Grid.ColumnDefinitions><ColumnDefinition Width="2*" MinWidth="270"/><ColumnDefinition Width="12"/><ColumnDefinition Width="3*" MinWidth="340"/></Grid.ColumnDefinitions>
+   <Border Style="{StaticResource 内容边框}">
+    <DockPanel>
+     <Border DockPanel.Dock="Top" BorderBrush="#EDF1F5" BorderThickness="0,0,0,1" Padding="12,9">
+      <DockPanel>
+       <Border DockPanel.Dock="Right" Style="{StaticResource 编辑徽标}"><TextBlock x:Name="StepCountText" Style="{StaticResource 编辑徽标文字}"/></Border>
+       <TextBlock Style="{StaticResource 编辑卡片标题}" Text="{DynamicResource 任务编辑.流程步骤}"/>
+      </DockPanel>
+     </Border>
+     <DockPanel Margin="12,10,12,12">
+      <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+       <Button DockPanel.Dock="Right" Content="{DynamicResource 任务编辑.新增步骤}" Click="Add_Click" Margin="8,0,0,0"/>
+       <Button x:Name="ClearStepSearchButton" DockPanel.Dock="Right" Content="{DynamicResource 任务编辑.清除步骤搜索}"
+               Click="ClearStepSearch_Click" Margin="8,0,0,0" Visibility="Collapsed"/>
+       <TextBox x:Name="StepSearchBox" TextChanged="StepSearchChanged" MinHeight="36"
+                Tag="{DynamicResource 任务编辑.步骤搜索提示}" AutomationProperties.Name="{DynamicResource 任务编辑.步骤搜索提示}"
+                ToolTip="{DynamicResource 任务编辑.步骤搜索提示}"/>
+      </DockPanel>
+      <TextBlock x:Name="StepSearchFeedback" DockPanel.Dock="Top" Visibility="Collapsed" Foreground="#596B7D" FontSize="12" Margin="0,0,0,8" TextWrapping="Wrap"/>
+      <TreeView x:Name="StepsTree" SelectedItemChanged="SelectionChanged" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                BorderThickness="0" Padding="0" HorizontalContentAlignment="Stretch"/>
+     </DockPanel>
+    </DockPanel>
+   </Border>
+   <GridSplitter Grid.Column="1" Width="8" HorizontalAlignment="Center" ResizeBehavior="PreviousAndNext">
+    <GridSplitter.Style><Style TargetType="GridSplitter">
+     <Setter Property="Background" Value="Transparent"/>
+     <Style.Triggers>
+      <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="#CCD9E7"/></Trigger>
+      <Trigger Property="IsKeyboardFocused" Value="True"><Setter Property="Background" Value="#2375D1"/></Trigger>
+     </Style.Triggers>
+    </Style></GridSplitter.Style>
+   </GridSplitter>
+   <Border Grid.Column="2" Style="{StaticResource 内容边框}">
+    <DockPanel>
+     <Border DockPanel.Dock="Top" BorderBrush="#EDF1F5" BorderThickness="0,0,0,1" Padding="12,9">
+      <DockPanel>
+       <Border DockPanel.Dock="Right" Style="{StaticResource 编辑徽标}"><TextBlock x:Name="StepPositionText" Style="{StaticResource 编辑徽标文字}"/></Border>
+       <TextBlock x:Name="SelectedStepTypeText" Style="{StaticResource 编辑卡片标题}" TextTrimming="CharacterEllipsis"
+                  ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+      </DockPanel>
+     </Border>
+     <StackPanel x:Name="StepNavigationPanel" DockPanel.Dock="Top" Margin="12,10,12,8">
+      <DockPanel>
+       <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+        <Button x:Name="PreviousStepButton" Content="{DynamicResource 任务编辑.查看上一步}" Click="PreviousStep_Click"
+                Style="{StaticResource 编辑紧凑按钮}" Margin="6,0,0,0"/>
+        <Button x:Name="NextStepButton" Content="{DynamicResource 任务编辑.查看下一步}" Click="NextStep_Click"
+                Style="{StaticResource 编辑紧凑按钮}" Margin="6,0,0,0"/>
+       </StackPanel>
+       <TextBlock x:Name="SelectedStepText" VerticalAlignment="Center" FontSize="12" Foreground="#506984"/>
+      </DockPanel>
+      <UniformGrid Columns="2" Margin="0,6,0,0">
+       <TextBlock x:Name="PreviousStepText" Margin="0,0,8,0" FontSize="11" Foreground="#5E748B"
+                  TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+       <TextBlock x:Name="NextStepText" FontSize="11" Foreground="#5E748B"
+                  TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+      </UniformGrid>
+     </StackPanel>
+     <Border DockPanel.Dock="Bottom" BorderBrush="#E7EDF4" BorderThickness="0,1,0,0" Margin="12,0,12,0" Padding="0,6,0,9">
+      <DockPanel>
+       <Button x:Name="DeleteButton" DockPanel.Dock="Right" Content="{DynamicResource 任务编辑.删除步骤}" Click="Delete_Click"
+               Foreground="#963B3B" Margin="0,2,0,2"/>
+       <WrapPanel>
+        <Button x:Name="UpButton" Content="{DynamicResource 任务编辑.上移}" Click="Up_Click" Margin="0,2,8,2"/>
+        <Button x:Name="DownButton" Content="{DynamicResource 任务编辑.下移}" Click="Down_Click" Margin="0,2,8,2"/>
+        <Button x:Name="CopyButton" Content="{DynamicResource 任务编辑.复制步骤}" Click="Copy_Click" Margin="0,2,8,2"/>
+       </WrapPanel>
+      </DockPanel>
+     </Border>
+     <ScrollViewer x:Name="StepDetailsScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="12,0,12,0">
+      <StackPanel x:Name="Details" Margin="2,1,2,7"/>
+     </ScrollViewer>
+    </DockPanel>
+   </Border>
   </Grid>
-  <DataGrid x:Name="IssuesGrid" Grid.Row="3" Margin="0,8,0,0" IsReadOnly="True" AutoGenerateColumns="False" SelectionChanged="IssueSelected">
+  <DataGrid x:Name="IssuesGrid" Grid.Row="3" Margin="0,0,0,10" IsReadOnly="True" AutoGenerateColumns="False" SelectionChanged="IssueSelected">
    <DataGrid.Columns><DataGridTextColumn Binding="{Binding Severity}" Width="65"/><DataGridTextColumn Binding="{Binding StepName}" Width="170"/><DataGridTextColumn Binding="{Binding Field}" Width="100"/><DataGridTextColumn Binding="{Binding Message}" Width="*"/></DataGrid.Columns>
   </DataGrid>
  </Grid>

@@ -67,7 +67,8 @@ namespace MotionControl.OperatorPages.Checks
                 foreach (var language in new[] { "zh-CN", "en-US" })
                 {
                     view.SetLanguage(language);
-                    Require(leaves.All(n => active.Text.Contains(n.TaskId + " / same") && active.Text.Contains(n.ExecutionId))
+                    string diagnostics = active.ToolTip as string ?? string.Empty;
+                    Require(leaves.All(n => diagnostics.Contains(n.TaskId + " / same") && diagnostics.Contains(n.ExecutionId))
                         && active.Text.Split(new[] { Environment.NewLine }, StringSplitOptions.None).Length == 2,
                         "并行活动分支遗漏、容器被当成末端，或跨任务同名节点混淆。");
                     Require(viewed.Text.Contains("Main / previous") && !active.Text.Contains("Main / previous")
@@ -76,7 +77,7 @@ namespace MotionControl.OperatorPages.Checks
                 }
                 session.Machine.PauseAsync().GetAwaiter().GetResult();
                 view.Refresh();
-                Require(!leaves.Any(n => active.Text.Contains(n.ExecutionId)) && viewed.Text.Contains("Main / previous"),
+                Require(active.ToolTip == null && !leaves.Any(n => active.Text.Contains(n.ExecutionId)) && viewed.Text.Contains("Main / previous"),
                     "暂停后仍把保留的节点当作当前执行，或清除了操作员的选择。");
             }
             finally { session.Machine.CloseAsync().GetAwaiter().GetResult(); }

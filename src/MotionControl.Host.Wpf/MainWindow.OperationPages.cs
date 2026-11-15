@@ -113,6 +113,12 @@ namespace MotionControl.Host.Wpf
                 return;
             }
             SetOperationReturnTarget(_currentSectionKey, _currentPageResourceKey);
+            if (e.Page == "启动条件")
+            {
+                NavigateToRelatedPage("设备准备", "Home");
+                _equipmentPreparationPage.ShowStartConditions();
+                return;
+            }
             string section = e.Page == "当前报警" ? "Alarms"
                 : e.Page == "设备准备" ? "Home"
                 : e.Page == "轴映射配置" ? "Settings"

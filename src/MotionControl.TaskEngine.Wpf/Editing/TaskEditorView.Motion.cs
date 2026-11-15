@@ -5,6 +5,7 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
+using System.Windows.Media;
 using MotionControl.Framework.Contracts.Motion;
 using MotionControl.TaskEngine.Definitions;
 using MotionControl.TaskEngine.Wpf.Monitoring;
@@ -68,10 +69,32 @@ namespace MotionControl.TaskEngine.Wpf.Editing
             row.Acceleration = TaskEditingUi.Text(target.Profile?.Acceleration.ToString(CultureInfo.InvariantCulture));
             row.Deceleration = TaskEditingUi.Text(target.Profile?.Deceleration.ToString(CultureInfo.InvariantCulture));
             var panel = new StackPanel { Margin = new Thickness(7) };
-            row.Unit = TaskEditingUi.Label(this, "工程单位"); panel.Children.Add(row.Unit); UpdateMotionUnit(row);
-            panel.Children.Add(MotionFields(new[] { "速度", "加速度", "减速度" }, new FrameworkElement[] { row.Speed, row.Acceleration, row.Deceleration }));
-            panel.Children.Add(MotionFields(new[] { "逻辑轴", "定位方式" }, new FrameworkElement[] { row.Axis, row.Mode }));
-            panel.Children.Add(TaskEditingUi.Label(this, "目标来源和值")); panel.Children.Add(row.Value);
+            row.Unit = TaskEditingUi.Label(this, "工程单位");
+            if (!group)
+            {
+                row.PositionUnit = new TextBlock();
+                row.SpeedUnit = new TextBlock();
+            }
+            UpdateMotionUnit(row);
+            if (group)
+            {
+                panel.Children.Add(row.Unit);
+                panel.Children.Add(TaskEditingUi.FieldsSideBySide(this, new[] { "速度", "加速度", "减速度" }, new FrameworkElement[] { row.Speed, row.Acceleration, row.Deceleration }));
+                panel.Children.Add(TaskEditingUi.FieldsSideBySide(this, new[] { "逻辑轴", "定位方式" }, new FrameworkElement[] { row.Axis, row.Mode }));
+                panel.Children.Add(TaskEditingUi.Label(this, "目标来源和值"));
+                panel.Children.Add(row.Value);
+            }
+            else
+            {
+                row.Value.ArrangeMotionPositionFields(row.Axis, row.Speed, row.PositionUnit, row.SpeedUnit);
+                Details.Children.Add(row.Value);
+                AddField("Timeout", "步骤超时(ms)", TaskEditingUi.Text(_selected.TimeoutMs.ToString()));
+                panel.Children.Add(TaskEditingUi.FieldsSideBySide(this, new[] { "定位方式", "固定值类型" },
+                    new FrameworkElement[] { row.Mode, row.Value.ConstantType }));
+                panel.Children.Add(TaskEditingUi.FieldsSideBySide(this, new[] { "加速度", "减速度" },
+                    new FrameworkElement[] { row.Acceleration, row.Deceleration }));
+                panel.Children.Add(row.Unit);
+            }
             var links = new WrapPanel();
             row.AxisMappingButton = TaskEditingUi.Button(this, "查看轴映射", OpenAxisMapping);
             row.AxisMappingButton.Tag = row;
@@ -84,8 +107,10 @@ namespace MotionControl.TaskEngine.Wpf.Editing
             links.Children.Add(row.AxisManualButton);
             panel.Children.Add(links);
             if (group) { var remove = TaskEditingUi.Button(this, "移除此轴目标", RemoveTarget); remove.Tag = row; panel.Children.Add(remove); }
-            row.Container = new Expander { Header = string.IsNullOrEmpty(target.AxisName) ? T("未选择逻辑轴") : target.AxisName, Content = panel,
-                IsExpanded = true, Margin = new Thickness(0, 7, 0, 0) };
+            row.Container = new Expander { Name = "AxisMotionParameters",
+                Header = group ? (string.IsNullOrEmpty(target.AxisName) ? T("未选择逻辑轴") : target.AxisName) : T("更多参数"),
+                Content = panel, IsExpanded = group, Margin = new Thickness(0, 7, 0, 0),
+                Background = Brushes.WhiteSmoke, BorderBrush = Brushes.LightSteelBlue, BorderThickness = new Thickness(1) };
             row.Axis.Tag = row; row.Mode.Tag = row; row.Axis.SelectionChanged += MotionAxisChanged; row.Mode.SelectionChanged += MotionModeChanged;
             _motionRows.Add(row); Details.Children.Add(row.Container);
             if (group)
@@ -94,19 +119,6 @@ namespace MotionControl.TaskEngine.Wpf.Editing
                 panel.AddHandler(TextBox.TextChangedEvent, new TextChangedEventHandler(MotionValueChanged));
                 panel.AddHandler(System.Windows.Controls.Primitives.Selector.SelectionChangedEvent, new SelectionChangedEventHandler(MotionChoiceChanged));
             }
-        }
-        /// <summary>常用运动字段并排显示，先看到速度，再设置目标；字段仍对应原有具体控件。</summary>
-        private Grid MotionFields(string[] labels, FrameworkElement[] controls)
-        {
-            var grid = new Grid();
-            for (int i = 0; i < controls.Length; i++)
-            {
-                grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-                var cell = new StackPanel { Margin = new Thickness(i == 0 ? 0 : 4, 0, i + 1 == controls.Length ? 0 : 4, 0) };
-                cell.Children.Add(TaskEditingUi.Label(this, labels[i])); cell.Children.Add(controls[i]);
-                Grid.SetColumn(cell, i); grid.Children.Add(cell);
-            }
-            return grid;
         }
         /// <summary>只让选中轴的参数面板可见，其他轴的控件和输入仍完整保留。</summary>
         private void MotionTargetSelected(object sender, SelectionChangedEventArgs e)
@@ -129,7 +141,8 @@ namespace MotionControl.TaskEngine.Wpf.Editing
         private void MotionAxisChanged(object sender, SelectionChangedEventArgs e)
         {
             var row = (TaskMotionEditRow)((ComboBox)sender).Tag; row.Value.SelectAxis(row.Axis.SelectedItem as string);
-            row.Container.Header = row.Axis.SelectedItem as string; UpdateMotionUnit(row);
+            if (_motionTargetsGrid != null) row.Container.Header = row.Axis.SelectedItem as string;
+            UpdateMotionUnit(row);
             bool hasAxis = !string.IsNullOrWhiteSpace(row.Axis.SelectedItem as string);
             row.AxisMappingButton.IsEnabled = hasAxis;
             row.AxisManualButton.IsEnabled = hasAxis;
@@ -145,6 +158,11 @@ namespace MotionControl.TaskEngine.Wpf.Editing
             if (string.IsNullOrWhiteSpace(unit)) unit = "?";
             row.Unit.Text = T("工程单位") + "：" + unit + " / " + unit + "/s / " + unit + "/s²";
             row.UnitSymbol = unit;
+            if (row.PositionUnit != null)
+            {
+                row.PositionUnit.Text = unit;
+                row.SpeedUnit.Text = unit == "?" ? "?" : unit + "/s";
+            }
         }
         /// <summary>新轴目标必须由人员明确选轴。</summary>
         private void AddTarget(object sender, RoutedEventArgs e) { AddMotionRow(TaskEditorNodes.Target(), true); RefreshMotionTargets(_motionRows.Last()); IsDirty = true; }
@@ -202,6 +220,10 @@ namespace MotionControl.TaskEngine.Wpf.Editing
         internal TextBox Deceleration;
         /// <summary>工程单位提示。</summary>
         internal TextBlock Unit;
+        /// <summary>单轴位置字段旁的当前工程单位。</summary>
+        internal TextBlock PositionUnit;
+        /// <summary>单轴速度字段旁的当前工程单位每秒。</summary>
+        internal TextBlock SpeedUnit;
         /// <summary>跳转到当前逻辑轴映射页的按钮。</summary>
         internal Button AxisMappingButton;
         /// <summary>跳转到当前逻辑轴手动页的按钮。</summary>

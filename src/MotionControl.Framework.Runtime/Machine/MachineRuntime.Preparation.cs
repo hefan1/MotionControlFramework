@@ -51,6 +51,8 @@ namespace MotionControl.Framework.Runtime.Machine
         private readonly object _preparationSync = new object();
         /// <summary>已经按依赖排序的准备项，不包含任何设备专用名称。</summary>
         private IStationPreparation[] _preparations = new IStationPreparation[0];
+        /// <summary>最近一次获准准备的有序范围，显示时还须核对操作与连接。</summary>
+        private string[] _activePreparationIds = Array.Empty<string>();
         /// <summary>各工位最近一次准备结果。</summary>
         private readonly Dictionary<string, StationPreparationSnapshot> _preparationStates =
             new Dictionary<string, StationPreparationSnapshot>(StringComparer.OrdinalIgnoreCase);
@@ -88,6 +90,20 @@ namespace MotionControl.Framework.Runtime.Machine
         public IReadOnlyList<StationPreparationSnapshot> PreparationStations
         {
             get { lock (_preparationSync) return _preparations.Select(p => _preparationStates[p.StationId]).ToArray(); }
+        }
+
+        /// <summary>读取本连接已获准的准备范围及当前进度，清料和已结束操作没有活动准备范围。</summary>
+        public IReadOnlyList<StationPreparationSnapshot> ReadActivePreparationScope(Guid? expectedSession)
+        {
+            if (!IsConnectionSessionCurrent(expectedSession)) return Array.Empty<StationPreparationSnapshot>();
+            StationPreparationSnapshot[] scope;
+            lock (_preparationSync)
+            {
+                if (!_preparing || _clearing || _preparationConnectionSession != expectedSession)
+                    return Array.Empty<StationPreparationSnapshot>();
+                scope = _activePreparationIds.Select(id => _preparationStates[id]).ToArray();
+            }
+            return IsConnectionSessionCurrent(expectedSession) ? scope : Array.Empty<StationPreparationSnapshot>();
         }
 
         /// <summary>当前已安装准备配置的代次，独立于连接和控制权。</summary>
@@ -250,6 +266,7 @@ namespace MotionControl.Framework.Runtime.Machine
                         lock (_preparationSync)
                         {
                             _preparing = true;
+                            _activePreparationIds = selected.Select(item => item.StationId).ToArray();
                             _preparationConnectionSession = expectedSession;
                             _preparationStopUnconfirmed = false;
                             _preparationProductionStarted = false;

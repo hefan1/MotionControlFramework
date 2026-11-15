@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Media;
 using System.Windows.Threading;
 using MotionControl.Framework.Contracts.Preparation;
@@ -35,6 +36,10 @@ namespace MotionControl.Host.Wpf.Operation
         private readonly Action<string> _navigate;
         /// <summary>稳定的工位行，刷新时保持操作员选择。</summary>
         private readonly ObservableCollection<PreparationRow> _rows = new ObservableCollection<PreparationRow>();
+        /// <summary>仅筛选当前已显示的记录，准备命令和依赖范围仍以 Runtime 的完整配置为准。</summary>
+        private readonly ICollectionView _visibleRows;
+        /// <summary>已应用的查找文字；不参与准备条件或工位身份判断。</summary>
+        private string _preparationSearch = string.Empty;
         /// <summary>当前行所属的连接、入口及准备配置；变化时必须重新选择。</summary>
         private MachineRuntime _rowRuntime;
         private Guid? _rowSession;
@@ -54,6 +59,22 @@ namespace MotionControl.Host.Wpf.Operation
         private string _diagnostic;
         /// <summary>实际设备配置目录，恢复被拦截时仅供维护人员定位原始证据。</summary>
         private string _recoveryEvidenceDirectory;
+        /// <summary>准备未完成或反馈未确认时的摘要标记配色。</summary>
+        private static readonly (string Symbol, Brush Accent, Brush Fill, Brush Text) WarningAppearance =
+            ("!", new SolidColorBrush(Color.FromRgb(213, 162, 60)),
+                new SolidColorBrush(Color.FromRgb(255, 240, 199)), new SolidColorBrush(Color.FromRgb(150, 104, 35)));
+        /// <summary>已通过现有准备验收时的摘要标记配色。</summary>
+        private static readonly (string Symbol, Brush Accent, Brush Fill, Brush Text) CompleteAppearance =
+            ("✓", new SolidColorBrush(Color.FromRgb(56, 152, 115)),
+                new SolidColorBrush(Color.FromRgb(229, 243, 235)), new SolidColorBrush(Color.FromRgb(53, 130, 94)));
+        /// <summary>准备或清料正在进行时的摘要标记配色。</summary>
+        private static readonly (string Symbol, Brush Accent, Brush Fill, Brush Text) ProgressAppearance =
+            ("i", new SolidColorBrush(Color.FromRgb(106, 142, 175)),
+                new SolidColorBrush(Color.FromRgb(230, 240, 251)), new SolidColorBrush(Color.FromRgb(40, 103, 166)));
+        /// <summary>实际读取异常、准备失败或清料结果待确认时的标记配色。</summary>
+        private static readonly (string Symbol, Brush Accent, Brush Fill, Brush Text) FailureAppearance =
+            ("!", new SolidColorBrush(Color.FromRgb(213, 91, 91)),
+                new SolidColorBrush(Color.FromRgb(251, 232, 230)), new SolidColorBrush(Color.FromRgb(170, 62, 62)));
 
         /// <summary>创建页面，命令与导航由 Host 显式接入。</summary>
         public EquipmentPreparationView(Func<Task> ensureConfiguration, Action<string> navigate)
@@ -67,11 +88,14 @@ namespace MotionControl.Host.Wpf.Operation
             _ensureConfiguration = ensureConfiguration;
             _hasPublishedTaskSession = hasPublishedTaskSession;
             _navigate = navigate;
-            StationsGrid.ItemsSource = _rows;
+            _visibleRows = CollectionViewSource.GetDefaultView(_rows);
+            _visibleRows.Filter = MatchesPreparationSearch;
+            StationsGrid.ItemsSource = _visibleRows;
             _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
             _timer.Tick += RefreshTimer_Tick;
             Loaded += View_Loaded;
             Unloaded += View_Unloaded;
+            Refresh();
         }
 
         /// <summary>换连接时清除旧准备显示；不会从磁盘恢复已回零标志。</summary>
@@ -122,12 +146,11 @@ namespace MotionControl.Host.Wpf.Operation
         {
             bool narrow = e.NewSize.Width < 900;
             if ((Grid.GetColumn(PreparationDetailsCard) == 0) == narrow) return;
-            PreparationListColumn.Width = new GridLength(narrow ? 1 : 3, GridUnitType.Star);
-            PreparationGapColumn.Width = new GridLength(narrow ? 0 : 10);
-            PreparationDetailColumn.Width = narrow ? new GridLength(0) : new GridLength(2, GridUnitType.Star);
-            PreparationListRow.Height = new GridLength(narrow ? 2 : 1, GridUnitType.Star);
-            PreparationGapRow.Height = new GridLength(narrow ? 10 : 0);
-            PreparationDetailRow.Height = narrow ? new GridLength(3, GridUnitType.Star) : new GridLength(0);
+            PreparationListColumn.Width = new GridLength(narrow ? 1 : 1.23, GridUnitType.Star);
+            PreparationGapColumn.Width = new GridLength(narrow ? 0 : 12);
+            PreparationDetailColumn.Width = narrow ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
+            PreparationGapRow.Height = new GridLength(narrow ? 12 : 0);
+            PreparationDetailRow.Height = narrow ? GridLength.Auto : new GridLength(0);
             Grid.SetColumn(PreparationDetailsCard, narrow ? 0 : 2);
             Grid.SetRow(PreparationDetailsCard, narrow ? 2 : 0);
         }
@@ -145,7 +168,6 @@ namespace MotionControl.Host.Wpf.Operation
         private void RefreshCore()
         {
             if (SummaryText == null) return;
-            StartConditionsButton.Content = PageText("启动条件", "Start conditions");
             ReturnToPreparationButton.Content = PageText("返回设备准备", "Back to preparation");
             RefreshStartConditionsButton.Content = PageText("重新读取条件", "Refresh conditions");
             RefreshStartConditionsButton.ToolTip = PageText("仅观察已有内存，不读取设备。", "Observe existing memory only; no device reads.");
@@ -155,7 +177,9 @@ namespace MotionControl.Host.Wpf.Operation
             ConditionSampleTimeColumn.Header = PageText("设备采样时间", "Device sample time");
             ConditionSourceColumn.Header = PageText("来源", "Source");
             RefreshStartConditionsSnapshot();
-            StationColumn.Header = T("工位"); StateColumn.Header = T("准备状态"); ActionColumn.Header = T("当前动作");
+            StationColumn.Header = T("准备项目");
+            StateColumn.Header = T("准备结果");
+            ActionColumn.Header = T("当前动作");
             var observedRuntime = _runtime;
             var session = observedRuntime?.ConnectionSessionId;
             bool connected = observedRuntime != null && observedRuntime.IsConnectionSessionCurrent(session);
@@ -197,43 +221,71 @@ namespace MotionControl.Host.Wpf.Operation
                 StationsGrid.SelectedItem = null;
                 _rows.Clear();
             }
+            bool searchFieldsChanged = false;
             if (snapshots != null)
             {
                 foreach (var old in _rows.Where(row => !snapshots.Any(item => item.StationId == row.Id)).ToList()) _rows.Remove(old);
                 foreach (var snapshot in snapshots)
                 {
                     var row = _rows.FirstOrDefault(item => item.Id == snapshot.StationId);
-                    if (row == null) { row = new PreparationRow(snapshot.StationId); _rows.Add(row); }
-                    row.Update(snapshot, T(StateText(snapshot.State)));
+                    if (row == null)
+                    {
+                        row = new PreparationRow(snapshot.StationId);
+                        row.Update(snapshot, T(StateText(snapshot.State)));
+                        _rows.Add(row);
+                    }
+                    else searchFieldsChanged |= row.Update(snapshot, T(StateText(snapshot.State)));
                 }
             }
             else _rows.Clear();
+            UpdatePreparationSearch(searchFieldsChanged);
             bool preparing = _runtime != null && _runtime.IsPreparing;
             bool clearing = _runtime != null && _runtime.IsClearing;
+            var activeScope = scopeTrusted && preparing && !clearing
+                ? observedRuntime.ReadActivePreparationScope(session) : Array.Empty<StationPreparationSnapshot>();
+            UpdateActivePreparation(activeScope, observedRuntime, session);
             bool recoveryBlocked = _runtime != null && !string.IsNullOrWhiteSpace(_runtime.RecoveryBlockReason);
+            bool clearanceUnconfirmed = clearing && _runtime.State == MachineRunState.Alarmed;
+            var failed = snapshots?.FirstOrDefault(item => item.State == StationPreparationState.Failed);
             int completed = snapshots == null ? 0 : snapshots.Count(item => item.IsPrepared);
-            SummaryText.Text = !connected ? T("连接设备后查看准备状态")
-                : clearing && _runtime.State == MachineRunState.Alarmed ? T("清料状态待确认")
+            bool complete = scopeTrusted && _rows.Count > 0 && completed == _rows.Count;
+            SummaryText.Text = !connected ? T("设备未连接")
+                : clearanceUnconfirmed ? T("清料状态待确认")
                 : clearing ? T("清料中或等待停止确认")
                 : preparing ? T("正在准备设备")
                 : recoveryBlocked ? T("设备恢复信息未确认")
-                : !scopeTrusted ? PageText("准备范围待确认，请查看生产流程。", "Preparation scope is unconfirmed. Check the production page.")
+                : !scopeTrusted ? T("准备范围待确认")
+                : failed != null ? T("准备失败")
                 : _rows.Count == 0 ? T("当前未配置工位回零")
-                : completed == _rows.Count ? T("配置工位已准备完成")
-                : string.Format(T("已准备 {0} / {1} 个工位"), completed, _rows.Count);
-            GuidanceText.Text = clearing && _runtime.State == MachineRunState.Alarmed
+                : complete ? T("配置工位已准备完成") : T("准备未完成");
+            GuidanceText.Text = clearanceUnconfirmed
                 ? T("清料未确认安全结束，请停止并联系维护人员核查现场和资源。")
                 : clearing ? T("清料结束后仍需核查现场；需要中断时按停止清料。")
                 : preparing ? T("按设备定义的顺序执行，完成后等待启动；需要中断时按停止回零。")
                 : recoveryBlocked ? T("请联系维护人员核对现场及恢复记录，确认前不能回零或启动。")
+                : !connected ? T("连接后核对准备记录与当前动作")
+                : scopeError != null ? T("展开诊断核对准备范围")
+                : !scopeTrusted && task ? T("请在工位运行读取当前设备流程")
+                : !scopeTrusted ? T("重新核对当前准备配置")
+                : complete ? T("准备完成后核对启动条件")
                 : _runtime?.IsTaskEngineControlClaimed == true
                     ? T("回零前请确认相关轴已使能、工位与物料状态安全。如需使能，请先暂停并确认轴停稳，在生产流程停止并关闭任务，再到轴手动操作。")
                     : T("回零前请确认相关轴已使能、工位与物料状态安全；回零完成后再核对其他启动条件。");
-            var failed = snapshots?.FirstOrDefault(item => item.State == StationPreparationState.Failed);
             string errorText = recoveryBlocked ? _runtime.RecoveryBlockReason
                 : string.IsNullOrWhiteSpace(_error) ? string.Empty
                 : failed == null || _error.Contains(failed.StationName) ? _error : failed.StationName + "：" + _error;
             ErrorText.Text = errorText.Length > 240 ? errorText.Substring(0, 240) + "…" : errorText;
+            ErrorText.Visibility = string.IsNullOrWhiteSpace(ErrorText.Text) ? Visibility.Collapsed : Visibility.Visible;
+            var appearance = clearanceUnconfirmed || scopeError != null || (failed != null && !preparing) ? FailureAppearance
+                : preparing || clearing ? ProgressAppearance
+                : complete && !recoveryBlocked && string.IsNullOrWhiteSpace(_startBlockReason) ? CompleteAppearance : WarningAppearance;
+            PreparationAccent.Background = appearance.Accent;
+            PreparationMark.Background = appearance.Fill;
+            PreparationMarkText.Foreground = appearance.Text;
+            PreparationMarkText.Text = appearance.Symbol;
+            bool viewStationOperation = connected && task && !scopeTrusted && scopeError == null && !recoveryBlocked && !preparing;
+            PreparationWorkflowButton.Visibility = viewStationOperation ? Visibility.Visible : Visibility.Collapsed;
+            StartConditionsButton.Visibility = viewStationOperation ? Visibility.Collapsed : Visibility.Visible;
             string recoveryDiagnostic = recoveryBlocked ? BuildRecoveryDiagnostic() : null;
             DiagnosticText.Text = recoveryDiagnostic ?? _diagnostic ?? string.Empty;
             if (scopeError != null)
@@ -244,14 +296,12 @@ namespace MotionControl.Host.Wpf.Operation
                 && (_runtime.State == MachineRunState.Ready || _runtime.State == MachineRunState.ResetRequired || _runtime.State == MachineRunState.Paused);
             PrepareAllButton.IsEnabled = canPrepare && scopeError == null
                 && (_rows.Count > 0 || _runtime.ControlOwner == MotionControl.Framework.Contracts.Flow.MachineControlOwner.TaskEngine);
-            PrepareAllButton.Opacity = PrepareAllButton.IsEnabled ? 1.0 : 0.5;
             PrepareSelectedButton.IsEnabled = canPrepare && scopeTrusted && StationsGrid.SelectedItem != null;
             StopPreparationButton.IsEnabled = preparing;
+            StopPreparationButton.Visibility = preparing ? Visibility.Visible : Visibility.Collapsed;
             StopPreparationButton.Content = T(clearing ? "停止清料" : "停止回零");
             var selected = StationsGrid.SelectedItem as PreparationRow;
-            DetailText.Text = selected == null ? T("选择工位可查看当前动作和处理说明；相关前置工位会按依赖顺序一起准备。")
-                : selected.Name + " · " + selected.StateText + "\n" + selected.Action
-                    + (string.IsNullOrWhiteSpace(selected.Detail) ? string.Empty : "\n" + SimplifyError(selected.Detail));
+            UpdatePreparationPanels(connected, scopeTrusted, completed, selected);
             var previewRuntime = _runtime;
             string previewText = !scopeTrusted && connected
                 ? task ? PageText("所选回零范围待确认。当前配置的任务准备会话尚未确认。",
@@ -260,7 +310,72 @@ namespace MotionControl.Host.Wpf.Operation
                         "Selected homing scope is unknown. Review the current preparation configuration.")
                 : BuildDependencyPreview(selected, session, stationListVersion);
             if (ReferenceEquals(previewRuntime, _runtime) && ReferenceEquals(selected, StationsGrid.SelectedItem))
+            {
                 DependencyPreviewText.Text = previewText;
+                PreparationScopePanel.Visibility = selected != null && !string.IsNullOrWhiteSpace(previewText)
+                    ? Visibility.Visible : Visibility.Collapsed;
+            }
+        }
+
+        /// <summary>按工位名称、标识和当前动作筛选显示行，不改变准备配置或已接受的执行范围。</summary>
+        private bool MatchesPreparationSearch(object item)
+        {
+            if (!(item is PreparationRow row)) return false;
+            if (_preparationSearch.Length == 0) return true;
+            return row.Name?.IndexOf(_preparationSearch, StringComparison.OrdinalIgnoreCase) >= 0
+                || row.Id?.IndexOf(_preparationSearch, StringComparison.OrdinalIgnoreCase) >= 0
+                || row.Action?.IndexOf(_preparationSearch, StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        /// <summary>仅在关键词或被检索内容变化时重算可见列表，保留仍在列表中的有效选择。</summary>
+        private void UpdatePreparationSearch(bool searchFieldsChanged)
+        {
+            string search = PreparationSearchBox.Text.Trim();
+            bool searchChanged = !string.Equals(search, _preparationSearch, StringComparison.OrdinalIgnoreCase);
+            _preparationSearch = search;
+            if (!searchChanged && (!searchFieldsChanged || search.Length == 0)) return;
+            object selected = StationsGrid.SelectedItem;
+            _visibleRows.Refresh();
+            if (selected != null && _visibleRows.Contains(selected))
+                StationsGrid.SelectedItem = selected;
+        }
+
+        /// <summary>清单、进度文字与详情均只展示本次已确认的准备记录和当前选择。</summary>
+        private void UpdatePreparationPanels(bool connected, bool scopeTrusted, int completed, PreparationRow selected)
+        {
+            int visibleCount = StationsGrid.Items.Count;
+            PreparationMatchText.Text = scopeTrusted ? string.Format(T("{0} / {1} 项"), visibleCount, _rows.Count) : string.Empty;
+            PreparationProgressText.Text = !scopeTrusted ? T("准备反馈未确认")
+                : _rows.Count == 0 ? string.Empty : string.Format(T("准备记录 {0} / {1}"), completed, _rows.Count);
+            PreparationListEmptyText.Text = !connected ? T("准备反馈未确认")
+                : !scopeTrusted ? T("准备范围待确认")
+                : _rows.Count == 0 ? T("未配置准备项目") : T("没有匹配的准备项目");
+            PreparationListEmptyText.Visibility = visibleCount == 0 ? Visibility.Visible : Visibility.Collapsed;
+            StationsGrid.Visibility = visibleCount == 0 ? Visibility.Collapsed : Visibility.Visible;
+
+            PreparationDetailHeadingText.Text = selected?.Name ?? T("准备详情标题");
+            PreparationDetailEmptyText.Visibility = selected == null ? Visibility.Visible : Visibility.Collapsed;
+            PreparationDetailsFields.Visibility = selected == null ? Visibility.Collapsed : Visibility.Visible;
+            if (selected == null) return;
+            PreparationDetailBadge.Background = selected.StateBackground;
+            PreparationDetailStateText.Foreground = selected.StateBrush;
+            PreparationDetailStateText.Text = selected.StateText;
+            PreparationDetailActionText.Text = selected.Action;
+            DetailText.Text = SimplifyError(selected.Detail);
+            DetailText.Visibility = string.IsNullOrWhiteSpace(DetailText.Text) ? Visibility.Collapsed : Visibility.Visible;
+        }
+
+        /// <summary>显示运行时已接受的范围及当前项。上方进度不会随下方选择的预览改变。</summary>
+        private void UpdateActivePreparation(IReadOnlyList<StationPreparationSnapshot> scope, MachineRuntime runtime, Guid? session)
+        {
+            ActivePreparationText.Visibility = Visibility.Collapsed;
+            if (scope.Count == 0 || !ReferenceEquals(runtime, _runtime) || !runtime.IsConnectionSessionCurrent(session)) return;
+            var active = scope.FirstOrDefault(item => item.State == StationPreparationState.Preparing);
+            string progress = string.Format(PageText("本次准备已完成 {0} / {1} 项", "This preparation: {0} / {1} complete"),
+                scope.Count(item => item.IsPrepared), scope.Count);
+            ActivePreparationText.Text = active == null ? progress : progress + " · " + active.StationName + " · " + active.Action;
+            ActivePreparationText.ToolTip = string.Join(" → ", scope.Select(item => item.StationName));
+            ActivePreparationText.Visibility = Visibility.Visible;
         }
 
         /// <summary>沿 Runtime 的实际准备顺序显示范围，连接或控制入口变化时丢弃失效读数。</summary>
@@ -300,7 +415,6 @@ namespace MotionControl.Host.Wpf.Operation
         /// <summary>汇总已有只读快照；未知条件留待设备执行入口复检，不读取硬件或调用启动校验。</summary>
         private string BuildReadOnlyChecks(bool connected)
         {
-            ChecksExpander.Header = PageText("当前缺项与后续检查", "Current gaps and later checks");
             if (!connected) return PageText("未知：设备未连接，请连接后核对工位、轴及 IO 状态。", "Unknown: device disconnected. Connect before checking stations, axes and IO.");
             string result = T(OperationUi.StateKey(_runtime.State));
             if (!string.IsNullOrWhiteSpace(_runtime.RecoveryBlockReason)) result += "\n" + _runtime.RecoveryBlockReason;
@@ -336,6 +450,12 @@ namespace MotionControl.Host.Wpf.Operation
 
         /// <summary>在准备内容区查看只读摘要的接入状态，不读取设备或改变启动门禁。</summary>
         private void StartConditions_Click(object sender, RoutedEventArgs e)
+        {
+            ShowStartConditions();
+        }
+
+        /// <summary>由总览或准备页打开同一个只读启动条件面板。</summary>
+        internal void ShowStartConditions()
         {
             PreparationContent.Visibility = Visibility.Collapsed;
             StartConditionsContent.Visibility = Visibility.Visible;
@@ -387,6 +507,11 @@ namespace MotionControl.Host.Wpf.Operation
 
         /// <summary>仅更新选中工位说明。</summary>
         private void StationSelection_Changed(object sender, SelectionChangedEventArgs e) { Refresh(); }
+        /// <summary>筛选当前准备清单，不装载任务或提交准备。</summary>
+        private void PreparationSearch_Changed(object sender, TextChangedEventArgs e)
+        { if (_visibleRows != null) Refresh(); }
+        /// <summary>重新取得当前连接的准备记录，不读取硬件或提交准备。</summary>
+        private void RefreshPreparation_Click(object sender, RoutedEventArgs e) { Refresh(); }
         /// <summary>按框架依赖关系准备所有已配置工位。</summary>
         private async void PrepareAll_Click(object sender, RoutedEventArgs e) { await PrepareAsync(null); }
         /// <summary>准备选中工位及其前置工位。</summary>
@@ -461,8 +586,8 @@ namespace MotionControl.Host.Wpf.Operation
             if (result.StartsWith(prefix, StringComparison.Ordinal)) result = result.Substring(prefix.Length);
             return string.IsNullOrWhiteSpace(result) ? message : result.Trim();
         }
-        /// <summary>查看生产流程，不发送启动指令。</summary>
-        private void Production_Click(object sender, RoutedEventArgs e) { _navigate?.Invoke("生产流程"); }
+        /// <summary>查看当前入口对应的统一工位运行页，不发送启动指令。</summary>
+        private void Production_Click(object sender, RoutedEventArgs e) { _navigate?.Invoke("工位运行"); }
         /// <summary>查看现有 IO 监控页面，不修改输入或输出。</summary>
         private void IoMonitor_Click(object sender, RoutedEventArgs e) { _navigate?.Invoke("IO监控"); }
         /// <summary>查看现有轴状态页面，不执行手动动作。</summary>
@@ -488,17 +613,44 @@ namespace MotionControl.Host.Wpf.Operation
         public string Detail { get; private set; }
         /// <summary>辅助状态文字的颜色。</summary>
         public Brush StateBrush { get; private set; }
+        /// <summary>与状态文字配对的浅色状态标签背景。</summary>
+        public Brush StateBackground { get; private set; }
+        /// <summary>未准备和待执行工位使用的中性标签。</summary>
+        private static readonly (Brush Background, Brush Foreground) PendingBadge =
+            (new SolidColorBrush(Color.FromRgb(237, 241, 245)), new SolidColorBrush(Color.FromRgb(98, 116, 137)));
+        /// <summary>正在执行准备的工位使用的蓝色标签。</summary>
+        private static readonly (Brush Background, Brush Foreground) PreparingBadge =
+            (new SolidColorBrush(Color.FromRgb(230, 240, 251)), new SolidColorBrush(Color.FromRgb(40, 103, 166)));
+        /// <summary>实际通过准备验收的工位使用的绿色标签。</summary>
+        private static readonly (Brush Background, Brush Foreground) ReadyBadge =
+            (new SolidColorBrush(Color.FromRgb(228, 244, 233)), new SolidColorBrush(Color.FromRgb(39, 116, 79)));
+        /// <summary>实际停在准备中的工位使用的琥珀色标签。</summary>
+        private static readonly (Brush Background, Brush Foreground) StoppedBadge =
+            (new SolidColorBrush(Color.FromRgb(255, 240, 199)), new SolidColorBrush(Color.FromRgb(150, 104, 35)));
+        /// <summary>准备失败工位使用的红色标签。</summary>
+        private static readonly (Brush Background, Brush Foreground) FailedBadge =
+            (new SolidColorBrush(Color.FromRgb(251, 232, 230)), new SolidColorBrush(Color.FromRgb(170, 62, 62)));
         /// <summary>通知 WPF 更新当前行。</summary>
         public event PropertyChangedEventHandler PropertyChanged;
         /// <summary>创建一条固定工位行。</summary>
         internal PreparationRow(string id) { Id = id; }
-        /// <summary>复制不可变快照并刷新绑定，不改变工位顺序和选择。</summary>
-        internal void Update(StationPreparationSnapshot snapshot, string stateText)
+        /// <summary>复制不可变快照并通知绑定，返回可检索字段是否变化。</summary>
+        internal bool Update(StationPreparationSnapshot snapshot, string stateText)
         {
-            Name = snapshot.StationName; StateText = stateText; Action = snapshot.Action; Detail = snapshot.Detail;
-            StateBrush = snapshot.State == StationPreparationState.Failed ? Brushes.Firebrick
-                : snapshot.IsPrepared ? Brushes.SeaGreen : snapshot.State == StationPreparationState.Preparing ? Brushes.RoyalBlue : Brushes.SlateGray;
+            string action = string.IsNullOrWhiteSpace(snapshot.Action) ? null : snapshot.Action;
+            bool searchFieldsChanged = Name != snapshot.StationName || Action != action;
+            Name = snapshot.StationName;
+            StateText = stateText;
+            Action = action;
+            Detail = snapshot.Detail;
+            var badge = snapshot.State == StationPreparationState.Failed ? FailedBadge
+                : snapshot.IsPrepared ? ReadyBadge
+                : snapshot.State == StationPreparationState.Preparing ? PreparingBadge
+                : snapshot.State == StationPreparationState.Stopped ? StoppedBadge : PendingBadge;
+            StateBrush = badge.Foreground;
+            StateBackground = badge.Background;
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(string.Empty));
+            return searchFieldsChanged;
         }
     }
 }

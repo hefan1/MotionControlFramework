@@ -27,6 +27,22 @@ namespace MotionControl.TaskEngine.Wpf.Editing
         internal static TextBlock Label(FrameworkElement view, string text)
         { return new TextBlock { Text = T(view, text), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 4) }; }
 
+        /// <summary>将同组字段并排排布，保留每个控件自己的输入与事件。</summary>
+        internal static Grid FieldsSideBySide(FrameworkElement view, string[] labels, FrameworkElement[] controls)
+        {
+            var grid = new Grid();
+            for (int i = 0; i < controls.Length; i++)
+            {
+                grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                var cell = new StackPanel { Margin = new Thickness(i == 0 ? 0 : 6, 0, i + 1 == controls.Length ? 0 : 6, 0) };
+                cell.Children.Add(Label(view, labels[i]));
+                cell.Children.Add(controls[i]);
+                Grid.SetColumn(cell, i);
+                grid.Children.Add(cell);
+            }
+            return grid;
+        }
+
         /// <summary>创建普通输入框，单位由邻近标签明确说明。</summary>
         internal static TextBox Text(string value)
         { return new TextBox { Text = value ?? string.Empty, MinHeight = 30, Padding = new Thickness(7, 4, 7, 4) }; }

@@ -78,12 +78,14 @@ namespace MotionControl.TaskEngine.Wpf.Editing
         private TextBox _stationName;
         /// <summary>周期轮询间隔输入。</summary>
         private TextBox _interval;
+        /// <summary>间隔标签随工位的执行方式显示实际含义。</summary>
+        private TextBlock _intervalLabel;
         /// <summary>工位任务与运行方式选择。</summary>
         private ComboBox _stationTask, _mode;
         /// <summary>请求与完成变量选择。</summary>
         private ComboBox _request, _complete;
-        /// <summary>是否参与运行。</summary>
-        private CheckBox _enabled;
+        /// <summary>工位是否参与运行的布尔值选择。</summary>
+        private ComboBox _enabled;
         /// <summary>仅请求模式可见的字段容器。</summary>
         private StackPanel _signals;
         /// <summary>设备显示名称。</summary>
@@ -114,7 +116,6 @@ namespace MotionControl.TaskEngine.Wpf.Editing
             UpdateHeaders(); IssuesGrid.Visibility = Visibility.Collapsed; ConfigIssueRow.Height = new GridLength(0);
             AddHandler(TextBox.TextChangedEvent, new TextChangedEventHandler(TextChanged));
             AddHandler(Selector.SelectionChangedEvent, new SelectionChangedEventHandler(ChoiceChanged));
-            AddHandler(ToggleButton.CheckedEvent, new RoutedEventHandler(ToggleChanged)); AddHandler(ToggleButton.UncheckedEvent, new RoutedEventHandler(ToggleChanged));
             _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) }; _timer.Tick += RefreshPermission;
             Loaded += ViewLoaded; Unloaded += ViewUnloaded;
             LoadWorkspace();
@@ -231,11 +232,11 @@ namespace MotionControl.TaskEngine.Wpf.Editing
             StationWorkspaceScroll.VerticalScrollBarVisibility = narrow ? ScrollBarVisibility.Auto : ScrollBarVisibility.Disabled;
             NarrowStationIdentity.Visibility = narrow ? Visibility.Visible : Visibility.Collapsed;
             StationWorkspace.Height = narrow ? 760 : double.NaN;
-            StationListColumn.Width = new GridLength(narrow ? 1 : 1.6, GridUnitType.Star);
-            StationGapColumn.Width = new GridLength(narrow ? 0 : 10);
+            StationListColumn.Width = new GridLength(narrow ? 1 : 1.45, GridUnitType.Star);
+            StationGapColumn.Width = new GridLength(narrow ? 0 : 12);
             StationSettingsColumn.Width = narrow ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
             StationListRow.Height = narrow ? new GridLength(300) : new GridLength(1, GridUnitType.Star);
-            StationGapRow.Height = new GridLength(narrow ? 8 : 0);
+            StationGapRow.Height = new GridLength(narrow ? 12 : 0);
             StationSettingsRow.Height = narrow ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
             Grid.SetColumn(StationSettingsCard, narrow ? 0 : 2);
             Grid.SetRow(StationSettingsCard, narrow ? 2 : 0);
@@ -246,6 +247,8 @@ namespace MotionControl.TaskEngine.Wpf.Editing
         {
             DraftSummaryText.Text = T(_workspace == null ? "编辑状态未知" : _dirty ? "有未保存编辑" : "无待保存编辑")
                 + (_workspace != null && _sourceChanged ? " · " + T("草稿基准待核查") : string.Empty);
+            DraftTaskCountText.Text = _workspace == null ? string.Empty
+                : string.Format(T("任务数量格式"), _workspace.Tasks.Count);
         }
 
         /// <summary>从 Host 查询当前有效会话；查询失败时保留原因并使旧身份失效。</summary>
@@ -273,9 +276,10 @@ namespace MotionControl.TaskEngine.Wpf.Editing
             bool english = _language == "en-US";
             SessionSummaryText.Text = sessionError != null
                 ? (english ? "Task session read failed: " : "任务会话信息读取失败：") + sessionError
-                : metadata != null ? metadata.FormatSummary(english)
+                : metadata != null ? T("设备流程已读取") + " · " + string.Format(T("任务数量格式"), metadata.TaskRevisions.Count)
                 : _getCurrentTaskSession == null ? T("会话信息未提供")
                 : english ? "No task session is currently confirmed." : "当前没有可确认的任务会话。";
+            SessionBadgeText.Text = T(metadata == null ? "未确认" : "任务引擎");
             SessionSummaryText.ToolTip = metadata == null ? SessionSummaryText.Text : metadata.FormatDetails(english);
         }
 
@@ -318,6 +322,13 @@ namespace MotionControl.TaskEngine.Wpf.Editing
             ContentHost.IsEnabled = _workspace != null;
             ApplyReasonText.Text = reason ?? T("仅更新任务文件，不启动设备");
             RecoverButton.Visibility = pending ? Visibility.Visible : Visibility.Collapsed;
+            ConfigurationStateText.Text = T(_workspace == null ? "任务配置未载入"
+                : pending ? "上次应用未完成"
+                : _sourceReadFailed ? "任务来源读取失败"
+                : _sourceChanged ? "草稿基准待核查"
+                : _lastCheckIssues?.Any(issue => issue.Severity == TaskIssueSeverity.Error) == true ? "检查未通过"
+                : _dirty ? "有未保存编辑"
+                : "任务配置草稿");
         }
         /// <summary>展示正式 Runtime 状态、启动拦截原因和工位清单，避免把当前草稿误认为正在运行。</summary>
         private void RefreshRuntimeContext()
@@ -392,14 +403,12 @@ namespace MotionControl.TaskEngine.Wpf.Editing
         /// <summary>只标记当前配置表单修改；搜索和只读诊断不修改草稿。</summary>
         private void TextChanged(object sender, TextChangedEventArgs e)
         {
-            if (e.OriginalSource is DependencyObject source && (StationDetails.IsAncestorOf(source) || MachineDetails.IsAncestorOf(source))) MarkDirty();
+            if (e.OriginalSource is DependencyObject source
+                && (StationDetails.IsAncestorOf(source) || MachineDetails.IsAncestorOf(source) || SharedResourceDetails.IsAncestorOf(source))) MarkDirty();
         }
         /// <summary>下拉只在详情区变更时标记，选择列表行不算编辑。</summary>
         private void ChoiceChanged(object sender, SelectionChangedEventArgs e)
         { if (e.OriginalSource is DependencyObject source && (StationDetails.IsAncestorOf(source) || MachineDetails.IsAncestorOf(source))) MarkDirty(); }
-        /// <summary>工位参与标记等勾选需要保存草稿。</summary>
-        private void ToggleChanged(object sender, RoutedEventArgs e)
-        { if (e.OriginalSource is CheckBox source && (StationDetails.IsAncestorOf(source) || MachineDetails.IsAncestorOf(source))) MarkDirty(); }
         /// <summary>直接显示未保存状态，避免旧成功提示误导。</summary>
         private void MarkDirty()
         {
@@ -414,7 +423,9 @@ namespace MotionControl.TaskEngine.Wpf.Editing
         /// <summary>列本身不在可视树中，明确赋值表头以可靠切换局部语言资源。</summary>
         private void UpdateHeaders()
         {
-            string[][] texts = { new[] { "参与运行", "工位名称", "执行任务", "运行方式", "文件快照版本", "操作" }, new[] { "任务名称", "任务标识", "文件快照版本", "草稿状态", "文件" }, new[] { "等级", "任务", "动作步骤", "字段", "说明" } };
+            string[][] texts = { new[] { "工位", "执行任务", "运行方式", "参与", "文件快照版本", "操作" },
+                new[] { "任务名称", "任务标识", "文件", "草稿状态", "文件快照版本" },
+                new[] { "等级", "任务", "动作步骤", "字段", "说明" } };
             DataGrid[] grids = { StationsGrid, TasksGrid, IssuesGrid };
             for (int g = 0; g < grids.Length; g++) for (int i = 0; i < texts[g].Length; i++) grids[g].Columns[i].Header = T(texts[g][i]);
         }
@@ -434,14 +445,45 @@ namespace MotionControl.TaskEngine.Wpf.Editing
             string stationId = _station?.StationId;
             _loading = true; _station = null;
             RefreshLibraryRows();
+            StationsGrid.Items.Filter = null;
             StationsGrid.ItemsSource = _workspace.Machine.Stations.Select(item => new TaskStationEditRow(item,
-                _workspace.Tasks.FirstOrDefault(task => string.Equals(task.Definition.TaskId, item.TaskId, StringComparison.OrdinalIgnoreCase))?.Definition.Name ?? item.TaskId, T(ModeName(item.Mode)), AppliedVersion(item.TaskId))).ToList();
+                _workspace.Tasks.FirstOrDefault(task => string.Equals(task.Definition.TaskId, item.TaskId, StringComparison.OrdinalIgnoreCase))?.Definition.Name
+                    ?? (string.IsNullOrWhiteSpace(item.TaskId) ? T("任务未分配") : item.TaskId),
+                T(ModeName(item.Mode)), AppliedVersion(item.TaskId), T(item.Enabled ? "参与" : "工位已停用"))).ToList();
             BuildMachine();
             var selected = StationsGrid.Items.Cast<TaskStationEditRow>().FirstOrDefault(item => string.Equals(item.Source.StationId, stationId, StringComparison.OrdinalIgnoreCase));
             if (selected != null) StationsGrid.SelectedItem = selected;
             else if (StationsGrid.Items.Count > 0) StationsGrid.SelectedIndex = 0;
             _loading = false; BuildStation((StationsGrid.SelectedItem as TaskStationEditRow)?.Source);
+            ApplyStationSearch();
         }
+        /// <summary>按工位或任务名称及标识筛选，只调整列表视图。</summary>
+        private void StationSearchChanged(object sender, TextChangedEventArgs e) { ApplyStationSearch(); }
+        /// <summary>保留选中行及未提交表单；筛选期间不触发提交或选择切换。</summary>
+        private void ApplyStationSearch()
+        {
+            if (StationsGrid?.ItemsSource == null) return;
+            string query = StationSearchBox.Text.Trim();
+            var selected = StationsGrid.SelectedItem as TaskStationEditRow;
+            int total = _workspace.Machine.Stations.Count;
+            bool wasLoading = _loading;
+            _loading = true;
+            try
+            {
+                StationsGrid.Items.Filter = query.Length == 0 ? (Predicate<object>)null
+                    : item => item is TaskStationEditRow row && (ReferenceEquals(row, selected)
+                        || MatchesSearch(row.Source.Name, query) || MatchesSearch(row.Source.StationId, query)
+                        || MatchesSearch(row.TaskName, query) || MatchesSearch(row.Source.TaskId, query));
+                if (selected != null) StationsGrid.SelectedItem = selected;
+            }
+            finally { _loading = wasLoading; }
+            StationCountText.Text = query.Length == 0 ? string.Format(T("工位数量格式"), total)
+                : string.Format(T("工位筛选数量格式"), StationsGrid.Items.Count, total);
+            StationCountText.ToolTip = query.Length == 0 ? null : T("工位筛选保留当前选择");
+        }
+        /// <summary>对可读名称、文件名与稳定标识使用一致的大小写无关搜索。</summary>
+        private static bool MatchesSearch(string value, string query)
+        { return value != null && value.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0; }
         /// <summary>筛选隐藏选择后保留真实TaskId，不把首个匹配任务改成编辑目标。</summary>
         private string _librarySelectionId;
         /// <summary>列表重绑期间忽略自动产生的选择通知。</summary>
@@ -462,9 +504,8 @@ namespace MotionControl.TaskEngine.Wpf.Editing
             if (_workspace == null) return;
             string id = SelectedLibraryTask?.Definition.TaskId ?? _librarySelectionId;
             string query = LibrarySearchBox.Text.Trim();
-            var rows = _workspace.Tasks.Where(task => query.Length == 0
-                || (task.Definition.Name ?? string.Empty).IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0
-                || (task.Definition.TaskId ?? string.Empty).IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0)
+            var rows = _workspace.Tasks.Where(task => query.Length == 0 || MatchesSearch(task.Definition.Name, query)
+                    || MatchesSearch(task.Definition.TaskId, query) || MatchesSearch(task.FileName, query))
                 .Select(task => new TaskLibraryRow(task, AppliedVersion(task.Definition.TaskId), DraftState(task))).ToList();
             _refreshingLibraryFilter = true;
             try
@@ -474,8 +515,10 @@ namespace MotionControl.TaskEngine.Wpf.Editing
             }
             finally { _refreshingLibraryFilter = false; }
             _librarySelectionId = id;
-            LibraryMatchText.Text = string.Format(T("任务筛选数量格式"), rows.Count, _workspace.Tasks.Count);
+            TaskCountText.Text = string.Format(T("任务数量格式"), _workspace.Tasks.Count);
+            LibraryMatchText.Text = query.Length == 0 ? string.Empty : string.Format(T("任务筛选数量格式"), rows.Count, _workspace.Tasks.Count);
             LibraryEmptyText.Text = _workspace.Tasks.Count == 0 ? T("任务库为空") : rows.Count == 0 ? T("没有匹配任务") : string.Empty;
+            LibraryEmptyText.Visibility = LibraryEmptyText.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
             ClearLibrarySearchButton.IsEnabled = LibrarySearchBox.Text.Length > 0;
             RefreshLibraryActionAvailability();
             RefreshTaskDeletePermission();
@@ -513,10 +556,15 @@ namespace MotionControl.TaskEngine.Wpf.Editing
         private void BuildMachine()
         {
             MachineDetails.Children.Clear();
+            SharedResourceDetails.Children.Clear();
             _machineName = TaskEditingUi.Text(_workspace.Machine.Name); AddMachine("设备名称", _machineName);
             _initialization = TaskChoices(_workspace.Machine.InitializationTaskId); AddMachine("初始化任务(可选)", _initialization);
             _resources = TaskEditingUi.Text(string.Join(Environment.NewLine, _workspace.Machine.NamedResources ?? new List<string>())); _resources.AcceptsReturn = true; _resources.MinHeight = 65;
-            AddMachine("共享资源(每行一个名称)", _resources); MachineDetails.Children.Add(TaskEditingUi.Label(this, "不填写Axis:或Output:前缀，轴和输出由目录提供"));
+            _resources.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
+            _resources.MaxHeight = 250;
+            SharedResourceDetails.Children.Add(TaskEditingUi.Label(this, "共享资源(每行一个名称)"));
+            SharedResourceDetails.Children.Add(_resources);
+            SharedResourceDetails.Children.Add(TaskEditingUi.Label(this, "在任务的共享资源步骤中选择要互斥占用的资源"));
         }
         /// <summary>设备字段按固定顺序排列。</summary>
         private void AddMachine(string name, FrameworkElement control) { MachineDetails.Children.Add(TaskEditingUi.Label(this, name)); MachineDetails.Children.Add(control); }
@@ -526,24 +574,49 @@ namespace MotionControl.TaskEngine.Wpf.Editing
             if (_loading) return;
             if (!ReadSettings()) { _loading = true; StationsGrid.SelectedItem = StationsGrid.Items.Cast<TaskStationEditRow>().FirstOrDefault(item => ReferenceEquals(item.Source, _station)); _loading = false; return; }
             BuildStation((StationsGrid.SelectedItem as TaskStationEditRow)?.Source);
+            if (!string.IsNullOrWhiteSpace(StationSearchBox.Text)) ApplyStationSearch();
         }
         /// <summary>工位的请求字段仅在请求触发方式下显示。</summary>
         private void BuildStation(StationTaskConfiguration station)
         {
             _loading = true; _station = station; _stationName = null; StationDetails.Children.Clear();
             if (station == null) { StationDetails.Children.Add(TaskEditingUi.Label(this, "暂无工位，请新增工位")); UpdateStationIdentity(); _loading = false; return; }
-            StationDetails.Children.Add(TaskEditingUi.Label(this, "工位标识")); StationDetails.Children.Add(new TextBlock { Text = station.StationId });
-            _stationName = TaskEditingUi.Text(station.Name); AddStationField("工位名称", _stationName);
+            var identity = new DockPanel();
+            var idLabel = new TextBlock { Text = T("工位标识"), Foreground = Brushes.SlateGray, Margin = new Thickness(0, 0, 8, 0) };
+            DockPanel.SetDock(idLabel, Dock.Left);
+            identity.Children.Add(idLabel);
+            identity.Children.Add(new TextBlock { Text = station.StationId, FontWeight = FontWeights.SemiBold,
+                TextTrimming = TextTrimming.CharacterEllipsis, ToolTip = station.StationId });
+            StationDetails.Children.Add(identity);
+            _stationName = TaskEditingUi.Text(station.Name);
             _stationName.TextChanged += StationNameChanged;
-            _stationTask = TaskChoices(station.TaskId); AddStationField("执行任务", _stationTask);
-            _mode = TaskEditingUi.Choices(this, new object[] { StationTaskMode.Once, StationTaskMode.Cyclic, StationTaskMode.OnRequest }, new[] { "单次执行", "独立循环", "请求触发" }, station.Mode); AddStationField("运行方式", _mode);
-            _enabled = new CheckBox { Content = T("参与运行"), IsChecked = station.Enabled, Margin = new Thickness(0, 7, 0, 3) }; StationDetails.Children.Add(_enabled);
-            _interval = TaskEditingUi.Text(station.CycleIntervalMs.ToString()); AddStationField("周期间隔(ms)", _interval);
+            _stationTask = TaskChoices(station.TaskId);
+            StationDetails.Children.Add(StationFieldPair("工位名称", _stationName, "执行任务", _stationTask));
+            _mode = TaskEditingUi.Choices(this, new object[] { StationTaskMode.OnRequest, StationTaskMode.Once, StationTaskMode.Cyclic },
+                new[] { "请求触发", "单次执行", "独立循环" }, station.Mode);
+            _enabled = TaskEditingUi.Choices(this, new object[] { true, false }, new[] { "参与", "工位已停用" }, station.Enabled);
+            StationDetails.Children.Add(StationFieldPair("运行方式", _mode, "参与运行", _enabled));
             var variables = _catalog.Variables.Where(item => item.Value == DeviceVariableType.Boolean).Select(item => item.Key).ToList();
             _request = TaskEditingUi.Names(variables, station.RequestVariable); _complete = TaskEditingUi.Names(variables, station.CompletedVariable);
-            _signals = new StackPanel(); _signals.Children.Add(TaskEditingUi.Label(this, "请求变量(bool)")); _signals.Children.Add(_request); _signals.Children.Add(TaskEditingUi.Label(this, "完成变量(bool)")); _signals.Children.Add(_complete);
-            StationDetails.Children.Add(_signals); _signals.Visibility = station.Mode == StationTaskMode.OnRequest ? Visibility.Visible : Visibility.Collapsed;
-            _mode.SelectionChanged += ModeChanged; UpdateStationIdentity(); _loading = false;
+            _signals = new StackPanel();
+            _signals.Children.Add(StationFieldPair("请求变量(bool)", _request, "完成变量(bool)", _complete));
+            StationDetails.Children.Add(_signals);
+            _intervalLabel = TaskEditingUi.Label(this, "周期间隔(ms)");
+            _interval = TaskEditingUi.Text(station.CycleIntervalMs.ToString());
+            var interval = new StackPanel { Margin = new Thickness(0, 0, 7, 0) };
+            interval.Children.Add(_intervalLabel);
+            interval.Children.Add(_interval);
+            var intervalRow = new UniformGrid { Columns = 2 };
+            intervalRow.Children.Add(interval);
+            StationDetails.Children.Add(intervalRow);
+            _signals.Children.Add(new Border { Margin = new Thickness(0, 8, 0, 0), Padding = new Thickness(9, 7, 9, 7),
+                Background = (Brush)new BrushConverter().ConvertFromString("#F5F8FC"), CornerRadius = new CornerRadius(4),
+                Child = new TextBlock { Text = T("请求置位后执行一次。请求方撤销请求后，工位复归完成信号。"),
+                    FontSize = 12, TextWrapping = TextWrapping.Wrap } });
+            _mode.SelectionChanged += ModeChanged;
+            UpdateModeFields(station.Mode);
+            UpdateStationIdentity();
+            _loading = false;
         }
         /// <summary>窄屏固定显示当前真实工位的名称与稳定标识，随表单输入同步。</summary>
         private void UpdateStationIdentity()
@@ -555,10 +628,35 @@ namespace MotionControl.TaskEngine.Wpf.Editing
         }
         /// <summary>输入名称只改变表单和身份提示，不提交配置。</summary>
         private void StationNameChanged(object sender, TextChangedEventArgs e) { UpdateStationIdentity(); }
-        /// <summary>工位字段只负责显示和输入。</summary>
-        private void AddStationField(string text, FrameworkElement control) { StationDetails.Children.Add(TaskEditingUi.Label(this, text)); StationDetails.Children.Add(control); }
+        /// <summary>两个相关的工位字段并排，保留原输入控件供校验和保存。</summary>
+        private UniformGrid StationFieldPair(string leftLabel, FrameworkElement left, string rightLabel, FrameworkElement right)
+        {
+            var pair = new UniformGrid { Columns = 2 };
+            pair.Children.Add(StationField(leftLabel, left, new Thickness(0, 0, 7, 0)));
+            pair.Children.Add(StationField(rightLabel, right, new Thickness(7, 0, 0, 0)));
+            return pair;
+        }
+        /// <summary>让工位字段标签与输入成组，较长的标签可以换行。</summary>
+        private StackPanel StationField(string label, FrameworkElement input, Thickness margin)
+        {
+            var field = new StackPanel { Margin = margin };
+            field.Children.Add(TaskEditingUi.Label(this, label));
+            field.Children.Add(input);
+            return field;
+        }
         /// <summary>模式切换保留未提交输入，保存时清除不适用的握手引用。</summary>
-        private void ModeChanged(object sender, SelectionChangedEventArgs e) { _signals.Visibility = (StationTaskMode)_mode.SelectedValue == StationTaskMode.OnRequest ? Visibility.Visible : Visibility.Collapsed; }
+        private void ModeChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (_mode.SelectedValue is StationTaskMode mode) UpdateModeFields(mode);
+        }
+        /// <summary>显示当前模式实际使用的工位参数，不改写未提交的输入。</summary>
+        private void UpdateModeFields(StationTaskMode mode)
+        {
+            _signals.Visibility = mode == StationTaskMode.OnRequest ? Visibility.Visible : Visibility.Collapsed;
+            bool needsInterval = mode != StationTaskMode.Once || _station.CycleIntervalMs < 1 || _station.CycleIntervalMs > 60000;
+            _intervalLabel.Visibility = _interval.Visibility = needsInterval ? Visibility.Visible : Visibility.Collapsed;
+            _intervalLabel.Text = T(mode == StationTaskMode.OnRequest ? "交接复归后间隔(ms)" : "周期间隔(ms)");
+        }
         /// <summary>显示任务名称，同时稳定保存 TaskId。</summary>
         private ComboBox TaskChoices(string id)
         {
@@ -575,14 +673,18 @@ namespace MotionControl.TaskEngine.Wpf.Editing
             if (_workspace == null || _machineName == null) return true;
             try
             {
-                int interval = _station == null ? 20 : TaskEditingUi.Integer(_interval, "周期间隔(ms)");
+                if (_station != null && !(_mode.SelectedValue is StationTaskMode))
+                    throw new InvalidOperationException(T("请选择运行方式"));
+                var mode = _station == null ? StationTaskMode.Once : (StationTaskMode)_mode.SelectedValue;
+                int interval = _station == null ? 20
+                    : _interval.Visibility == Visibility.Collapsed ? _station.CycleIntervalMs : TaskEditingUi.Integer(_interval, _intervalLabel.Text);
                 _workspace.Machine.Name = _machineName.Text;
                 _workspace.Machine.InitializationTaskId = string.IsNullOrEmpty(_initialization.SelectedValue as string) ? null : (string)_initialization.SelectedValue;
                 _workspace.Machine.NamedResources = _resources.Text.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries).Select(value => value.Trim()).ToList();
                 if (_station != null)
                 {
-                    _station.Name = _stationName.Text; _station.TaskId = _stationTask.SelectedValue as string ?? ""; _station.Mode = (StationTaskMode)_mode.SelectedValue;
-                    _station.Enabled = _enabled.IsChecked == true; _station.CycleIntervalMs = interval;
+                    _station.Name = _stationName.Text; _station.TaskId = _stationTask.SelectedValue as string ?? ""; _station.Mode = mode;
+                    _station.Enabled = Equals(_enabled.SelectedValue, true); _station.CycleIntervalMs = interval;
                     _station.RequestVariable = _station.Mode == StationTaskMode.OnRequest ? _request.SelectedItem as string : null;
                     _station.CompletedVariable = _station.Mode == StationTaskMode.OnRequest ? _complete.SelectedItem as string : null;
                 }
@@ -718,7 +820,7 @@ namespace MotionControl.TaskEngine.Wpf.Editing
         /// <summary>编辑器显示自己的工具栏和问题表，避免同屏重复两套保存检查。</summary>
         private void ShowEditor(bool visible)
         {
-            ConfigToolbar.Visibility = ConfigurationStatus.Visibility = visible ? Visibility.Collapsed : Visibility.Visible;
+            ConfigToolbar.Visibility = ConfigurationStatusScroll.Visibility = visible ? Visibility.Collapsed : Visibility.Visible;
             ShowIssues(new TaskValidationIssue[0]);
         }
         /// <summary>只传递已有对象定位请求。</summary>
@@ -1023,7 +1125,10 @@ namespace MotionControl.TaskEngine.Wpf.Editing
         public string Mode { get; private set; }
         /// <summary>已应用任务文件版本，不冒充正在执行的会话版本。</summary>
         public string AppliedVersion { get; private set; }
+        /// <summary>草稿工位的参与状态，已按页面语言翻译。</summary>
+        public string Participation { get; private set; }
         /// <summary>构造只读显示，不复制另一份可写配置。</summary>
-        internal TaskStationEditRow(StationTaskConfiguration source, string task, string mode, string version) { Source = source; TaskName = task; Mode = mode; AppliedVersion = version; }
+        internal TaskStationEditRow(StationTaskConfiguration source, string task, string mode, string version, string participation)
+        { Source = source; TaskName = task; Mode = mode; AppliedVersion = version; Participation = participation; }
     }
 }

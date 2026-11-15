@@ -68,18 +68,29 @@ namespace MotionControl.TaskEngine.Wpf.Monitoring
             if (diagnostic == null)
                 return station.State == StationTaskState.WaitingRequest
                     ? WithRaw(text("等待诊断未提供"), station.Detail) : station.Detail;
-            string stage;
-            switch (diagnostic.ReasonCode)
+            string items = DescribeWaitItems(diagnostic, text);
+            string stage = HandshakeStage(diagnostic, text);
+            return stage == null ? WithRaw(items, diagnostic.FailureMessage ?? station.Detail)
+                : WithRaw(WithRaw(stage, items), diagnostic.FailureMessage);
+        }
+
+        /// <summary>将运行时交接阶段翻译为现场用语，保留未识别原因的回退入口。</summary>
+        internal static string HandshakeStage(TaskStepDiagnostics diagnostic, Func<string, string> text)
+        {
+            if (diagnostic?.WaitKind != StationWaitKind.Handshake) return null;
+            string reason = diagnostic.WaitItems.Count == 0 ? diagnostic.ReasonCode : diagnostic.WaitItems[0].ReasonCode;
+            switch (reason ?? diagnostic.ReasonCode)
             {
-                case "handshake.unknown": stage = "交接信号状态未知"; break;
-                case "handshake.wait_request_reset": stage = "等待请求方复位信号"; break;
-                case "handshake.wait_completion_reset": stage = "等待完成信号复位"; break;
-                case "handshake.request_ready": stage = "已收到请求，等待工位启动"; break;
-                case "handshake.wait_request": stage = "等待请求信号"; break;
-                case "handshake.wait_request_reset_after_completion": stage = "本工位已完成，等待请求方复位信号"; break;
-                default: return WithRaw(DescribeWaitItems(diagnostic, text), diagnostic.FailureMessage ?? station.Detail);
+                case "handshake.unknown": return text("交接信号状态未知");
+                case "handshake.wait_request_reset": return text("等待请求方复位信号");
+                case "handshake.wait_completion_reset": return text("等待完成信号复位");
+                case "handshake.request_ready": return text("已收到请求，等待工位启动");
+                case "handshake.wait_request": return text("等待请求信号");
+                case "handshake.wait_request_reset_after_completion": return text("本工位已完成，等待请求方复位信号");
+                case "handshake.reset_complete": return text("交接已复归");
+                case "handshake.publish_not_accepted": return text("发布完成信号失败");
+                default: return null;
             }
-            return WithRaw(text(stage), DescribeWaitItems(diagnostic, text));
         }
 
         /// <summary>按原顺序显示全部等待对象，不从列表中随意选一个作为唯一原因。</summary>

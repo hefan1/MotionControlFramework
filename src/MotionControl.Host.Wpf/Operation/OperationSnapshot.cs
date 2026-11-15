@@ -80,7 +80,11 @@ namespace MotionControl.Host.Wpf.Operation
                 StationOperationStatus status = provider?.ReadOperationStatus();
                 if (status != null)
                 {
-                    if (!string.IsNullOrWhiteSpace(status.StationId)) result.Id = status.StationId;
+                    if (!string.IsNullOrWhiteSpace(status.StationId))
+                    {
+                        result.Id = status.StationId;
+                        result.HasStableId = true;
+                    }
                     if (!string.IsNullOrWhiteSpace(status.StationName)) result.Name = status.StationName;
                     result.CurrentStepId = status.StepId;
                     result.CurrentStep = status.StepName;
@@ -142,6 +146,8 @@ namespace MotionControl.Host.Wpf.Operation
     {
         /// <summary>执行入口提供的稳定工位标识；未提供时按明确的工位名称定位。</summary>
         public string Id { get; set; }
+        /// <summary>区分提供器主动给出的标识和兼容旧流程的名称。</summary>
+        internal bool HasStableId { get; set; }
         /// <summary>设备定义的工位名称。</summary>
         public string Name { get; set; }
         /// <summary>工位来源明确报告的状态枚举，默认未提供；不能取整机状态代替。</summary>

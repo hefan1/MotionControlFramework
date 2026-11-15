@@ -14,6 +14,26 @@
     <TextBlock x:Name="StepStateText" Grid.Column="2" Text="{Binding StateText}" ToolTip="{Binding Detail}" Foreground="{Binding StateColor}" ClipToBounds="True" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
    </Grid>
   </HierarchicalDataTemplate>
+  <Style x:Key="StationStatusFilter" TargetType="RadioButton">
+   <Setter Property="Padding" Value="10,5"/><Setter Property="MinHeight" Value="31"/>
+   <Setter Property="Foreground" Value="#40536A"/><Setter Property="FontSize" Value="12"/>
+   <Setter Property="Template"><Setter.Value>
+    <ControlTemplate TargetType="RadioButton">
+     <Border x:Name="Surface" Background="White" BorderBrush="#CFDAE7" BorderThickness="1" CornerRadius="4" Padding="{TemplateBinding Padding}">
+      <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+     </Border>
+     <ControlTemplate.Triggers>
+      <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Surface" Property="Background" Value="#F4F8FD"/></Trigger>
+      <Trigger Property="IsChecked" Value="True">
+       <Setter TargetName="Surface" Property="Background" Value="#E5F1FF"/>
+       <Setter TargetName="Surface" Property="BorderBrush" Value="#8BB7E4"/>
+       <Setter Property="Foreground" Value="#215A8D"/>
+      </Trigger>
+      <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Surface" Property="BorderBrush" Value="#2375D1"/></Trigger>
+     </ControlTemplate.Triggers>
+    </ControlTemplate>
+   </Setter.Value></Setter>
+  </Style>
   <Style TargetType="TreeViewItem">
    <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
    <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}"/>
@@ -40,7 +60,7 @@
   </Style>
  </ResourceDictionary>
  </UserControl.Resources>
- <Grid Margin="14,8,14,12">
+ <Grid x:Name="MonitorContent" Margin="14,8,14,12">
   <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
   <Border Background="#EAF2FC" BorderBrush="#D8E2EE" BorderThickness="1" CornerRadius="6" Padding="10,7" Margin="0,0,0,8">
    <DockPanel><TextBlock x:Name="RefreshStatus" DockPanel.Dock="Right" Foreground="#596B7D" Margin="15,0,0,0"/>
@@ -48,19 +68,41 @@
      <TextBlock x:Name="SourceText" TextWrapping="Wrap" Foreground="#40536A"/>
     </ScrollViewer></DockPanel>
   </Border>
-  <ScrollViewer x:Name="TaskWorkspaceScroll" Grid.Row="1" VerticalScrollBarVisibility="Disabled" HorizontalScrollBarVisibility="Disabled">
+  <ScrollViewer x:Name="TaskWorkspaceScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
   <Grid x:Name="TaskRunWorkspace" SizeChanged="TaskRunWorkspace_SizeChanged">
-   <Grid.ColumnDefinitions><ColumnDefinition x:Name="TaskStationColumn" Width="1.1*"/><ColumnDefinition x:Name="TaskFirstGapColumn" Width="10"/><ColumnDefinition x:Name="TaskStepsColumn" Width="2.4*"/><ColumnDefinition x:Name="TaskSecondGapColumn" Width="10"/><ColumnDefinition x:Name="TaskDetailsColumn" Width="1.8*"/></Grid.ColumnDefinitions>
-   <Grid.RowDefinitions><RowDefinition x:Name="TaskStationRow" Height="*"/><RowDefinition x:Name="TaskFirstGapRow" Height="0"/><RowDefinition x:Name="TaskStepsRow" Height="0"/><RowDefinition x:Name="TaskSecondGapRow" Height="0"/><RowDefinition x:Name="TaskDetailsRow" Height="0"/></Grid.RowDefinitions>
-   <Border x:Name="TaskStationListCard" Style="{StaticResource 内容边框}">
+   <Grid.ColumnDefinitions><ColumnDefinition Width="1.45*"/><ColumnDefinition x:Name="TaskFirstGapColumn" Width="10"/><ColumnDefinition x:Name="TaskDetailsColumn" Width="*"/></Grid.ColumnDefinitions>
+   <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+   <Border Grid.ColumnSpan="3" Background="#F7F9FC" BorderBrush="#D8E2EE" BorderThickness="1" CornerRadius="5" Padding="8" Margin="0,0,0,8">
+    <DockPanel>
+     <Button DockPanel.Dock="Right" Content="{DynamicResource 任务监控.刷新状态}" Click="RefreshStations_Click"/>
+     <TextBlock DockPanel.Dock="Left" Text="{DynamicResource 任务监控.查找工位或任务}" VerticalAlignment="Center" Margin="3,0,8,0"/>
+     <TextBox x:Name="StationSearchBox" MinHeight="33" MaxWidth="250" HorizontalAlignment="Left" MinWidth="155" Padding="7,4"
+              Background="White" BorderBrush="#CED9E5" VerticalContentAlignment="Center" TextChanged="StationSearchChanged"/>
+    </DockPanel>
+   </Border>
+   <Border x:Name="TaskStationListCard" Grid.Row="1" Style="{StaticResource 内容边框}">
     <Grid Margin="10"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-     <TextBlock Text="{DynamicResource 任务监控.工位列表}" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,8"/>
+     <StackPanel Margin="0,0,0,8">
+      <TextBlock Text="{DynamicResource 任务监控.工位列表}" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,6"/>
+      <WrapPanel x:Name="StationFilters"/>
+      <TextBlock x:Name="StationFilterNotice" Text="{DynamicResource 任务监控.所选工位不符合筛选条件}"
+                 Visibility="Collapsed" TextWrapping="Wrap" Foreground="#596B7D" Margin="0,4,0,0"/>
+     </StackPanel>
      <Grid Grid.Row="1">
-      <DataGrid x:Name="StationsGrid" SelectionChanged="Station_Selected" IsReadOnly="True" AutoGenerateColumns="False" HeadersVisibility="None" CanUserAddRows="False" CanUserDeleteRows="False" SelectionMode="Single" RowHeight="{x:Static sys:Double.NaN}" MinRowHeight="54" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto">
-       <DataGrid.Columns><DataGridTemplateColumn Width="*"><DataGridTemplateColumn.CellTemplate><DataTemplate>
-        <StackPanel Margin="4,3" ToolTip="{Binding EngineeringDetail}">
-         <TextBlock Text="{Binding Name}" ToolTip="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-         <StackPanel Orientation="Horizontal" Margin="0,3,0,0"><TextBlock Text="{Binding State}" Foreground="{Binding Color}"/><TextBlock Text=" · " Foreground="#596B7D"/><TextBlock Text="{Binding Mode}" Foreground="#596B7D"/></StackPanel>
+      <DataGrid x:Name="StationsGrid" SelectionChanged="Station_Selected" IsReadOnly="True" AutoGenerateColumns="False" HeadersVisibility="Column" CanUserAddRows="False" CanUserDeleteRows="False" SelectionMode="Single" RowHeight="{x:Static sys:Double.NaN}" MinRowHeight="43" MaxHeight="316" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto">
+       <DataGrid.Columns>
+        <DataGridTemplateColumn x:Name="StationNameColumn" Width="*" MinWidth="97"><DataGridTemplateColumn.CellTemplate><DataTemplate>
+         <TextBlock Text="{Binding Name}" ToolTip="{Binding Name}" FontWeight="SemiBold" Foreground="#245982"
+                    TextTrimming="CharacterEllipsis" Margin="8,0,4,0" VerticalAlignment="Center"/>
+        </DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
+        <DataGridTemplateColumn x:Name="StationStateColumn" Width="108"><DataGridTemplateColumn.CellTemplate><DataTemplate>
+         <Border Background="#EDF2F8" CornerRadius="3" Padding="5,3" Margin="5" VerticalAlignment="Center" HorizontalAlignment="Left">
+          <TextBlock Text="{Binding State}" Foreground="{Binding Color}" FontSize="11" TextWrapping="Wrap"
+                     ToolTip="{Binding State}"/>
+         </Border>
+        </DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
+        <DataGridTemplateColumn x:Name="StationStepColumn" Width="1.35*"><DataGridTemplateColumn.CellTemplate><DataTemplate>
+        <StackPanel Margin="4,3" VerticalAlignment="Center" ToolTip="{Binding EngineeringDetail}">
          <TextBlock x:Name="StationActionText" Text="{Binding Action}" ToolTip="{Binding Action}" TextTrimming="CharacterEllipsis" Margin="0,3,0,0">
           <TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers>
            <DataTrigger Binding="{Binding Action}" Value="—"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
@@ -77,36 +119,79 @@
         </StackPanel>
        </DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn></DataGrid.Columns>
       </DataGrid>
-      <ComboBox x:Name="NarrowTaskStationPicker" ItemsSource="{Binding ItemsSource, ElementName=StationsGrid}" SelectedItem="{Binding SelectedItem, ElementName=StationsGrid, Mode=TwoWay}" Visibility="Collapsed" VerticalAlignment="Top" MinHeight="34">
-       <ComboBox.ItemTemplate><DataTemplate><StackPanel Margin="2,2">
-        <DockPanel><TextBlock x:Name="NarrowStationState" DockPanel.Dock="Right" Text="{Binding State}" Foreground="{Binding Color}" Margin="8,0,0,0"/>
-         <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}"/></DockPanel>
-        <TextBlock x:Name="NarrowStationAction" Text="{Binding Action}" ToolTip="{Binding Action}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0">
-         <TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers>
-          <DataTrigger Binding="{Binding Action}" Value="—"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
-          <DataTrigger Binding="{Binding Action}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
-          <DataTrigger Binding="{Binding Action}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
-         </Style.Triggers></Style></TextBlock.Style>
-        </TextBlock>
-        <TextBlock x:Name="NarrowStationDetail" Text="{Binding Detail}" ToolTip="{Binding Detail}" Foreground="#596B7D" TextTrimming="CharacterEllipsis" Margin="0,2,0,0">
-         <TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers>
-          <DataTrigger Binding="{Binding Detail}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
-          <DataTrigger Binding="{Binding Detail}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
-         </Style.Triggers></Style></TextBlock.Style>
-        </TextBlock>
-       </StackPanel></DataTemplate></ComboBox.ItemTemplate>
-      </ComboBox>
      </Grid>
     </Grid>
    </Border>
-   <Border x:Name="TaskStepsCard" Grid.Column="2" Style="{StaticResource 内容边框}">
+   <Border x:Name="TaskStationStatusCard" Grid.Row="1" Grid.Column="2" Style="{StaticResource 内容边框}">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" MaxHeight="396">
+     <StackPanel Margin="14">
+      <TextBlock x:Name="StationDetailsTitle" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap"/>
+      <TextBlock x:Name="StationDetailsState" FontWeight="SemiBold" Margin="0,7" TextWrapping="Wrap"/>
+      <TextBlock Text="{DynamicResource 任务监控.当前执行节点}" Foreground="#596B7D"/>
+      <TextBlock x:Name="ExecutingNodesText" TextWrapping="Wrap" Margin="0,2,0,8"/>
+      <Border x:Name="HandshakeCard" Visibility="Collapsed" Background="#F0F5FB" BorderBrush="#D8E2EE"
+              BorderThickness="1" CornerRadius="4" Padding="9" Margin="0,0,0,10">
+       <StackPanel>
+        <TextBlock x:Name="HandshakeTitle" FontWeight="SemiBold" TextWrapping="Wrap"/>
+        <TextBlock x:Name="HandshakeStageText" Margin="0,4" TextWrapping="Wrap"/>
+        <TextBlock x:Name="RequestFeedbackText" Foreground="#596B7D" TextWrapping="Wrap"/>
+        <TextBlock x:Name="CompletedFeedbackText" Foreground="#596B7D" TextWrapping="Wrap"/>
+       </StackPanel>
+      </Border>
+      <Border x:Name="StationWaitCard" Visibility="Collapsed" Background="#F0F5FB" BorderBrush="#D8E2EE"
+              BorderThickness="1" CornerRadius="4" Padding="9" Margin="0,0,0,10">
+       <StackPanel>
+        <TextBlock x:Name="StationWaitTitle" FontWeight="SemiBold" TextWrapping="Wrap"/>
+        <TextBlock x:Name="StationWaitText" Foreground="#596B7D" Margin="0,4,0,0" TextWrapping="Wrap"/>
+        <ItemsControl x:Name="StationWaitItems">
+         <ItemsControl.ItemTemplate><DataTemplate>
+          <Border Background="White" BorderBrush="#D8E2EE" BorderThickness="1" CornerRadius="4" Margin="0,6,0,0" Padding="8">
+           <StackPanel>
+            <TextBlock Text="{Binding Name}" FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap"/>
+            <UniformGrid Columns="3" Margin="0,5,0,0">
+             <StackPanel Margin="0,0,6,0">
+              <TextBlock Text="{DynamicResource 任务监控.目标或期望}" FontSize="11" Foreground="#596B7D"/>
+              <TextBlock Text="{Binding Expected}" FontSize="12" TextWrapping="Wrap"/>
+             </StackPanel>
+             <StackPanel Margin="0,0,6,0">
+              <TextBlock Text="{DynamicResource 任务监控.采样值}" FontSize="11" Foreground="#596B7D"/>
+              <TextBlock Text="{Binding Actual}" FontSize="12" TextWrapping="Wrap"/>
+             </StackPanel>
+             <StackPanel>
+              <TextBlock Text="{DynamicResource 任务监控.采样状态}" FontSize="11" Foreground="#596B7D"/>
+              <TextBlock Text="{Binding Result}" FontSize="12" TextWrapping="Wrap"/>
+             </StackPanel>
+            </UniformGrid>
+           </StackPanel>
+          </Border>
+         </DataTemplate></ItemsControl.ItemTemplate>
+        </ItemsControl>
+       </StackPanel>
+      </Border>
+      <Expander x:Name="StationSourceExpander" Header="{DynamicResource 任务监控.执行来源与位置}">
+       <TextBlock x:Name="StationSourceText" TextWrapping="Wrap" Margin="3,4"/>
+      </Expander>
+     </StackPanel>
+    </ScrollViewer>
+   </Border>
+   <Expander x:Name="TaskFlowExpander" Grid.Row="3" Grid.ColumnSpan="3" Margin="0,8,0,0" Padding="6"
+             Background="White" BorderBrush="#D8E2EE" BorderThickness="1" Header="{DynamicResource 任务监控.查看任务步骤}">
+   <Grid x:Name="TaskFlowWorkspace">
+    <Grid.ColumnDefinitions>
+     <ColumnDefinition Width="1.2*"/><ColumnDefinition x:Name="TaskFlowGapColumn" Width="8"/><ColumnDefinition x:Name="TaskFlowDetailsColumn" Width="*"/>
+    </Grid.ColumnDefinitions>
+    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+   <Border x:Name="TaskStepsCard" Style="{StaticResource 内容边框}" Height="325">
     <Grid Margin="10"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-     <DockPanel Margin="0,0,0,8">
-      <Button x:Name="LocateCurrentCauseButton" DockPanel.Dock="Right" Content="{DynamicResource 任务监控.定位当前原因}"
-              ToolTip="{DynamicResource 任务监控.定位当前原因说明}" Click="LocateCurrentCause_Click"/>
-      <CheckBox x:Name="FollowBox" DockPanel.Dock="Right" Content="{DynamicResource 任务监控.跟随执行}" IsChecked="True" Checked="FollowBox_Changed" Unchecked="FollowBox_Changed" VerticalAlignment="Center" Margin="10,0"/>
-      <TextBlock x:Name="StepsTitle" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center"/>
-     </DockPanel>
+     <StackPanel Margin="0,0,0,8">
+      <TextBlock x:Name="StepsTitle" FontSize="16" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+      <WrapPanel Margin="0,4,0,0">
+       <CheckBox x:Name="FollowBox" Content="{DynamicResource 任务监控.跟随执行}" IsChecked="True" Checked="FollowBox_Changed" Unchecked="FollowBox_Changed" VerticalAlignment="Center" Margin="0,0,7,0"/>
+       <Button Content="{DynamicResource 任务监控.查看当前节点}" Click="ViewCurrentNode_Click"/>
+       <Button x:Name="LocateCurrentCauseButton" Content="{DynamicResource 任务监控.定位当前原因}"
+               ToolTip="{DynamicResource 任务监控.定位当前原因说明}" Click="LocateCurrentCause_Click"/>
+      </WrapPanel>
+     </StackPanel>
      <Border Grid.Row="1" Background="#F7F9FC" BorderBrush="#D9E0E8" BorderThickness="1" Padding="20,6,4,6">
       <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="38"/><ColumnDefinition Width="*"/><ColumnDefinition Width="90"/></Grid.ColumnDefinitions>
        <TextBlock Text="{DynamicResource 任务监控.步序}"/><TextBlock Grid.Column="1" Text="{DynamicResource 任务监控.动作说明}"/><TextBlock Grid.Column="2" Text="{DynamicResource 任务监控.状态}"/>
@@ -115,18 +200,13 @@
      <TreeView x:Name="StepsTree" Grid.Row="2" BorderBrush="#D9E0E8" BorderThickness="1,0,1,1" HorizontalContentAlignment="Stretch" SelectedItemChanged="Step_Selected" PreviewMouseDown="StepsTree_PreviewMouseDown" PreviewKeyDown="StepsTree_PreviewKeyDown" ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
     </Grid>
    </Border>
-   <Border x:Name="TaskStepDetailsCard" Grid.Column="4" Style="{StaticResource 内容边框}">
+   <Border x:Name="TaskStepDetailsCard" Grid.Column="2" Style="{StaticResource 内容边框}" Height="325">
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
      <StackPanel Margin="14">
      <Grid Margin="0,0,0,8">
       <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-      <TextBlock Text="{DynamicResource 任务监控.当前执行节点}" FontWeight="SemiBold" Margin="0,1,10,3"/>
-      <ScrollViewer Grid.Column="1" MaxHeight="64" VerticalScrollBarVisibility="Auto">
-       <TextBlock x:Name="ExecutingNodesText" TextWrapping="Wrap" ToolTip="{DynamicResource 任务监控.当前执行来源}"/>
-      </ScrollViewer>
-      <TextBlock Grid.Row="1" Text="{DynamicResource 任务监控.当前查看节点}" FontWeight="SemiBold" Margin="0,2,10,0"/>
-      <TextBlock x:Name="ViewedNodeText" Grid.Row="1" Grid.Column="1" TextWrapping="Wrap" ToolTip="{DynamicResource 任务监控.当前查看来源}"/>
+      <TextBlock Text="{DynamicResource 任务监控.当前查看节点}" FontWeight="SemiBold" Margin="0,2,10,0"/>
+      <TextBlock x:Name="ViewedNodeText" Grid.Column="1" TextWrapping="Wrap" ToolTip="{DynamicResource 任务监控.当前查看来源}"/>
      </Grid>
       <TextBlock Text="{DynamicResource 任务监控.步骤详情}" FontSize="17" FontWeight="SemiBold" Margin="0,0,0,12"/>
       <TextBlock x:Name="DetailTitle" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,8"/>
@@ -165,6 +245,8 @@
      </StackPanel>
     </ScrollViewer>
    </Border>
+   </Grid>
+   </Expander>
   </Grid>
   </ScrollViewer>
  </Grid>

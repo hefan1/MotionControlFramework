@@ -5,7 +5,7 @@
  <sys:String x:Key="任务监控.当前动作">Current actions</sys:String>
  <sys:String x:Key="任务监控.等待或异常说明">Waiting / fault details</sys:String>
  <sys:String x:Key="任务监控.完成次数">Cycles</sys:String>
- <sys:String x:Key="任务监控.工位列表">Stations / status</sys:String>
+ <sys:String x:Key="任务监控.工位列表">Stations</sys:String>
  <sys:String x:Key="任务监控.定位当前原因">Locate current cause</sys:String>
  <sys:String x:Key="任务监控.定位当前原因说明">With a stop fault, open its step. Otherwise, open a waiting step and show its wait condition.</sys:String>
  <sys:String x:Key="任务监控.跟随执行">Follow execution</sys:String>
@@ -182,6 +182,27 @@
  <sys:String x:Key="任务监控.等待完成信号复位">Waiting for completion reset</sys:String>
  <sys:String x:Key="任务监控.已收到请求，等待工位启动">Request received; waiting for station start</sys:String>
  <sys:String x:Key="任务监控.等待请求信号">Waiting for request</sys:String>
+ <sys:String x:Key="任务监控.工位请求交接">Station request handshake</sys:String>
+ <sys:String x:Key="任务监控.保留的请求交接记录">Retained handshake record</sys:String>
+ <sys:String x:Key="任务监控.发布完成信号失败">Failed to publish completion</sys:String>
+ <sys:String x:Key="任务监控.请求">Request</sys:String>
+ <sys:String x:Key="任务监控.工位详情">Station details</sys:String>
+ <sys:String x:Key="任务监控.设备流程已读取">Equipment flow loaded</sys:String>
+ <sys:String x:Key="任务监控.采样状态">Feedback quality</sys:String>
+ <sys:String x:Key="任务监控.交接已复归">Handshake reset</sys:String>
+ <sys:String x:Key="任务监控.工位">Station</sys:String>
+ <sys:String x:Key="任务监控.步骤">Step</sys:String>
+ <sys:String x:Key="任务监控.全部工位">All</sys:String>
+ <sys:String x:Key="任务监控.需处理">Needs attention</sys:String>
+ <sys:String x:Key="任务监控.查找工位或任务">Find station or task</sys:String>
+ <sys:String x:Key="任务监控.所选工位不符合筛选条件">The selected station is outside the filter.</sys:String>
+ <sys:String x:Key="任务监控.执行来源与位置">Execution source and position</sys:String>
+ <sys:String x:Key="任务监控.查看任务步骤">View task steps</sys:String>
+ <sys:String x:Key="任务监控.保留的等待记录">Retained wait record</sys:String>
+ <sys:String x:Key="任务监控.查看当前节点">View current node</sys:String>
+ <sys:String x:Key="任务监控.所选工位暂无活动节点">The selected station has no active node.</sys:String>
+ <sys:String x:Key="任务监控.刷新状态">Refresh status</sys:String>
+ <sys:String x:Key="任务监控.完成">Completion</sys:String>
  <sys:String x:Key="任务监控.本工位已完成，等待请求方复位信号">Station complete; waiting for request reset</sys:String>
  <sys:String x:Key="任务监控.输入条件满足格式">Input condition met: “{0}”={1}.</sys:String>
  <sys:String x:Key="任务监控.等待输入超时格式">DI wait timed out: “{0}”; expected={1}; sample before timeout={2}; limit={3}.</sys:String>

@@ -20,9 +20,10 @@ namespace MotionControl.OperatorPages.Checks
         internal static void CheckPreparation()
         {
             var preparation = new EquipmentPreparationView(null, null);
-            Require(((Expander)preparation.FindName("ChecksExpander")).IsExpanded,
-                "设备准备未在首屏展开当前缺项与后续检查。");
-            CheckPage(preparation, (FrameworkElement)preparation.FindName("StationsGrid"),
+            Require(preparation.FindName("PreparationSearchBox") is TextBox
+                && !((Expander)preparation.FindName("ChecksExpander")).IsExpanded,
+                "设备准备首屏应显示清单筛选，诊断按需展开。");
+            CheckPage(preparation, (FrameworkElement)preparation.FindName("PreparationListCard"),
                 (FrameworkElement)preparation.FindName("PreparationDetailsCard"), "设备准备");
         }
 
@@ -31,8 +32,21 @@ namespace MotionControl.OperatorPages.Checks
         {
             var overview = new EquipmentOverviewView();
             overview.SetPreview(FourWorkspacesPreviewWindow.CreateExampleSnapshot());
-            CheckPage(overview, (FrameworkElement)overview.FindName("StationTable"),
-                (FrameworkElement)overview.FindName("OverviewDetailsCard"), "设备总览");
+            var cards = (ListView)overview.FindName("StationTable");
+            var disclosure = (Expander)overview.FindName("OverviewDetailsExpander");
+            var stationPanel = (Border)overview.FindName("StationStatusCard");
+            var allStations = (Button)overview.FindName("AllStationsButton");
+            var startup = (Expander)overview.FindName("StartupPathExpander");
+            foreach (double width in new[] { 1200d, 700d })
+            {
+                Layout(overview, width, 760);
+                Require(!disclosure.IsExpanded && cards.ActualWidth > width - 70
+                    && Bounds(cards, overview).Bottom <= Bounds(disclosure, overview).Top,
+                    "总览首屏应优先显示宽幅工位卡片，详细证据按需展开。");
+                Require(stationPanel.ActualHeight < 250 && Equals(allStations.Content, "查看全部工位")
+                    && Bounds((Border)overview.FindName("AlertBanner"), overview).Bottom <= Bounds(startup, overview).Top,
+                    "总览工位卡应按内容排布，报警和启动路径依次显示。");
+            }
 
             var runtime = new MachineRuntime(new MotionCardGroup(new[] { new GuardCard { IsConnected = true } }),
                 new IStationFlow[] { new ReadOnlyFlow() }, new MachineAlarmService(), new GuardSafety());
@@ -86,6 +100,17 @@ namespace MotionControl.OperatorPages.Checks
             var taskOverview = new EquipmentOverviewView();
             taskOverview.SetConnectionStatus(true, null);
             taskOverview.SetRuntime(taskRuntime);
+            taskOverview.SetTaskSessionIdentityProvider(() => null);
+            taskOverview.SetTaskSessionStateProvider(() => false);
+            var taskAction = (Button)taskOverview.FindName("StatusActionButton");
+            Require(taskAction.Visibility == Visibility.Visible && Equals(taskAction.Content, "查看工位运行")
+                && ((TextBlock)taskOverview.FindName("MachineStateText")).Text == "设备流程待读取"
+                && ((ListView)taskOverview.FindName("StationTable")).Visibility == Visibility.Collapsed,
+                "任务未读取时应显示单一操作入口和已确认的工位空态。");
+            taskOverview.SetLanguage("en-US");
+            Require(Equals(taskAction.Content, "View station operation"), "工位运行入口缺少英文资源。");
+            taskOverview.SetLanguage("zh-CN");
+            taskOverview.SetTaskSessionStateProvider(null);
             Require(!((TextBlock)taskOverview.FindName("NextActionText")).Text.Contains("完成设备准备"),
                 "任务会话身份未确认时，仍把旧配置准备状态显示为当前结论。");
             Require(((Button)taskOverview.FindName("AutomaticStartActionButton")).Visibility == Visibility.Collapsed,
@@ -149,9 +174,9 @@ namespace MotionControl.OperatorPages.Checks
             Layout(taskOverview, 700, 760);
             var statusScroll = (ScrollViewer)taskOverview.FindName("TaskRunStatusScroll");
             Require(statusScroll != null && statusScroll.ScrollableHeight > 0
-                && ((FrameworkElement)taskOverview.FindName("StationTable")).ActualHeight > 50
-                && ((FrameworkElement)taskOverview.FindName("OverviewDetailsCard")).ActualHeight > 100,
-                "长任务读取异常遮挡了工位列表或详情，或者完整错误无法滚动查看。");
+                && ((FrameworkElement)taskOverview.FindName("StationStatusCard")).ActualHeight < 250
+                && ((Expander)taskOverview.FindName("OverviewDetailsExpander")).Visibility == Visibility.Collapsed,
+                "长任务读取异常撑开空态、显示了失效详情，或者完整错误无法滚动查看。");
             statusScroll.ScrollToEnd();
             Layout(taskOverview, 700, 760);
             Require(statusScroll.VerticalOffset >= statusScroll.ScrollableHeight - 1
@@ -175,8 +200,8 @@ namespace MotionControl.OperatorPages.Checks
             Rect narrowDetail = Bounds(detail, view);
             Require(narrowList.Width > 300 && narrowDetail.Width > 150 && narrowDetail.Top >= narrowList.Bottom,
                 page + "窄屏没有按列表在上、详情在下排列。");
-            Require(narrowDetail.Height >= narrowList.Height,
-                page + "窄屏详情区过矮，首屏难以查看选中对象的状态。");
+            Require(narrowDetail.Height >= 96 && narrowDetail.Bottom <= 760,
+                page + "窄屏详情空态未完整显示。");
         }
 
         /// <summary>执行 WPF 测量与排列，不触发设备读取或动作。</summary>

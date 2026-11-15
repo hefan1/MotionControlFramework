@@ -150,7 +150,7 @@ namespace MotionControl.TaskEditing.Checks
                 editor.DraftSaved += (sender, e) => { entry.Definition = editor.Definition; test.Store.SaveDraft(draft); };
                 foreach (string id in AllNodes(editor.Definition.Root).Select(node => node.Id).ToArray()) { editor.FocusNode(id); Assert(((TaskNode)((TreeViewItem)((TreeView)editor.FindName("StepsTree")).SelectedItem).Tag).Id == id, "字段读取错误阻止了节点选择：" + id); }
                 editor.FocusNode("place"); var ids = AllNodes(editor.Definition.Root).Select(node => node.Id).ToArray();
-                FindButton(editor, "复制").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                FindButton(editor, "复制步骤").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 var after = AllNodes(editor.Definition.Root).Select(node => node.Id).ToArray();
                 Assert(after.Length > ids.Length && after.Distinct().Count() == after.Length && ids.All(after.Contains), "复制重用了 ID 或改动了原 ID。");
                 ((TextBox)editor.FindName("TaskNameBox")).Text = "编辑控件保存";

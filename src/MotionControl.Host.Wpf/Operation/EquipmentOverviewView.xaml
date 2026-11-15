@@ -1,112 +1,231 @@
-﻿<UserControl x:Class="MotionControl.Host.Wpf.Operation.EquipmentOverviewView" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Background="#F3F6FA">
- <UserControl.Resources><ResourceDictionary><ResourceDictionary.MergedDictionaries>
-  <ResourceDictionary Source="/MotionControl.TaskEngine.Wpf;component/Styles/TaskMonitorStyles.xaml"/><ResourceDictionary Source="/MotionControl.Framework.Wpf;component/Styles/ScrollBarStyles.xaml"/>
-  <ResourceDictionary Source="Localization/Strings.Operation.zh-CN.xaml"/>
- </ResourceDictionary.MergedDictionaries></ResourceDictionary></UserControl.Resources>
- <Grid Margin="14,8,14,12"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-  <Border x:Name="StatusBanner" Background="#F0F7F4" BorderBrush="#B6DCC7" BorderThickness="1" CornerRadius="6" Padding="18,12">
-   <DockPanel><StackPanel DockPanel.Dock="Right" Margin="15,0,0,0"><TextBlock x:Name="SourceText" Foreground="#596B7D"/><TextBlock x:Name="SampleText" FontSize="11" Foreground="#596B7D" Margin="0,5,0,0"/></StackPanel>
-    <StackPanel>
-     <TextBlock x:Name="MachineStateText" FontSize="25" FontWeight="SemiBold"/>
-     <DockPanel Margin="0,7,0,0">
-      <Button x:Name="AutomaticStartActionButton" DockPanel.Dock="Right" Content="{DynamicResource 操作页.打开轴手动}" Click="OpenAxisManual_Click" Margin="12,0,0,0" Padding="10,4" VerticalAlignment="Center" Visibility="Collapsed"/>
-      <TextBlock x:Name="NextActionText" TextWrapping="Wrap" VerticalAlignment="Center"/>
-     </DockPanel>
-     <Border x:Name="ConnectionStatusPanel" Background="#FFF7E7" BorderBrush="#E9CD91" BorderThickness="1" CornerRadius="4" Padding="10,7" Margin="0,8,0,0">
-      <DockPanel LastChildFill="True">
-       <Button DockPanel.Dock="Right" Content="{DynamicResource 操作页.打开轴映射}" Click="ConnectionSettings_Click" Margin="12,0,0,0" Padding="10,4" VerticalAlignment="Center"/>
-       <StackPanel>
-        <TextBlock x:Name="ConnectionStateText" FontWeight="SemiBold" Foreground="#845B0A"/>
-        <TextBlock x:Name="ConnectionGuidanceText" Text="{DynamicResource 操作页.请检查设备连接后查看工位状态}" TextWrapping="Wrap" Margin="0,3,0,0" Foreground="#665A43"/>
-        <Expander Header="{DynamicResource 操作页.连接详情}" Margin="0,4,0,0">
-         <TextBlock x:Name="ConnectionDetailText" TextWrapping="Wrap" Margin="0,3,0,0" Foreground="#665A43"/>
-        </Expander>
+<UserControl x:Class="MotionControl.Host.Wpf.Operation.EquipmentOverviewView"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:operation="clr-namespace:MotionControl.Host.Wpf.Operation"
+ Background="#F3F6FA" UseLayoutRounding="True">
+ <UserControl.Resources>
+  <ResourceDictionary>
+   <ResourceDictionary.MergedDictionaries>
+    <ResourceDictionary Source="/MotionControl.TaskEngine.Wpf;component/Styles/TaskMonitorStyles.xaml"/>
+    <ResourceDictionary Source="/MotionControl.Framework.Wpf;component/Styles/ScrollBarStyles.xaml"/>
+    <ResourceDictionary Source="Localization/Strings.Operation.zh-CN.xaml"/>
+   </ResourceDictionary.MergedDictionaries>
+   <operation:OverviewCardWidthConverter x:Key="OverviewCardWidth"/>
+   <Style x:Key="StartupPhaseStyle" TargetType="Border">
+    <Setter Property="Background" Value="White"/>
+    <Setter Property="BorderBrush" Value="#DCE5EE"/>
+    <Setter Property="BorderThickness" Value="1"/>
+    <Setter Property="CornerRadius" Value="4"/>
+    <Setter Property="Padding" Value="10,8"/>
+   </Style>
+  </ResourceDictionary>
+ </UserControl.Resources>
+
+ <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+  <StackPanel Margin="14,8,14,12">
+   <Border x:Name="StatusBanner" Style="{StaticResource 内容边框}">
+    <Grid>
+     <Border x:Name="StatusAccent" Width="4" Margin="-1,0,0,0" HorizontalAlignment="Left" CornerRadius="6,0,0,6"/>
+     <StackPanel Margin="16,0,15,0">
+      <DockPanel MinHeight="84">
+       <Border x:Name="StatusMark" DockPanel.Dock="Left" Height="32" Width="32"
+               CornerRadius="16" Margin="0,0,13,0" VerticalAlignment="Center" IsHitTestVisible="False">
+        <TextBlock x:Name="StatusMarkText" FontSize="19" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+       </Border>
+       <StackPanel DockPanel.Dock="Right" Margin="12,0,0,0" VerticalAlignment="Center">
+        <Button x:Name="AutomaticStartActionButton" Click="OpenStatusAction_Click"
+                Margin="0" Padding="12,6" Background="#2375D1" Foreground="White" BorderBrush="#2375D1"
+                Visibility="Collapsed"/>
+        <Button x:Name="StatusActionButton" Click="OpenStatusAction_Click"
+                Margin="0" Padding="12,6" Background="#2375D1" Foreground="White" BorderBrush="#2375D1"
+                Visibility="Collapsed"/>
+       </StackPanel>
+       <StackPanel VerticalAlignment="Center" Margin="0,10">
+        <TextBlock x:Name="MachineStateText" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap"/>
+        <TextBlock x:Name="NextActionText" Foreground="#60748B" FontSize="12" TextWrapping="Wrap" Margin="0,5,0,0"/>
        </StackPanel>
       </DockPanel>
-     </Border>
-     <Border x:Name="SafetySummaryPanel" Background="#FFF7E7" BorderBrush="#E9CD91" BorderThickness="1" CornerRadius="4" Padding="10,7" Margin="0,8,0,0" Visibility="Collapsed">
-      <DockPanel>
-       <Button x:Name="SafetySummaryActionButton" DockPanel.Dock="Right" Content="{DynamicResource 操作页.查看工位运行}" Click="OpenSafetyDiagnostics_Click" Margin="12,0,0,0" Padding="10,4" VerticalAlignment="Center"/>
-       <TextBlock x:Name="SafetySummaryText" TextWrapping="Wrap" MaxHeight="120" TextTrimming="CharacterEllipsis" Foreground="#845B0A"/>
-      </DockPanel>
-     </Border>
-    </StackPanel>
-   </DockPanel>
-  </Border>
-  <Grid Grid.Row="1" Margin="0,12,0,10"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-   <Border x:Name="TaskRunPanel" Background="White" BorderBrush="#D9E0E8" BorderThickness="1" CornerRadius="6" Padding="12" Margin="0,0,0,10" Visibility="Collapsed">
+      <Border x:Name="ConnectionStatusPanel" Margin="0,0,0,10" Visibility="Collapsed">
+       <Expander Header="{DynamicResource 操作页.连接详情}" Background="#F8FAFC" BorderBrush="#D9E4EE" BorderThickness="1">
+        <StackPanel>
+         <TextBlock x:Name="ConnectionStateText" FontWeight="SemiBold" Foreground="#845B0A"/>
+         <TextBlock x:Name="ConnectionGuidanceText" Foreground="#596B7D" TextWrapping="Wrap" Margin="0,4,0,0"/>
+         <ScrollViewer MaxHeight="90" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+          <TextBlock x:Name="ConnectionDetailText" Foreground="#596B7D" TextWrapping="Wrap" Margin="0,4,0,0"/>
+         </ScrollViewer>
+        </StackPanel>
+       </Expander>
+      </Border>
+      <Border x:Name="SafetySummaryPanel" Background="#FFF7E7" BorderBrush="#E9CD91" BorderThickness="1"
+              CornerRadius="4" Padding="8" Margin="0,0,0,10" Visibility="Collapsed">
+       <DockPanel>
+        <Button x:Name="SafetySummaryActionButton" DockPanel.Dock="Right" Content="{DynamicResource 操作页.查看工位运行}"
+                Click="OpenSafetyDiagnostics_Click" Margin="10,0,0,0" VerticalAlignment="Center"/>
+        <ScrollViewer MaxHeight="80" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+         <TextBlock x:Name="SafetySummaryText" TextWrapping="Wrap" Foreground="#845B0A"/>
+        </ScrollViewer>
+       </DockPanel>
+      </Border>
+     </StackPanel>
+    </Grid>
+   </Border>
+
+   <Border x:Name="StationStatusCard" Style="{StaticResource 内容边框}" Padding="12" Margin="0,11,0,0">
     <StackPanel>
-     <TextBlock Text="{DynamicResource 操作页.任务运行}" FontSize="20" FontWeight="SemiBold" Foreground="#26384D"/>
-     <ScrollViewer x:Name="TaskRunStatusScroll" MaxHeight="100" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-      <TextBlock x:Name="TaskRunStatusText" TextWrapping="Wrap" Margin="0,10,0,10" Foreground="#40536A"/>
-     </ScrollViewer>
-     <Button Content="{DynamicResource 操作页.查看任务运行}" Click="OpenTaskRun_Click" HorizontalAlignment="Left" Padding="12,6"/>
+     <DockPanel MinHeight="33" Margin="0,0,0,7">
+      <Button x:Name="AllStationsButton" DockPanel.Dock="Right" Content="{DynamicResource 操作页.查看全部工位}"
+              Click="OpenTaskRun_Click" Margin="10,0,0,0" Visibility="Collapsed"/>
+      <TextBlock x:Name="StationCountText" DockPanel.Dock="Right" Foreground="#6B8097"
+                 FontSize="11" VerticalAlignment="Center" TextAlignment="Right" Margin="8,0,0,0"/>
+      <TextBlock Text="{DynamicResource 操作页.总览工位列表标题}" FontSize="14" FontWeight="SemiBold" Foreground="#3D5069" VerticalAlignment="Center"/>
+     </DockPanel>
+     <TextBlock x:Name="EmptyText" Foreground="#728399" TextWrapping="Wrap" TextAlignment="Center" Padding="16,18"/>
+     <Border x:Name="TaskRunPanel" Visibility="Collapsed">
+      <ScrollViewer x:Name="TaskRunStatusScroll" MaxHeight="100" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+       <TextBlock x:Name="TaskRunStatusText" TextWrapping="Wrap" TextAlignment="Center" Padding="16,18" Foreground="#728399"/>
+      </ScrollViewer>
+     </Border>
+     <ListView x:Name="StationTable" SelectionChanged="StationTable_SelectionChanged" BorderThickness="0" Padding="0"
+               MaxHeight="470" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto"
+               ScrollViewer.CanContentScroll="False">
+      <ListView.ItemsPanel>
+       <ItemsPanelTemplate>
+        <WrapPanel ItemWidth="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=ScrollContentPresenter}, Converter={StaticResource OverviewCardWidth}}"/>
+       </ItemsPanelTemplate>
+      </ListView.ItemsPanel>
+      <ListView.ItemContainerStyle>
+       <Style TargetType="ListViewItem">
+        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+        <Setter Property="Template">
+         <Setter.Value>
+          <ControlTemplate TargetType="ListViewItem">
+           <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"/>
+          </ControlTemplate>
+         </Setter.Value>
+        </Setter>
+       </Style>
+      </ListView.ItemContainerStyle>
+      <ListView.Resources>
+       <DataTemplate x:Key="StationCardTemplate">
+        <Button Click="OpenStationCard_Click" HorizontalContentAlignment="Stretch" VerticalAlignment="Stretch" MinHeight="47"
+                Padding="12,8" Margin="3,2,5,6" Background="#F8FAFC" BorderBrush="#D6E2EE"
+                ToolTip="{Binding ToolTip, RelativeSource={RelativeSource AncestorType=ListViewItem}}">
+         <StackPanel>
+          <DockPanel>
+           <Border DockPanel.Dock="Right" Background="{Binding [6]}" CornerRadius="3" Padding="7,3" Margin="7,0,0,0" MaxWidth="135">
+            <TextBlock Text="{Binding [1]}" Foreground="{Binding [7]}" FontSize="11" TextTrimming="CharacterEllipsis"/>
+           </Border>
+           <TextBlock Text="{Binding [0]}" Foreground="#245982" FontWeight="SemiBold"
+                      TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+          </DockPanel>
+          <TextBlock Text="{Binding [5]}" Foreground="#536B82" FontSize="12" Margin="0,4,0,0" TextTrimming="CharacterEllipsis">
+           <TextBlock.Style>
+            <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+             <Style.Triggers>
+              <DataTrigger Binding="{Binding [5]}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+             </Style.Triggers>
+            </Style>
+           </TextBlock.Style>
+          </TextBlock>
+         </StackPanel>
+        </Button>
+       </DataTemplate>
+      </ListView.Resources>
+     </ListView>
+     <Expander x:Name="OverviewDetailsExpander" Header="{DynamicResource 操作页.总览工位详情标题}"
+               Margin="0,4,0,0" Background="#F8FAFC" BorderBrush="#D9E4EE" BorderThickness="1">
+      <Border x:Name="OverviewDetailsCard" MaxHeight="242" Padding="6">
+       <Grid>
+        <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+         <StackPanel>
+          <StackPanel x:Name="OverviewSelectionMessage">
+           <TextBlock Text="{DynamicResource 操作页.总览选择工位提示}" TextWrapping="Wrap" Foreground="#596B7D">
+            <TextBlock.Style>
+             <Style TargetType="TextBlock">
+              <Setter Property="Visibility" Value="Collapsed"/>
+              <Style.Triggers>
+               <DataTrigger Binding="{Binding Text, ElementName=SelectedStationText}" Value=""><Setter Property="Visibility" Value="Visible"/></DataTrigger>
+              </Style.Triggers>
+             </Style>
+            </TextBlock.Style>
+           </TextBlock>
+           <TextBlock Text="{Binding Text, ElementName=SelectedStationText}" TextWrapping="Wrap" Foreground="#40536A"/>
+          </StackPanel>
+          <StackPanel x:Name="OverviewSelectionFields" Visibility="Collapsed">
+           <TextBlock x:Name="SelectedStationNameText" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap"/>
+           <TextBlock Text="{DynamicResource 操作页.总览当前状态标签}" Foreground="#596B7D" Margin="0,8,0,3"/>
+           <TextBlock x:Name="SelectedStationStateText" FontWeight="SemiBold" TextWrapping="Wrap"/>
+           <TextBlock x:Name="SelectedStationStepLabelText" Foreground="#596B7D" Margin="0,8,0,3"/>
+           <TextBlock x:Name="SelectedStationStepText" FontWeight="SemiBold" TextWrapping="Wrap"/>
+           <TextBlock Text="{DynamicResource 操作页.总览等待反馈标签}" Foreground="#596B7D" Margin="0,8,0,3"/>
+           <TextBlock x:Name="SelectedStationWaitText" FontWeight="SemiBold" TextWrapping="Wrap"/>
+           <TextBlock Text="{DynamicResource 操作页.工位下一步建议}" Foreground="#596B7D" Margin="0,8,0,3"/>
+           <TextBlock x:Name="SelectedStationNextText" FontWeight="SemiBold" TextWrapping="Wrap"/>
+           <Expander Header="{DynamicResource 操作页.总览完整详情}" Margin="0,8,0,0">
+            <TextBlock x:Name="SelectedStationText" TextWrapping="Wrap" Foreground="#40536A" Margin="0,4,0,0"/>
+           </Expander>
+          </StackPanel>
+         </StackPanel>
+        </ScrollViewer>
+        <WrapPanel Grid.Row="1" Margin="0,8,0,0">
+         <Button x:Name="SelectedFlowButton" Content="{DynamicResource 操作页.查看流程}" Click="OpenFlow" Margin="0,0,8,0"/>
+         <Button x:Name="SelectedReasonButton" Content="{DynamicResource 操作页.查看原因}" Click="OpenReason" Margin="0,0,8,0"/>
+         <Button x:Name="SelectedInputButton" Content="{DynamicResource 操作页.核对输入}" Click="OpenStationInput" Margin="0"/>
+        </WrapPanel>
+       </Grid>
+      </Border>
+     </Expander>
     </StackPanel>
    </Border>
-   <TextBlock x:Name="EmptyText" Grid.Row="1" Foreground="#596B7D" TextWrapping="Wrap" Margin="5,6"/>
-   <Grid x:Name="OverviewWorkspace" Grid.Row="2" SizeChanged="OverviewWorkspace_SizeChanged">
-    <Grid.ColumnDefinitions><ColumnDefinition x:Name="OverviewListColumn" Width="3*"/><ColumnDefinition x:Name="OverviewGapColumn" Width="10"/><ColumnDefinition x:Name="OverviewDetailColumn" Width="2*"/></Grid.ColumnDefinitions>
-    <Grid.RowDefinitions><RowDefinition x:Name="OverviewListRow" Height="*"/><RowDefinition x:Name="OverviewGapRow" Height="0"/><RowDefinition x:Name="OverviewDetailRow" Height="0"/></Grid.RowDefinitions>
-    <Border Background="White" BorderBrush="#D9E0E8" BorderThickness="1" CornerRadius="6" Padding="10">
-     <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-      <TextBlock Text="{DynamicResource 操作页.总览工位列表标题}" FontSize="16" FontWeight="SemiBold" Foreground="#26384D" Margin="2,0,0,10"/>
-      <ListView x:Name="StationTable" Grid.Row="1" SelectionChanged="StationTable_SelectionChanged" ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Auto">
-       <ListView.Resources><Style TargetType="TextBlock"><Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}"/></Style></ListView.Resources>
-       <ListView.View><GridView AllowsColumnReorder="False">
-        <GridViewColumn Header="{DynamicResource 操作页.总览列工位}" Width="130" DisplayMemberBinding="{Binding [0]}"/>
-        <GridViewColumn Header="{DynamicResource 操作页.总览列状态}" Width="135" DisplayMemberBinding="{Binding [1]}"/>
-        <GridViewColumn Header="{DynamicResource 操作页.总览列步骤}" Width="145" DisplayMemberBinding="{Binding [2]}"/>
-        <GridViewColumn Header="{DynamicResource 操作页.总览列等待}" Width="125" DisplayMemberBinding="{Binding [3]}"/>
-        <GridViewColumn Header="{DynamicResource 操作页.总览列质量}" Width="125" DisplayMemberBinding="{Binding [4]}"/>
-       </GridView></ListView.View>
-      </ListView>
-     </Grid>
-    </Border>
-    <Border x:Name="OverviewDetailsCard" Grid.Column="2" Background="White" BorderBrush="#D9E0E8" BorderThickness="1" CornerRadius="6" Padding="14">
-     <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-      <TextBlock Text="{DynamicResource 操作页.总览工位详情标题}" FontSize="16" FontWeight="SemiBold" Foreground="#26384D" Margin="0,0,0,10"/>
-      <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+
+   <Border x:Name="AlertBanner" Style="{StaticResource 内容边框}" MinHeight="47" Padding="12,6" Margin="0,11,0,0">
+    <DockPanel>
+     <Button x:Name="OpenAlarmsButton" DockPanel.Dock="Right" Content="{DynamicResource 操作页.查看报警}"
+             Click="Alarms_Click" Margin="10,0,0,0" VerticalAlignment="Center"/>
+     <Border x:Name="AlertBadge" CornerRadius="3" Padding="7,3" HorizontalAlignment="Left" VerticalAlignment="Center"
+             ToolTip="{Binding Text, ElementName=AlertText}">
+      <TextBlock x:Name="AlertText" FontSize="11" MaxHeight="16" ClipToBounds="True" TextTrimming="CharacterEllipsis"/>
+     </Border>
+    </DockPanel>
+   </Border>
+
+   <Expander x:Name="StartupPathExpander" Header="{DynamicResource 操作页.整机启动路径}"
+             Background="#F8FAFC" BorderBrush="#D9E4EE" BorderThickness="1" Padding="11,6" Margin="0,11,0,0">
+    <StackPanel Margin="3,0">
+     <Grid>
+      <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="8"/><ColumnDefinition/><ColumnDefinition Width="8"/><ColumnDefinition/></Grid.ColumnDefinitions>
+      <Border Style="{StaticResource StartupPhaseStyle}">
        <StackPanel>
-        <StackPanel x:Name="OverviewSelectionMessage">
-         <TextBlock Text="{DynamicResource 操作页.总览选择工位提示}" TextWrapping="Wrap" Foreground="#596B7D">
-          <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding Text, ElementName=SelectedStationText}" Value=""><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
-         </TextBlock>
-         <TextBlock Text="{Binding Text, ElementName=SelectedStationText}" TextWrapping="Wrap" FontSize="14" Foreground="#40536A"/>
-        </StackPanel>
-        <StackPanel x:Name="OverviewSelectionFields" Visibility="Collapsed">
-         <TextBlock x:Name="SelectedStationNameText" FontSize="16" FontWeight="SemiBold" Foreground="#26384D" TextWrapping="Wrap"/>
-         <TextBlock Text="{DynamicResource 操作页.总览当前状态标签}" Foreground="#596B7D" Margin="0,12,0,3"/>
-         <TextBlock x:Name="SelectedStationStateText" FontWeight="SemiBold" Foreground="#26384D" TextWrapping="Wrap"/>
-         <TextBlock x:Name="SelectedStationStepLabelText" Foreground="#596B7D" Margin="0,12,0,3"/>
-         <TextBlock x:Name="SelectedStationStepText" FontWeight="SemiBold" Foreground="#26384D" TextWrapping="Wrap"/>
-         <TextBlock Text="{DynamicResource 操作页.总览等待反馈标签}" Foreground="#596B7D" Margin="0,12,0,3"/>
-         <TextBlock x:Name="SelectedStationWaitText" FontWeight="SemiBold" Foreground="#26384D" TextWrapping="Wrap"/>
-         <TextBlock Text="{DynamicResource 操作页.工位下一步建议}" Foreground="#596B7D" Margin="0,12,0,3"/>
-         <TextBlock x:Name="SelectedStationNextText" FontWeight="SemiBold" Foreground="#26384D" TextWrapping="Wrap"/>
-         <Expander Header="{DynamicResource 操作页.总览完整详情}" Margin="0,12,0,0">
-          <TextBlock x:Name="SelectedStationText" TextWrapping="Wrap" Foreground="#40536A" Margin="0,6,0,0"/>
-         </Expander>
-        </StackPanel>
+        <TextBlock Text="{DynamicResource 操作页.设备准备}" Foreground="#526B82" TextWrapping="Wrap"/>
+        <TextBlock x:Name="StartupPreparationText" TextWrapping="Wrap" FontWeight="SemiBold" Margin="0,4,0,0"/>
        </StackPanel>
-      </ScrollViewer>
-      <WrapPanel Grid.Row="2" Margin="0,10,0,0">
-       <Button x:Name="SelectedFlowButton" Content="{DynamicResource 操作页.查看流程}" Click="OpenFlow" Padding="10,4" Margin="0,0,8,4"/>
-       <Button x:Name="SelectedReasonButton" Content="{DynamicResource 操作页.查看原因}" Click="OpenReason" Padding="10,4" Margin="0,0,8,4"/>
-       <Button x:Name="SelectedInputButton" Content="{DynamicResource 操作页.核对输入}" Click="OpenStationInput" Padding="10,4" Margin="0,0,0,4"/>
-      </WrapPanel>
+      </Border>
+      <Border Grid.Column="2" Style="{StaticResource StartupPhaseStyle}">
+       <StackPanel>
+        <TextBlock Text="{DynamicResource 操作页.查看启动条件}" Foreground="#526B82" TextWrapping="Wrap"/>
+        <TextBlock x:Name="StartupAdmissionText" TextWrapping="Wrap" FontWeight="SemiBold" Margin="0,4,0,0"/>
+       </StackPanel>
+      </Border>
+      <Border Grid.Column="4" Style="{StaticResource StartupPhaseStyle}">
+       <StackPanel>
+        <TextBlock Text="{DynamicResource 操作页.启动入口}" Foreground="#526B82" TextWrapping="Wrap"/>
+        <TextBlock Text="{DynamicResource 操作页.在顶部启动}" TextWrapping="Wrap" FontWeight="SemiBold" Margin="0,4,0,0"/>
+       </StackPanel>
+      </Border>
      </Grid>
-    </Border>
-   </Grid>
-  </Grid>
-  <!-- 保留旧控件名以兼容检查；运行统计不占用操作员总览。 -->
-  <Grid x:Name="AggregateMetrics" Grid.Row="2" Visibility="Collapsed"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-   <Border Style="{StaticResource 内容边框}" Padding="16"><StackPanel><TextBlock Text="{DynamicResource 操作页.本次完成}" FontWeight="SemiBold"/><TextBlock x:Name="CompletedText" FontSize="30" Foreground="#2375D1" Margin="0,7,0,0"/></StackPanel></Border>
-   <Border Grid.Column="2" Style="{StaticResource 内容边框}" Padding="16"><StackPanel><TextBlock Text="{DynamicResource 操作页.当前周期}" FontWeight="SemiBold"/><TextBlock x:Name="CycleText" FontSize="30" Foreground="#2375D1" Margin="0,7,0,0"/></StackPanel></Border>
-  </Grid>
-  <!-- 报警区域按当前记录状态切换中性、正常和提醒颜色。 -->
-  <Border x:Name="AlertBanner" Grid.Row="3" Background="#FFF8E9" BorderBrush="#F0D396" BorderThickness="1" CornerRadius="6" Padding="10" Margin="0,10,0,0"><DockPanel>
-   <Button DockPanel.Dock="Right" Content="{DynamicResource 操作页.查看当前报警}" Click="Alarms_Click"/>
-   <StackPanel><TextBlock Text="{DynamicResource 操作页.当前提醒}" FontWeight="SemiBold"/><TextBlock x:Name="AlertText" TextWrapping="Wrap" Margin="0,4,8,0"/></StackPanel>
-  </DockPanel></Border>
- </Grid>
+     <DockPanel Margin="0,8,0,0">
+      <Button DockPanel.Dock="Right" Content="{DynamicResource 操作页.查看启动条件}" Click="OpenStartConditions_Click" Margin="8,0,0,0"/>
+      <StackPanel VerticalAlignment="Center">
+       <TextBlock x:Name="SourceText" Foreground="#596B7D" FontSize="11" TextWrapping="Wrap"/>
+       <TextBlock x:Name="SampleText" Foreground="#596B7D" FontSize="11" TextWrapping="Wrap" Margin="0,3,0,0"/>
+      </StackPanel>
+     </DockPanel>
+    </StackPanel>
+   </Expander>
+
+   <!-- 操作员总览不显示生产统计。 -->
+   <Grid x:Name="AggregateMetrics" Visibility="Collapsed"/>
+  </StackPanel>
+ </ScrollViewer>
 </UserControl>

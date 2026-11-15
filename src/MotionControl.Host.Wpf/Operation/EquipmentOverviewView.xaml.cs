@@ -1,8 +1,10 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Media;
 using System.Windows.Threading;
 using MotionControl.Framework.Contracts.Flow;
@@ -44,20 +46,26 @@ namespace MotionControl.Host.Wpf.Operation
         private string _automaticStartBlockReason;
         /// <summary>正在读取当前自动启动条件。</summary>
         private bool _automaticStartReadinessChecking;
-        /// <summary>没有报警记录时使用的清晰状态配色。</summary>
-        private static readonly Brush ClearAlertBackground = new SolidColorBrush(Color.FromRgb(240, 247, 244));
-        /// <summary>没有报警记录时使用的边框配色。</summary>
-        private static readonly Brush ClearAlertBorder = new SolidColorBrush(Color.FromRgb(182, 220, 199));
-        /// <summary>报警状态未知时使用的中性配色。</summary>
-        private static readonly Brush UnknownAlertBackground = new SolidColorBrush(Color.FromRgb(243, 246, 250));
-        /// <summary>报警状态未知时使用的边框配色。</summary>
-        private static readonly Brush UnknownAlertBorder = new SolidColorBrush(Color.FromRgb(217, 224, 232));
-        /// <summary>存在报警记录时使用的提示配色。</summary>
-        private static readonly Brush ActiveAlertBackground = new SolidColorBrush(Color.FromRgb(255, 248, 233));
-        /// <summary>存在报警记录时使用的边框配色。</summary>
-        private static readonly Brush ActiveAlertBorder = new SolidColorBrush(Color.FromRgb(240, 211, 150));
-        /// <summary>自动启动条件未满足时使用的提示色，区别于停机报警状态。</summary>
-        private static readonly Brush StartBlockedBrush = new SolidColorBrush(Color.FromRgb(132, 91, 10));
+        /// <summary>整机运行时的标记与配色。</summary>
+        private static readonly (string Symbol, Brush Accent, Brush Fill, Brush Text) RunningAppearance =
+            ("✓", new SolidColorBrush(Color.FromRgb(56, 152, 115)),
+                new SolidColorBrush(Color.FromRgb(229, 243, 235)), new SolidColorBrush(Color.FromRgb(53, 130, 94)));
+        /// <summary>有实测停机报警或读取失败时的标记与配色。</summary>
+        private static readonly (string Symbol, Brush Accent, Brush Fill, Brush Text) FaultAppearance =
+            ("!", new SolidColorBrush(Color.FromRgb(213, 91, 91)),
+                new SolidColorBrush(Color.FromRgb(251, 232, 230)), new SolidColorBrush(Color.FromRgb(170, 62, 62)));
+        /// <summary>有前置缺项或未确认反馈时的标记与配色。</summary>
+        private static readonly (string Symbol, Brush Accent, Brush Fill, Brush Text) WarningAppearance =
+            ("!", new SolidColorBrush(Color.FromRgb(213, 162, 60)),
+                new SolidColorBrush(Color.FromRgb(255, 240, 199)), new SolidColorBrush(Color.FromRgb(150, 104, 35)));
+        /// <summary>整机处于过渡或待启动状态时的标记与配色。</summary>
+        private static readonly (string Symbol, Brush Accent, Brush Fill, Brush Text) InformationAppearance =
+            ("i", new SolidColorBrush(Color.FromRgb(106, 142, 175)),
+                new SolidColorBrush(Color.FromRgb(230, 240, 251)), new SolidColorBrush(Color.FromRgb(40, 103, 166)));
+        /// <summary>暂无报警记录时使用的中性配色。</summary>
+        private static readonly Brush NoAlarmBackground = new SolidColorBrush(Color.FromRgb(237, 241, 245));
+        /// <summary>暂无报警记录时使用的中性文字色。</summary>
+        private static readonly Brush NoAlarmForeground = new SolidColorBrush(Color.FromRgb(98, 116, 137));
         /// <summary>仅独立预览明确传入的示例，不会在正常 Host 自动补入。</summary>
         private OperationSnapshot _preview;
         /// <summary>只在本页可见时刷新软件状态。</summary>
@@ -228,7 +236,10 @@ namespace MotionControl.Host.Wpf.Operation
                 var item = key == null ? null : StationTable.Items.OfType<ListBoxItem>().FirstOrDefault(existing => Equals(existing.Tag, key));
                 if (item == null)
                 {
-                    item = new ListViewItem { MinHeight = 44, Padding = new Thickness(8), FontSize = 14 };
+                    item = new ListViewItem
+                    {
+                        ContentTemplate = (DataTemplate)StationTable.FindResource("StationCardTemplate")
+                    };
                     StationTable.Items.Insert(index, item);
                 }
                 else if (StationTable.Items.IndexOf(item) != index)
@@ -239,9 +250,15 @@ namespace MotionControl.Host.Wpf.Operation
                 item.Tag = key;
                 item.DataContext = station;
                 item.ToolTip = description + "\n\n" + DescribeStationEvidence(station);
-                // 质量结论放在单元格首位，完整的来源与采样说明保留在工位详情中。
+                bool showWait = station.StatusReadError != null
+                    || station.IndependentState == StationOperationState.Waiting
+                    || station.IndependentState == StationOperationState.WaitingReset
+                    || station.WaitItems?.Any(value => value != null && value.Satisfied != true) == true;
+                var badge = StationBadgeColors(station, connectionLost);
+                // 卡片只展开当前等待或异常，步骤与完整证据仍由已选工位详情展示。
                 item.Content = new[] { station.Name, state, T(OperationUi.StepLabelKey(snapshot.State, station)) + "：" + step, wait,
-                    T(station.StatusReadError == null ? "未提供" : "总览读取失败") };
+                    T(station.StatusReadError == null ? "未提供" : "总览读取失败"),
+                    showWait ? wait : string.Empty, badge.Background, badge.Foreground };
                 if (key != null && Equals(key, _selectedStationKey)) StationTable.SelectedItem = item;
             }
             while (StationTable.Items.Count > snapshot.Stations.Count) StationTable.Items.RemoveAt(StationTable.Items.Count - 1);
@@ -250,6 +267,27 @@ namespace MotionControl.Host.Wpf.Operation
                 StationTable.SelectedIndex = 0;
             _updatingStationTable = false;
             StationTable_SelectionChanged(null, null);
+        }
+
+        /// <summary>根据工位提供的独立状态上色；读取失败与未提供状态均保留原本的文字反馈。</summary>
+        private static (string Background, string Foreground) StationBadgeColors(StationOverviewData station, bool connectionLost)
+        {
+            if (connectionLost) return ("#EDF1F5", "#627489");
+            if (station.StatusReadError != null || station.IndependentState == StationOperationState.WaitingReset)
+                return ("#FBE8E6", "#AA3E3E");
+            switch (station.IndependentState)
+            {
+                case StationOperationState.Running:
+                case StationOperationState.Completed:
+                    return ("#E4F4E9", "#27744F");
+                case StationOperationState.Waiting:
+                case StationOperationState.Stopped:
+                    return ("#FFF0C7", "#966823");
+                case StationOperationState.Paused:
+                    return ("#E6F0FB", "#2867A6");
+                default:
+                    return ("#EDF1F5", "#627489");
+            }
         }
 
         /// <summary>确认定位操作仍属于总览当前显示的任务运行会话。</summary>
@@ -373,20 +411,6 @@ namespace MotionControl.Host.Wpf.Operation
         /// <summary>定时仅采样内存状态，不读取卡 SDK。</summary>
         private void TimerTick(object sender, EventArgs e) { RefreshDisplay(); }
 
-        /// <summary>宽屏并排显示工位和详情；窄屏按工位列表、详情的顺序排列。</summary>
-        private void OverviewWorkspace_SizeChanged(object sender, SizeChangedEventArgs e)
-        {
-            bool narrow = e.NewSize.Width < 900;
-            if ((Grid.GetColumn(OverviewDetailsCard) == 0) == narrow) return;
-            OverviewListColumn.Width = new GridLength(narrow ? 1 : 3, GridUnitType.Star);
-            OverviewGapColumn.Width = new GridLength(narrow ? 0 : 10);
-            OverviewDetailColumn.Width = narrow ? new GridLength(0) : new GridLength(2, GridUnitType.Star);
-            OverviewListRow.Height = new GridLength(narrow ? 2 : 1, GridUnitType.Star);
-            OverviewGapRow.Height = new GridLength(narrow ? 10 : 0);
-            OverviewDetailRow.Height = narrow ? new GridLength(3, GridUnitType.Star) : new GridLength(0);
-            Grid.SetColumn(OverviewDetailsCard, narrow ? 0 : 2);
-            Grid.SetRow(OverviewDetailsCard, narrow ? 2 : 0);
-        }
         /// <summary>展示当前工位动作、等待和报警；两种流程使用各自真实来源。</summary>
         public void RefreshDisplay()
         {
@@ -494,15 +518,12 @@ namespace MotionControl.Host.Wpf.Operation
             bool startChecking = displayState == MachineRunState.Ready && _automaticStartReadinessChecking;
             bool startBlocked = displayState == MachineRunState.Ready && !startChecking
                 && !string.IsNullOrWhiteSpace(_automaticStartBlockReason);
+            bool waitingForTask = taskNotLoaded && !activeOperation && !startChecking && !startBlocked
+                && (displayState == MachineRunState.ResetRequired || displayState == MachineRunState.Ready);
             MachineStateText.Text = T(snapshotFailed ? "状态读取失败" : clearing && !connectionLost && displayState != MachineRunState.Alarmed ? "设备清料中" : recoveryHeadline ? "恢复信息未确认" : startBlocked ? "启动条件未满足"
-                : startChecking ? "正在检查启动条件" : OperationUi.StateKey(displayState));
-            Brush stateBrush = recoveryHeadline || startBlocked
-                ? StartBlockedBrush
-                : OperationUi.StateBrush(displayState);
-            MachineStateText.Foreground = stateBrush;
-            var border = stateBrush.Clone(); border.Opacity = 0.32; StatusBanner.BorderBrush = border;
-            var background = stateBrush.Clone(); background.Opacity = 0.06; StatusBanner.Background = background;
-            SourceText.Text = T(connectionLost ? "控制器状态未确认" : snapshot.IsPreview ? "离线页面示例" : "状态来源：设备运行数据");
+                : startChecking ? "正在检查启动条件" : waitingForTask ? "设备流程待读取" : OperationUi.StateKey(displayState));
+            SourceText.Text = T(connectionLost ? "控制器状态未确认" : snapshot.IsPreview ? "离线页面示例"
+                : snapshot.HasRuntime ? "状态来源：设备运行数据" : "状态来源未提供");
             SampleText.Text = T("软件状态采样") + " · " + snapshot.SampledAt.ToString("yyyy-MM-dd HH:mm:ss");
             if (recoveryBlocked) safetySummary = T("恢复信息未确认") + "：" + (recoveryReason.Length > 180 ? recoveryReason.Substring(0, 180) + "…" : recoveryReason) + (string.IsNullOrWhiteSpace(safetySummary) ? string.Empty : "\n" + safetySummary);
             SafetySummaryText.ToolTip = recoveryReason;
@@ -513,8 +534,13 @@ namespace MotionControl.Host.Wpf.Operation
             bool? preparationNeeded = !connectionLost && !snapshotFailed
                 ? ReadPreparationRequired(runtime, session, snapshot.ControlOwner, taskIdentityKnown, taskSessionIdentity) : null;
             bool preparationRequired = preparationNeeded == true && !activeOperation;
+            StartupPreparationText.Text = T(preparationNeeded == true ? "需要设备准备"
+                : preparationNeeded == false ? "无待准备项" : "未提供");
+            StartupAdmissionText.Text = startChecking ? T("正在检查启动条件")
+                : startBlocked ? _automaticStartBlockReason : T("启动时复核");
             NextActionText.Text = connectionLost ? T("控制器断开后请核对状态") : startBlocked ? _automaticStartBlockReason
                 : startChecking ? T("正在检查启动条件")
+                : waitingForTask ? T("请在工位运行读取当前设备流程")
                 : showTask && snapshot.Stations.Count == 0 && displayState != MachineRunState.Alarmed && displayState != MachineRunState.Paused && displayState != MachineRunState.Stopped ? T("任务入口操作提示")
                 : T(_isCardConnected && noNamedAxes
                     ? "先配置设备轴映射再进行手动调试"
@@ -542,13 +568,15 @@ namespace MotionControl.Host.Wpf.Operation
             bool axisActionRequired = !snapshotFailed && startBlocked
                 && _automaticStartBlockReason.IndexOf("逻辑轴", StringComparison.OrdinalIgnoreCase) >= 0;
             bool preparationActionAvailable = preparationRequired && !noNamedAxes;
-            AutomaticStartActionButton.Content = T(preparationActionAvailable ? "设备准备" : "打开轴手动");
-            AutomaticStartActionButton.Tag = preparationActionAvailable ? "设备准备" : "轴手动";
+            bool showConnectionDetails = !snapshotFailed && _preview == null
+                && (connectionLost || (_connectionStatusKnown && (!_isCardConnected || noNamedAxes)));
+            AutomaticStartActionButton.Content = T(preparationActionAvailable ? "设备准备" : axisActionRequired ? "打开轴手动" : "查看启动条件");
+            AutomaticStartActionButton.Tag = preparationActionAvailable ? "设备准备" : axisActionRequired ? "轴手动" : "启动条件";
             AutomaticStartActionButton.Visibility = string.IsNullOrWhiteSpace(safetySummary)
-                && !activeOperation && displayState != MachineRunState.Alarmed && (preparationActionAvailable || axisActionRequired)
+                && !activeOperation && displayState != MachineRunState.Alarmed
+                && (preparationActionAvailable || axisActionRequired || startBlocked && !noNamedAxes)
                 ? Visibility.Visible : Visibility.Collapsed;
-            ConnectionStatusPanel.Visibility = snapshotFailed || _preview != null || (_isCardConnected && !noNamedAxes)
-                ? Visibility.Collapsed : Visibility.Visible;
+            ConnectionStatusPanel.Visibility = showConnectionDetails ? Visibility.Visible : Visibility.Collapsed;
             ConnectionStateText.Text = T(_isCardConnected ? "设备轴映射未完成" : "控制卡未连接");
             ConnectionGuidanceText.Text = T(_isCardConnected ? "先配置设备轴映射再进行手动调试" : "请检查设备连接后查看工位状态");
             ConnectionDetailText.Text = _isCardConnected && noNamedAxes
@@ -556,7 +584,16 @@ namespace MotionControl.Host.Wpf.Operation
                 : string.IsNullOrWhiteSpace(_connectionStatusMessage)
                     ? T("打开轴映射查看连接原因")
                     : _connectionStatusMessage;
-            AggregateMetrics.Visibility = Visibility.Collapsed;
+            var appearance = snapshotFailed || displayState == MachineRunState.Alarmed ? FaultAppearance
+                : recoveryHeadline || startBlocked || waitingForTask || !snapshot.HasRuntime || showConnectionDetails
+                    || preparationRequired || displayState == MachineRunState.ResetRequired || displayState == MachineRunState.Stopped
+                    ? WarningAppearance : displayState == MachineRunState.Running ? RunningAppearance : InformationAppearance;
+            StatusAccent.Background = appearance.Accent;
+            StatusMark.Background = appearance.Fill;
+            StatusMarkText.Foreground = appearance.Text;
+            StatusMarkText.Text = appearance.Symbol;
+            UpdateStatusAction(displayState, showConnectionDetails, waitingForTask, clearing);
+
             TaskRunPanel.Visibility = showTask && (snapshot.Stations.Count == 0 || snapshot.StationReadError != null)
                 ? Visibility.Visible : Visibility.Collapsed;
             TaskRunStatusText.Text = connectionLost ? T("总览数据未知")
@@ -564,32 +601,30 @@ namespace MotionControl.Host.Wpf.Operation
                 : taskOwner && !taskIdentityKnown && (taskIdentityReadError != null || snapshot.StationReadError != null)
                     ? T("工位状态读取失败") + "：" + (taskIdentityReadError ?? snapshot.StationReadError).Message
                 : recoveryBlocked ? T("恢复未确认工位数据未知")
-                : taskNotLoaded ? T("任务未读取请先读取")
+                : taskNotLoaded ? T("尚未读取设备流程暂无工位状态")
                 : taskOwner && !taskIdentityKnown ? T("任务会话身份待确认")
                 : snapshot.StationReadError != null ? T("工位状态读取失败") + "：" + snapshot.StationReadError.Message
                 : T(!taskLoaded.HasValue ? "任务会话状态待查看"
                     : taskLoaded.Value ? "任务已读取，暂无工位状态" : "任务未读取请先读取");
             TaskRunStatusText.ToolTip = snapshot.StationReadError?.ToString();
 
-            EmptyText.Text = connectionLost ? T("控制器状态未确认") : snapshot.Stations.Count == 0 && !taskOwner
-                ? T(!snapshot.HasRuntime ? "尚无运行时，请先检查控制卡连接"
-                    : snapshot.ControlOwner == MachineControlOwner.None ? "当前未启用自动运行" : "未配置自动工位") : "";
-            EmptyText.Visibility = snapshot.Stations.Count == 0 && !taskOwner ? Visibility.Visible : Visibility.Collapsed;
-            StationTable.Visibility = connectionLost ? Visibility.Collapsed : Visibility.Visible;
             UpdateStationTable(snapshot, connectionLost, runtime, connectionLost ? null : session,
                 taskIdentityKnown, taskSessionIdentity, taskNotLoaded);
             if (connectionLost) SelectedStationText.Text = T("总览工位步骤与输入未知");
+            bool hasStations = !connectionLost && StationTable.HasItems;
+            UpdateStationStatusPanel(snapshot, connectionLost, hasStations, taskOwner, taskIdentityKnown);
+            OpenAlarmsButton.Visibility = displayState == MachineRunState.Alarmed ? Visibility.Collapsed : Visibility.Visible;
             if (!snapshot.HasRuntime || (connectionLost && snapshot.Alarms.Count == 0))
             {
                 AlertText.Text = T("未读取报警状态");
-                AlertBanner.Background = UnknownAlertBackground;
-                AlertBanner.BorderBrush = UnknownAlertBorder;
+                AlertBadge.Background = WarningAppearance.Fill;
+                AlertText.Foreground = WarningAppearance.Text;
             }
             else if (snapshot.Alarms.Count == 0)
             {
                 AlertText.Text = T(recoveryBlocked ? "当前会话无报警恢复仍未确认" : "当前无报警");
-                AlertBanner.Background = recoveryBlocked ? UnknownAlertBackground : ClearAlertBackground;
-                AlertBanner.BorderBrush = recoveryBlocked ? UnknownAlertBorder : ClearAlertBorder;
+                AlertBadge.Background = recoveryBlocked ? WarningAppearance.Fill : NoAlarmBackground;
+                AlertText.Foreground = recoveryBlocked ? WarningAppearance.Text : NoAlarmForeground;
             }
             else
             {
@@ -607,9 +642,79 @@ namespace MotionControl.Host.Wpf.Operation
 
                 AlertText.Text = summary + (string.IsNullOrWhiteSpace(details) ? string.Empty : "\n" + details);
                 if (connectionLost) AlertText.Text += "\n" + T("断连报警状态未知");
-                AlertBanner.Background = connectionLost ? UnknownAlertBackground : ActiveAlertBackground;
-                AlertBanner.BorderBrush = connectionLost ? UnknownAlertBorder : ActiveAlertBorder;
+                AlertBadge.Background = connectionLost ? WarningAppearance.Fill : FaultAppearance.Fill;
+                AlertText.Foreground = connectionLost ? WarningAppearance.Text : FaultAppearance.Text;
             }
+        }
+
+        /// <summary>首屏操作只导航到当前设备状态对应的只读诊断或准备页面。</summary>
+        private void UpdateStatusAction(MachineRunState? state, bool showConnectionDetails, bool waitingForTask, bool clearing)
+        {
+            string target = null;
+            string caption = null;
+            if (state == MachineRunState.Alarmed)
+            {
+                target = "当前报警";
+                caption = "查看当前报警";
+            }
+            else if (AutomaticStartActionButton.Visibility == Visibility.Collapsed && SafetySummaryPanel.Visibility == Visibility.Collapsed)
+            {
+                if (showConnectionDetails)
+                {
+                    target = "轴映射配置";
+                    caption = "打开轴映射";
+                }
+                else if (waitingForTask || state == MachineRunState.Paused || state == MachineRunState.Pausing || state == MachineRunState.Stopped)
+                {
+                    target = "工位运行";
+                    caption = "查看工位运行";
+                }
+                else if (clearing || state == MachineRunState.Preparing)
+                {
+                    target = "设备准备";
+                    caption = "查看准备进度";
+                }
+                else if (state != MachineRunState.Running)
+                {
+                    target = "启动条件";
+                    caption = "查看启动条件";
+                }
+            }
+            StatusActionButton.Tag = target;
+            StatusActionButton.Content = caption == null ? null : T(caption);
+            StatusActionButton.Visibility = target == null ? Visibility.Collapsed : Visibility.Visible;
+        }
+
+        /// <summary>只汇总已确认工位；空态、断连及读取异常各自使用实际的原因。</summary>
+        private void UpdateStationStatusPanel(OperationSnapshot snapshot, bool connectionLost, bool hasStations,
+            bool taskOwner, bool taskIdentityKnown)
+        {
+            bool feedbackKnown = snapshot.HasRuntime && !connectionLost && snapshot.StationReadError == null
+                && (!taskOwner || taskIdentityKnown);
+            string countText = T("工位反馈未确认");
+            if (feedbackKnown)
+            {
+                var stations = snapshot.Stations;
+                var entries = new List<string> { string.Format(T("{0} 个工位"), stations.Count) };
+                int running = stations.Count(item => item.StatusReadError == null && item.IndependentState == StationOperationState.Running);
+                int waiting = stations.Count(item => item.StatusReadError == null && item.IndependentState == StationOperationState.Waiting);
+                int attention = stations.Count(item => item.StatusReadError != null || item.IndependentState == StationOperationState.WaitingReset);
+                if (running > 0) entries.Add(string.Format(T("运行 {0}"), running));
+                if (waiting > 0) entries.Add(string.Format(T("等待 {0}"), waiting));
+                if (attention > 0) entries.Add(string.Format(T("需处理 {0}"), attention));
+                countText = string.Join(" · ", entries);
+            }
+            StationCountText.Text = countText;
+            EmptyText.Text = connectionLost ? T("控制器状态未确认")
+                : snapshot.StationReadError != null ? T("工位状态读取失败") + "：" + snapshot.StationReadError.Message
+                : !snapshot.HasRuntime ? T("尚无运行时，请先检查控制卡连接")
+                : snapshot.ControlOwner == MachineControlOwner.None ? T("当前未启用自动运行") : T("未配置自动工位");
+            EmptyText.Visibility = !hasStations && TaskRunPanel.Visibility == Visibility.Collapsed
+                ? Visibility.Visible : Visibility.Collapsed;
+            StationTable.Visibility = hasStations ? Visibility.Visible : Visibility.Collapsed;
+            AllStationsButton.Visibility = hasStations ? Visibility.Visible : Visibility.Collapsed;
+            OverviewDetailsExpander.Visibility = hasStations ? Visibility.Visible : Visibility.Collapsed;
+            if (!hasStations) OverviewDetailsExpander.IsExpanded = false;
         }
         /// <summary>会话失效时只读取本 Runtime 保存的报警记录，不采集工位或等待输入。</summary>
         private static OperationSnapshot ReadUnavailableSnapshot(MachineRuntime runtime)
@@ -704,6 +809,22 @@ namespace MotionControl.Host.Wpf.Operation
             if (ReadNavigationStation(key, out _) != null)
                 NavigationRequested?.Invoke(this, new OperatorNavigationEventArgs("工位运行", key));
         }
+        /// <summary>单击卡片直接打开真实工位；失效的快照仍由共同入口拦截。</summary>
+        private void OpenStationCard_Click(object sender, RoutedEventArgs e)
+        {
+            var item = ItemsControl.ContainerFromElement(StationTable, (Button)sender) as ListViewItem;
+            if (!(item?.DataContext is StationOverviewData station)) return;
+            StationTable.SelectedItem = item;
+            string key = string.IsNullOrEmpty(station.Id) ? station.Name : station.Id;
+            if (ReadNavigationStation(key, out _) != null)
+                NavigationRequested?.Invoke(this, new OperatorNavigationEventArgs("工位运行", key));
+        }
+
+        /// <summary>打开同一套只读启动条件，沿用准备页的反馈和来源检查。</summary>
+        private void OpenStartConditions_Click(object sender, RoutedEventArgs e)
+        {
+            NavigationRequested?.Invoke(this, new OperatorNavigationEventArgs("启动条件"));
+        }
         /// <summary>没有结构化等待证据时明确说明，不从名称推断资源持有人。</summary>
         private void OpenReason(object sender, RoutedEventArgs e)
         {
@@ -795,14 +916,15 @@ namespace MotionControl.Host.Wpf.Operation
         }
         /// <summary>进入当前报警，不执行复位。</summary>
         private void Alarms_Click(object sender, RoutedEventArgs e) { NavigationRequested?.Invoke(this, new OperatorNavigationEventArgs("当前报警")); }
-        /// <summary>打开真实任务运行页，不自动读取任务或启动设备。</summary>
+        /// <summary>查看恢复诊断或真实工位状态，不自动读取任务或启动设备。</summary>
         private void OpenSafetyDiagnostics_Click(object sender, RoutedEventArgs e)
         { NavigationRequested?.Invoke(this, new OperatorNavigationEventArgs(
             !string.IsNullOrWhiteSpace(_runtime?.RecoveryBlockReason) ? "设备准备" : "工位运行")); }
+        /// <summary>查看当前控制入口的完整工位列表。</summary>
         private void OpenTaskRun_Click(object sender, RoutedEventArgs e)
         { NavigationRequested?.Invoke(this, new OperatorNavigationEventArgs("工位运行")); }
         /// <summary>按当前快捷入口的实际目标导航；点击时重新确认提示和目标未发生变化。</summary>
-        private void OpenAxisManual_Click(object sender, RoutedEventArgs e)
+        private void OpenStatusAction_Click(object sender, RoutedEventArgs e)
         {
             var button = sender as Button;
             string requestedPage = button?.Tag as string;
@@ -811,11 +933,25 @@ namespace MotionControl.Host.Wpf.Operation
             if (button.Visibility != Visibility.Visible || !Equals(button.Tag, requestedPage)) return;
             NavigationRequested?.Invoke(this, new OperatorNavigationEventArgs(requestedPage));
         }
-        /// <summary>跳转到轴映射页查看控制卡连接参数和失败原因，不执行连接或运动。</summary>
-        private void ConnectionSettings_Click(object sender, RoutedEventArgs e)
-        { NavigationRequested?.Invoke(this, new OperatorNavigationEventArgs("轴映射配置")); }
         /// <summary>中文原文对应当前语言资源。</summary>
         internal string T(string text) { return OperationUi.T(this, text); }
     }
 
+    /// <summary>工位卡随可见列表宽度分列，单列优先保持约 210 个设备无关像素。</summary>
+    public sealed class OverviewCardWidthConverter : IValueConverter
+    {
+        /// <summary>包含间距的卡片最小建议宽度，单位为设备无关像素。</summary>
+        private const double PreferredColumnWidth = 218;
+
+        /// <summary>使用滚动视口实宽计算每列宽度；未完成测量时保留初始建议值。</summary>
+        public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+        {
+            if (!(value is double width) || width <= 0 || double.IsInfinity(width)) return PreferredColumnWidth;
+            double columns = Math.Max(1, Math.Floor(width / PreferredColumnWidth));
+            return Math.Max(1, Math.Floor(width / columns));
+        }
+
+        /// <summary>卡片布局为单向绑定，不向滚动控件写入尺寸。</summary>
+        public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => Binding.DoNothing;
+    }
 }

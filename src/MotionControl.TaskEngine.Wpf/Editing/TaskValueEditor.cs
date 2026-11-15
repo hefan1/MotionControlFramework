@@ -32,6 +32,8 @@ namespace MotionControl.TaskEngine.Wpf.Editing
         private bool _fixedAxis;
         /// <summary>目标表只读显示当前来源名称，不触发解析或写入。</summary>
         internal string SourceText { get { return (_source.SelectedItem as ComboBoxItem)?.Content as string ?? "—"; } }
+        /// <summary>运动时由更多参数显示常量类型，原值读取仍留在这个编辑器。</summary>
+        internal ComboBox ConstantType => _type;
         /// <summary>目标表显示当前输入；是否有效仍由检查器判定。</summary>
         internal string ValueText
         {
@@ -81,6 +83,31 @@ namespace MotionControl.TaskEngine.Wpf.Editing
 
         /// <summary>运动目标的点位轴由明确的逻辑轴选择决定。</summary>
         internal void FixAxis() { _fixedAxis = true; _axis.IsEnabled = false; ShowSource(); }
+        /// <summary>把单轴常用参数按轴与来源、目标与速度排列，保留原绑定控件。</summary>
+        internal void ArrangeMotionPositionFields(ComboBox logicalAxis, TextBox speed, TextBlock positionUnit, TextBlock speedUnit)
+        {
+            Children.Clear();
+            var target = new StackPanel();
+            foreach (FrameworkElement field in new FrameworkElement[] { _constant, _variable, _point })
+                target.Children.Add(field);
+            Children.Add(TaskEditingUi.FieldsSideBySide(this, new[] { "逻辑轴", "目标来源" },
+                new FrameworkElement[] { logicalAxis, _source }));
+            Children.Add(TaskEditingUi.FieldsSideBySide(this, new[] { "目标位置", "速度" },
+                new FrameworkElement[] { WithUnit(target, positionUnit), WithUnit(speed, speedUnit) }));
+            Children.Add(_metadata);
+        }
+
+        /// <summary>单位和对应字段同一行显示，窄窗仍保留输入框。</summary>
+        private static DockPanel WithUnit(FrameworkElement field, TextBlock unit)
+        {
+            var panel = new DockPanel();
+            unit.VerticalAlignment = VerticalAlignment.Center;
+            unit.Margin = new Thickness(7, 0, 0, 0);
+            DockPanel.SetDock(unit, Dock.Right);
+            panel.Children.Add(unit);
+            panel.Children.Add(field);
+            return panel;
+        }
         /// <summary>用户切换逻辑轴后更新点位目录并清除旧点位。</summary>
         internal void SelectAxis(string name)
         {

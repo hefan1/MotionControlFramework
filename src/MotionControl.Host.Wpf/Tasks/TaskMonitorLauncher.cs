@@ -240,7 +240,12 @@ namespace MotionControl.Host.Wpf.Tasks
         internal TaskMonitorLauncher(MachineConfigurationStore store, string machineId, MainWindow host, Func<string> recoveryStartBlockReason = null)
         {
             _store = store; _machineId = machineId; _host = host; _recoveryStartBlockReason = recoveryStartBlockReason;
-            var root = new Grid { Margin = new Thickness(14, 8, 14, 12), Background = System.Windows.Media.Brushes.Transparent };
+            Resources.MergedDictionaries.Add(new ResourceDictionary
+            {
+                Source = new Uri("/MotionControl.TaskEngine.Wpf;component/Styles/TaskMonitorStyles.xaml", UriKind.Relative)
+            });
+            Background = Brush("#F3F6FA");
+            var root = new Grid { Margin = new Thickness(14, 8, 14, 12) };
             root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -248,12 +253,11 @@ namespace MotionControl.Host.Wpf.Tasks
             root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
-            var header = new StackPanel { Margin = new Thickness(0, 0, 0, 8) };
-
-            var toolbar = new WrapPanel { Margin = new Thickness(0, 0, 0, 8) };
-            StyleToolbar(toolbar);
+            var toolbar = new WrapPanel();
             var engineeringToolbar = new WrapPanel { Margin = new Thickness(0, 0, 0, 8) };
             _loadButton = AddButton(toolbar, "任务执行读取任务", LoadTask_Click);
+            _loadButton.Background = _loadButton.BorderBrush = Brush("#2375D1");
+            _loadButton.Foreground = Brush("#FFFFFF");
             // 日常启停使用外壳顶部统一入口；任务会话的直接命令保留在工程区供维护。
             _resetButton = AddButton(engineeringToolbar, "任务执行复位", ResetTask_Click);
             _startButton = AddButton(engineeringToolbar, "任务执行启动", StartTask_Click);
@@ -267,8 +271,12 @@ namespace MotionControl.Host.Wpf.Tasks
             _productRecordsButton.Click += ProductRecords_Click; engineeringToolbar.Children.Add(_productRecordsButton);
             AddButton(toolbar, "设备总览", EquipmentOverview_Click);
             AddButton(toolbar, "设备准备", EquipmentPreparation_Click);
-            header.Children.Add(toolbar);
-            root.Children.Add(header);
+            root.Children.Add(new Border
+            {
+                Child = toolbar, Background = Brush("#F7F9FC"), BorderBrush = Brush("#D8E2EE"),
+                BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(5),
+                Padding = new Thickness(7, 4, 7, 4), Margin = new Thickness(0, 0, 0, 8)
+            });
 
             var summary = new StackPanel();
             _runStatus = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 4), Foreground = Brush("#176BD0"), FontSize = 15, FontWeight = FontWeights.SemiBold };
@@ -279,7 +287,13 @@ namespace MotionControl.Host.Wpf.Tasks
             summary.Children.Add(_machineStateReason);
             _nextAction = new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = Brush("#40536A"), Margin = new Thickness(0, 0, 0, 4) };
             summary.Children.Add(_nextAction);
-            Grid.SetRow(summary, 1); root.Children.Add(summary);
+            var stateCard = new Border
+            {
+                Child = summary, Background = Brush("#FFFFFF"), BorderBrush = Brush("#D9E0E8"),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(5), Padding = new Thickness(10, 7, 10, 3)
+            };
+            Grid.SetRow(stateCard, 1); root.Children.Add(stateCard);
             _status = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 5) };
             Grid.SetRow(_status, 2); root.Children.Add(_status);
 
@@ -311,13 +325,20 @@ namespace MotionControl.Host.Wpf.Tasks
             Grid.SetRow(_diagnostics, 5); root.Children.Add(_diagnostics);
             Grid.SetRow(monitorArea, 3); root.Children.Add(monitorArea);
 
-            var alarmPanel = new DockPanel { Margin = new Thickness(0, 8, 0, 0) };
-            _alarmState = new TextBlock { Margin = new Thickness(0, 0, 0, 4), Foreground = Brush("#596B7D"), TextWrapping = TextWrapping.Wrap };
-            DockPanel.SetDock(_alarmState, Dock.Top); alarmPanel.Children.Add(_alarmState);
-            _currentAlarmsButton = new Button { Padding = new Thickness(8, 3, 8, 3), HorizontalAlignment = HorizontalAlignment.Left };
+            var alarmPanel = new DockPanel();
+            _alarmState = new TextBlock { Foreground = Brush("#596B7D"), TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
+            _currentAlarmsButton = new Button { Padding = new Thickness(8, 3, 8, 3), VerticalAlignment = VerticalAlignment.Center };
             _currentAlarmsButton.Click += CurrentAlarms_Click;
+            DockPanel.SetDock(_currentAlarmsButton, Dock.Right);
             alarmPanel.Children.Add(_currentAlarmsButton);
-            Grid.SetRow(alarmPanel, 4); root.Children.Add(alarmPanel);
+            alarmPanel.Children.Add(_alarmState);
+            var alarmCard = new Border
+            {
+                Child = alarmPanel, Background = Brush("#FFFFFF"), BorderBrush = Brush("#D9E0E8"),
+                BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(5),
+                Padding = new Thickness(9, 4, 9, 4), Margin = new Thickness(0, 8, 0, 0)
+            };
+            Grid.SetRow(alarmCard, 4); root.Children.Add(alarmCard);
             Content = root;
 
             _stateTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
@@ -336,12 +357,6 @@ namespace MotionControl.Host.Wpf.Tasks
                 Background = Brush("#FFFFFF"), BorderBrush = Brush("#C9D5E3"), BorderThickness = new Thickness(1) };
             button.SetResourceReference(ContentControl.ContentProperty, key);
             button.Click += handler; panel.Children.Add(button); return button;
-        }
-
-        /// <summary>设置与 Host 其他任务页一致的浅色工具栏。</summary>
-        private static void StyleToolbar(Panel panel)
-        {
-            panel.Background = Brush("#F7F9FC");
         }
 
         /// <summary>提供连接后的设备实例；断开前必须先安全结束任务会话。</summary>
@@ -542,6 +557,7 @@ namespace MotionControl.Host.Wpf.Tasks
             _catalog = loaded.TaskDevice.Catalog;
             _catalogFromLoadedSession = true;
             _monitor = new TaskMonitorView(loaded);
+            _monitor.ContentPadding = new Thickness(0, 8, 0, 0);
             _monitor.SetSessionValidityProvider(() => ReferenceEquals(CurrentPublishedTaskSession, loaded));
             _monitor.HideSourcePath();
             _taskSource = loaded.Source;
@@ -898,9 +914,9 @@ namespace MotionControl.Host.Wpf.Tasks
                 return;
             }
 
-            _runStatus.Text = string.Format(GetText("任务执行运行状态"),
-                _monitor?.T(snapshot.State.ToString()) ?? snapshot.State.ToString(),
-                GetText(MainWindow.GetMachineStateResourceKey(_runtime?.State ?? MachineRunState.Disconnected)));
+            string taskState = _monitor?.T(snapshot.State.ToString()) ?? snapshot.State.ToString();
+            string machineState = GetText(MainWindow.GetMachineStateResourceKey(_runtime?.State ?? MachineRunState.Disconnected));
+            _runStatus.Text = taskState == machineState ? machineState : string.Format(GetText("任务执行运行状态"), taskState, machineState);
         }
 
         /// <summary>状态变化时刷新原因；断连立即隐藏上一连接的提示。</summary>

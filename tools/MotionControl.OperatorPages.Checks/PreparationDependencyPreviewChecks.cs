@@ -45,6 +45,13 @@ namespace MotionControl.OperatorPages.Checks
             Require(text.Text.Contains("1. Base [Base] · 已准备，仅复核")
                 && text.Text.Contains("2. Middle [Middle] · 需执行") && text.Text.Contains("3. Selected [Selected] · 需执行")
                 && !text.Text.Contains("Other"), "所选准备范围、排序或已完成前置项的处理说明不正确。");
+            var search = (TextBox)page.FindName("PreparationSearchBox");
+            search.Text = "selected";
+            Require(grid.Items.Count == 1 && grid.SelectedItem != null && text.Text.Contains("1. Base [Base]")
+                && text.Text.Contains("2. Middle [Middle]"),
+                "清单筛选丢失了有效选择或改变了 Runtime 的前置范围。");
+            search.Text = string.Empty;
+            Require(grid.Items.Count == steps.Length, "清除筛选后未恢复本次会话的完整准备清单。");
             Require(!runtime.ReadPreparationSelection("Missing", out long projectionVersion).Any()
                 && projectionVersion == runtime.PreparationConfigurationVersion, "缺少工位时未返回当前配置的空投影。");
             page.SetLanguage("en-US");
@@ -188,6 +195,28 @@ namespace MotionControl.OperatorPages.Checks
             for (int i = 0; i < 200 && (taskStep.ActionCalls < 2 || !taskRuntime.IsPrepared); i++) await Task.Delay(10);
             Require(published && taskStep.ActionCalls > 0 && taskRuntime.IsPrepared,
                 "任务准备未发布时无法按需装载并执行全部准备。");
+
+            var activeRelease = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var activeEntered = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var running = new Step("Selected", "Base")
+            {
+                Execute = () => { activeEntered.TrySetResult(true); return activeRelease.Task; }
+            };
+            runtime.ConfigurePreparations(new[] { running, new Step("Other"), new Step("Base") });
+            var activeSession = runtime.ConnectionSessionId;
+            Task preparation = runtime.PrepareAsync("Selected", CancellationToken.None);
+            try
+            {
+                if (await Task.WhenAny(activeEntered.Task, preparation, Task.Delay(3000)) != activeEntered.Task)
+                    throw new InvalidOperationException("隔离准备没有到达所选范围中的执行项。");
+                var active = runtime.ReadActivePreparationScope(activeSession);
+                Require(active.Select(item => item.StationId).SequenceEqual(new[] { "Base", "Selected" })
+                    && active[0].IsPrepared && active[1].State == StationPreparationState.Preparing
+                    && runtime.ReadActivePreparationScope(Guid.NewGuid()).Count == 0,
+                    "本次已接受范围、当前准备进度或会话证据不正确。");
+            }
+            finally { activeRelease.TrySetResult(true); await preparation; }
+            Require(runtime.ReadActivePreparationScope(activeSession).Count == 0, "准备完成后仍报告进行中的准备范围。");
         }
 
         private static void Require(bool value, string message) { if (!value) throw new InvalidOperationException(message); }
@@ -204,11 +233,13 @@ namespace MotionControl.OperatorPages.Checks
             public string StationName => StationId;
             internal readonly List<string> Requires;
             internal int ActionCalls;
+            /// <summary>测试可暂停在明确的准备项，便于读取实际执行范围。</summary>
+            internal Func<Task> Execute;
             public IReadOnlyCollection<string> Dependencies => Requires;
             internal Step(string id, params string[] dependencies) { StationId = id; Requires = dependencies.ToList(); }
             public Task ValidateStartAsync(CancellationToken token) { ActionCalls++; return Task.CompletedTask; }
             public Task ExecuteAsync(IProgress<StationPreparationProgress> progress, CancellationToken token)
-            { ActionCalls++; return Task.CompletedTask; }
+            { ActionCalls++; return Execute?.Invoke() ?? Task.CompletedTask; }
             public Task ValidateReadyAsync(CancellationToken token) { ActionCalls++; return Task.CompletedTask; }
         }
     }

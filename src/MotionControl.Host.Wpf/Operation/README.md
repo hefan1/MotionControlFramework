@@ -2,13 +2,17 @@
 
 当前正式 Host 的相关页面集中在“运动控制”顶部分类。设备总览、设备准备、工位运行和当前报警承担日常操作路径，轴、IO 以及工程配置继续在同一分类中供调试使用。
 
-- `EquipmentOverviewView` 显示工位动作、明确报告的等待条件和报警摘要，不默认展示完成数量或周期。没有运行来源、断连或读取失败时明确提示，不能补入示例工位。
+- `EquipmentOverviewView` 显示整机状态、启动路径和工位状态卡片。工位卡片按当前设备生成，点击即可定位工位。展开启动路径可进入设备准备页的只读条件检查。
 - `MainWindow.OperationPages.CurrentStationRunPage` 按当前设备控制入口选择 C# 的 `FlowStatusView` 或任务列表的 `TaskMonitorLauncher`。操作员只有一个“工位运行”入口；旧调用名称仍映射到该入口，导航不读取任务、不启动设备、不切换执行权。
 - `OperationSnapshot.Read` 只采样软件运行状态。C# 工位提供当前动作及明确等待输入；任务列表由 `TaskMonitorLauncher.ReadStationOverview` 提供当前会话工位。工位未提供独立状态时不能用整机状态冒充工位状态。
-- 总览和当前报警按稳定工位标识或明确名称进入工位运行。任务列表通过 `TaskMonitorView.FocusStationByName` 选择真实工位；来源不存在或不唯一时不猜测。核对 IO 只使用明确关联的输入名。
+- 总览和当前报警优先按稳定工位标识进入工位运行。传统工位可按唯一名称定位。核对 IO 使用明确关联的逻辑输入名。
 - 任务页日常启停使用顶部统一按钮；产品记录及会话收尾等低频操作收纳在工程诊断中，原有控制门禁仍保留。设备准备仍以现有准备方案执行回零；受控清料、资源恢复和跨进程重建的未完成范围见根目录 `HANDOFF.md`，不能把页面整理视为这些能力已验收。
 
 两种流程共用入口和状态语义，内部实现继续分别维护。轴映射、IO 映射、轴手动和 IO 监控四个已确认页面没有因此重做布局。
+
+准备范围来自 `MachineRuntime.ReadActivePreparationScope`。命令获准时登记依赖排序后的实际范围，`EquipmentPreparationView` 按连接会话显示本次进度和当前动作。所选准备项的依赖预览仍来自 `ReadPreparationSelection`。
+
+任务列表工位由 `TaskMonitorView.StationList.cs` 负责搜索与状态筛选，`TaskMonitorView.Details.cs` 根据所选工位快照展示活动节点、等待条件和交接信号。查看任务步骤时可以跟随执行位置或选择一条定义。握手采样来自 `TaskMachineController.Signals.cs`，完成信号的发布与复归沿用设备端口的原子操作。
 
 以下为早期 PDF 设计与预览工具的历史说明；其中原有导航位置、任务接入范围和验收状态不再代表当前版本。
 

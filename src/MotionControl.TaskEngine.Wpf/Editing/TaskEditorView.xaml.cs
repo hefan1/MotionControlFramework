@@ -4,6 +4,7 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Media;
 using MotionControl.TaskEngine.Catalog;
 using MotionControl.TaskEngine.Configuration;
 using MotionControl.TaskEngine.Definitions;
@@ -22,7 +23,13 @@ namespace MotionControl.TaskEngine.Wpf.Editing
         public bool IsDirty
         {
             get { return _isDirty; }
-            private set { _isDirty = value; if (DirtyIndicator != null) DirtyIndicator.Visibility = value ? Visibility.Visible : Visibility.Collapsed; RefreshSourceSummary(); }
+            private set
+            {
+                _isDirty = value;
+                DirtyIndicator.Visibility = value ? Visibility.Visible : Visibility.Collapsed;
+                EditorDraftText.Visibility = value ? Visibility.Collapsed : Visibility.Visible;
+                RefreshSourceSummary();
+            }
         }
         /// <summary>调用方持有的工作区及文件快照说明，不被当作当前会话来源。</summary>
         private string _sourceSummary;
@@ -32,6 +39,8 @@ namespace MotionControl.TaskEngine.Wpf.Editing
         private void RefreshSourceSummary()
         {
             if (EditorSourceSummaryText == null) return;
+            TaskVersionText.Text = string.Format(T("任务活动时限格式"), Definition.Root.TimeoutMs)
+                + " · " + T("草稿基准版本") + " R" + Definition.Revision;
             EditorSourceSummaryText.Text = (_language == "en-US"
                 ? "Current task draft: " + Definition.TaskId + " R" + Definition.Revision + (IsDirty ? " · unsaved task edits" : " · no pending task edits")
                 : "当前任务草稿：" + Definition.TaskId + " R" + Definition.Revision + (IsDirty ? " · 当前任务有未保存修改" : " · 当前任务无待保存编辑"))
@@ -69,6 +78,8 @@ namespace MotionControl.TaskEngine.Wpf.Editing
         private string _savedDefinitionJson;
         /// <summary>当前具体表单字段，键名与读取方法直接对应。</summary>
         private readonly Dictionary<string, FrameworkElement> _fields = new Dictionary<string, FrameworkElement>();
+        /// <summary>允许下一相邻简单字段使用的当前双列表单行。</summary>
+        private Grid _parameterRow;
 
         /// <summary>复制定义后建立列表，并保留重新读取当前设备资源目录的入口；构造不运行任何步骤。</summary>
         public TaskEditorView(TaskDefinition definition, TaskResourceCatalog catalog,
@@ -79,13 +90,13 @@ namespace MotionControl.TaskEngine.Wpf.Editing
             _loadCurrentCatalog = loadCurrentCatalog ?? throw new ArgumentNullException(nameof(loadCurrentCatalog));
             _others = others.ToList();
             InitializeComponent(); UpdateHeaders(); IssuesGrid.Visibility = Visibility.Collapsed; _building = true; TaskNameBox.Text = Definition.Name; _building = false;
-            TaskVersionText.Text = T("草稿基准版本") + " R" + Definition.Revision;
             AddHandler(TextBox.TextChangedEvent, new TextChangedEventHandler(ContentChanged));
             AddHandler(Selector.SelectionChangedEvent, new SelectionChangedEventHandler(ChoiceChanged));
             AddHandler(ToggleButton.CheckedEvent, new RoutedEventHandler(ToggleChanged));
             AddHandler(ToggleButton.UncheckedEvent, new RoutedEventHandler(ToggleChanged));
             AddHandler(Button.ClickEvent, new RoutedEventHandler(DetailAction));
             RebuildTree(Definition.Root.Id);
+            RefreshSourceSummary();
             _savedDefinitionJson = TaskDefinitionJson.Serialize(Definition);
         }
         /// <summary>切换语言前提交有效字段；无效输入仍原样保留，避免语言切换丢数据。</summary>
@@ -94,13 +105,15 @@ namespace MotionControl.TaskEngine.Wpf.Editing
             _language = language; TaskEditingUi.SetLanguage(this, language);
             RefreshSourceSummary();
             UpdateHeaders();
-            TaskVersionText.Text = T("草稿基准版本") + " R" + Definition.Revision;
             if (TryRead()) { RebuildTree(_selected?.Id); }
         }
         /// <summary>按中文界面原文查资源。</summary>
         private string T(string text) { return TaskEditingUi.T(this, text); }
         /// <summary>用户修改输入时标记未保存，构造和选中列表不算编辑。</summary>
-        private void ContentChanged(object sender, TextChangedEventArgs e) { if (!_building) IsDirty = true; }
+        private void ContentChanged(object sender, TextChangedEventArgs e)
+        {
+            if (!_building && !ReferenceEquals(e.OriginalSource, StepSearchBox)) IsDirty = true;
+        }
         /// <summary>只把人员正在操作的下拉变化作为修改，延后显示绑定值不算编辑。</summary>
         private void ChoiceChanged(object sender, SelectionChangedEventArgs e)
         {
@@ -128,45 +141,69 @@ namespace MotionControl.TaskEngine.Wpf.Editing
         {
             if (_building || !(e.NewValue is TreeViewItem item)) return;
             if (!TryRead()) { _building = true; if (_selectedItem != null) _selectedItem.IsSelected = true; _building = false; return; }
-            _selectedItem = item; _selected = (TaskNode)item.Tag; BuildDetails();
+            _selectedItem = item;
+            _selected = (TaskNode)item.Tag;
+            ApplyStepSearch();
+            BuildDetails();
         }
         /// <summary>从定义重新建立层次，按稳定 ID 恢复选中行。</summary>
         private void RebuildTree(string selectedId)
         {
-            _building = true; StepsTree.Items.Clear(); _rowPrefixes.Clear(); _selectedItem = null;
+            _building = true;
+            StepsTree.Items.Clear();
+            _rowPrefixes.Clear();
+            _stepItems.Clear();
+            _unfilteredExpansion.Clear();
+            _selectedItem = null;
             AddTree(Definition.Root, StepsTree.Items, "", selectedId);
             if (_selectedItem == null) _selectedItem = (TreeViewItem)StepsTree.Items[0];
             _selectedItem.IsSelected = true; _selected = (TaskNode)_selectedItem.Tag;
+            ApplyStepSearch();
             _building = false; BuildDetails();
+            _selectedItem.BringIntoView();
         }
         /// <summary>每个树行直接关联原节点，层次序号只是阅读标记。</summary>
         private void AddTree(TaskNode node, ItemCollection owner, string number, string selectedId)
         {
             var item = new TreeViewItem { Header = CreateStepHeader(node, number), Tag = node, ToolTip = node.Id, IsExpanded = true, HorizontalContentAlignment = HorizontalAlignment.Stretch };
             owner.Add(item); if (node.Id == selectedId) _selectedItem = item;
+            _stepItems.Add(node, item);
             _rowPrefixes[node.Id] = number;
             int count = 0;
             foreach (TaskNode child in TaskEditorNodes.Children(node))
             {
-                count++; string prefix = (count * 10).ToString();
+                count++; string prefix = count.ToString();
                 if (node is ConditionBranchNode branch) prefix = ReferenceEquals(child, branch.WhenTrue) ? T("成立时") : T("不成立时");
                 AddTree(child, item.Items, prefix, selectedId);
             }
         }
-        /// <summary>以步号、动作和类型三栏显示树行；稳定 ID 放悬停提示，不挤占操作员视线。</summary>
+        /// <summary>保持分支标签与顺序号，动作名称下方显示类型和主要对象。</summary>
         private FrameworkElement CreateStepHeader(TaskNode node, string number)
         {
-            var grid = new Grid { Margin = new Thickness(2, 0, 0, 0) };
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(45) });
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(110) });
-            string[] texts = { number, node.Name, T(TaskEditorNodes.KindName(node.Kind)) };
-            for (int i = 0; i < texts.Length; i++)
+            var content = new DockPanel { Margin = new Thickness(0, 6, 8, 6) };
+            if (!string.IsNullOrEmpty(number))
             {
-                var text = new TextBlock { Text = texts[i], ToolTip = texts[i], Margin = new Thickness(4, 9, 4, 9), TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
-                Grid.SetColumn(text, i); grid.Children.Add(text);
+                var position = new Border
+                {
+                    Style = (Style)FindResource("编辑徽标"),
+                    MinWidth = 23, Height = 23, Padding = new Thickness(4, 0, 4, 0),
+                    CornerRadius = new CornerRadius(4), Margin = new Thickness(0, 0, 10, 0),
+                    Child = new TextBlock
+                    {
+                        Text = number, Style = (Style)FindResource("编辑徽标文字"),
+                        HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center
+                    }
+                };
+                DockPanel.SetDock(position, Dock.Left);
+                content.Children.Add(position);
             }
-            return new Border { BorderBrush = System.Windows.Media.Brushes.LightGray, BorderThickness = new Thickness(0, 0, 0, 0.5), Child = grid };
+            var labels = new StackPanel();
+            labels.Children.Add(new TextBlock { Text = node.Name, ToolTip = node.Name, TextTrimming = TextTrimming.CharacterEllipsis, FontWeight = FontWeights.SemiBold });
+            string description = StepDescription(node);
+            labels.Children.Add(new TextBlock { Text = description, ToolTip = description, TextTrimming = TextTrimming.CharacterEllipsis,
+                FontSize = 11, Foreground = new SolidColorBrush(Color.FromRgb(0x52, 0x69, 0x87)) });
+            content.Children.Add(labels);
+            return content;
         }
         /// <summary>当前草稿选中对象的只读路径与摘要，不参与表单解析。</summary>
         private TextBlock _selectionSummaryText;
@@ -181,23 +218,30 @@ namespace MotionControl.TaskEngine.Wpf.Editing
         private void BuildDetails()
         {
             _building = true; _readOnlyDetails = false; Details.Children.Clear(); _fields.Clear(); _motionRows.Clear(); _motionTargetsGrid = null;
+            _parameterRow = null;
             var siblings = TaskEditorNodes.ParentList(Definition.Root, _selected);
             int selectedIndex = siblings == null ? -1 : siblings.IndexOf(_selected);
             CopyButton.IsEnabled = DeleteButton.IsEnabled = siblings != null;
             UpButton.IsEnabled = selectedIndex > 0; DownButton.IsEnabled = siblings != null && selectedIndex >= 0 && selectedIndex + 1 < siblings.Count;
+            RefreshStepNavigation(siblings, selectedIndex);
+            StepDetailsScroll.ScrollToTop();
             try
             {
-            _selectionSummaryText = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 10), Foreground = System.Windows.Media.Brushes.SlateGray };
-            Details.Children.Add(new ScrollViewer { Name = "SelectionSummaryScroll", MaxHeight = 120,
-                VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
-                Content = _selectionSummaryText }); RefreshSelectionSummary();
-            Details.Children.Add(new TextBlock { Text = T(TaskEditorNodes.KindName(_selected.Kind)), FontSize = 17, FontWeight = FontWeights.SemiBold });
-            AddField("Name", "动作说明", TaskEditingUi.Text(_selected.Name));
-            AddField("Timeout", "步骤超时(ms)", TaskEditingUi.Text(_selected.TimeoutMs.ToString()));
-            if (_selected is MoveAxisNode || _selected is MoveAxisGroupNode || _selected is AxisCommandNode) BuildMotion();
-            else if (_selected is WaitInputNode || _selected is WaitOutputNode || _selected is ReadInputNode || _selected is ReadInputWordNode || _selected is WriteRecordNode || _selected is WaitAxisPositionNode || _selected is WaitExclusiveInputsNode || _selected is SetOutputNode || _selected is SetVariableNode || _selected is DelayNode) BuildSignals();
-            else BuildFlow();
+                var nameLabel = AddField("Name", "步骤名称", TaskEditingUi.Text(_selected.Name));
+                nameLabel.Margin = new Thickness(0, 4, 0, 4);
+                Details.Children.Add(new Border { Height = 1, Margin = new Thickness(0, 10, 0, 0), Background = new SolidColorBrush(Color.FromRgb(0xE9, 0xEF, 0xF5)) });
+                if (_selected is MoveAxisNode || _selected is MoveAxisGroupNode || _selected is AxisCommandNode) BuildMotion();
+                else if (_selected is WaitInputNode || _selected is WaitOutputNode || _selected is ReadInputNode || _selected is ReadInputWordNode || _selected is WriteRecordNode || _selected is WaitAxisPositionNode || _selected is WaitExclusiveInputsNode || _selected is SetOutputNode || _selected is SetVariableNode || _selected is DelayNode) BuildSignals();
+                else BuildFlow();
+                if (!_fields.ContainsKey("Timeout")) AddField("Timeout", "步骤超时(ms)", TaskEditingUi.Text(_selected.TimeoutMs.ToString()));
                 if (_selected is CoordinatedMoveNode) { _fields["Name"].IsEnabled = false; _fields["Timeout"].IsEnabled = false; _readOnlyDetails = true; }
+                _selectionSummaryText = new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = Brushes.SlateGray };
+                var summary = new ScrollViewer { Name = "SelectionSummaryScroll", MaxHeight = 120,
+                    VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+                    Content = _selectionSummaryText };
+                Details.Children.Add(new Expander { Header = T("步骤路径与参数摘要"), Content = summary, Margin = new Thickness(0, 10, 0, 0),
+                    Style = (Style)FindResource("编辑披露") });
+                RefreshSelectionSummary();
             }
             catch (Exception error)
             {
@@ -207,11 +251,66 @@ namespace MotionControl.TaskEngine.Wpf.Editing
             }
             finally { _building = false; }
         }
-        /// <summary>具体字段保留明确名称；返回标签供按动作类型显示或隐藏。</summary>
+        /// <summary>相邻的单行输入和下拉并排，复杂编辑器独占一行。字段键与控件保留供原表单读取。</summary>
         private TextBlock AddField(string key, string label, FrameworkElement control)
         {
             var text = TaskEditingUi.Label(this, label);
-            _fields.Add(key, control); Details.Children.Add(text); Details.Children.Add(control); return text;
+            text.FontSize = 12;
+            _fields.Add(key, control);
+            if (key == "Name" || (key == "Variable" && _selected is SetVariableNode)
+                || !(control is ComboBox || control is TextBox input && !input.AcceptsReturn))
+            {
+                Details.Children.Add(text);
+                Details.Children.Add(control);
+                _parameterRow = null;
+                return text;
+            }
+            if (_parameterRow == null || !ReferenceEquals(Details.Children[Details.Children.Count - 1], _parameterRow))
+            {
+                _parameterRow = new Grid();
+                _parameterRow.ColumnDefinitions.Add(new ColumnDefinition());
+                _parameterRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(14) });
+                _parameterRow.ColumnDefinitions.Add(new ColumnDefinition());
+                _parameterRow.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                _parameterRow.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                Details.Children.Add(_parameterRow);
+            }
+            int column = _parameterRow.Children.Count == 0 ? 0 : 2;
+            Grid.SetColumn(text, column);
+            Grid.SetColumn(control, column);
+            Grid.SetRow(control, 1);
+            _parameterRow.Children.Add(text);
+            _parameterRow.Children.Add(control);
+            if (column == 2) _parameterRow = null;
+            return text;
+        }
+        /// <summary>收纳等待类步骤的报警关联，下拉外显示实际选中的报警代码。</summary>
+        private void AddTimeoutAlarmField(IEnumerable<string> codes)
+        {
+            AddField("Timeout", "步骤超时(ms)", TaskEditingUi.Text(_selected.TimeoutMs.ToString()));
+            var selector = new TaskAlarmSelector(_catalog.AlarmDefinitions, codes,
+                code => T("报警库不存在") + code, T("当前设备报警库为空，请先维护报警代码"),
+                T("已关联 {0} 条报警"), T("停机报警"), T("非停机报警"), T("检查："), T("恢复："));
+            var expander = new Expander
+            {
+                Name = "TimeoutAlarmsExpander",
+                Content = selector,
+                Margin = new Thickness(0, 8, 0, 4),
+                Padding = new Thickness(6),
+                Style = (Style)FindResource("编辑披露")
+            };
+            var header = new TextBlock { TextWrapping = TextWrapping.Wrap };
+            expander.Header = header;
+            void UpdateHeader()
+            {
+                var selected = selector.SelectedCodes;
+                header.Text = T("超时报警") + " · " + (selected.Count == 0 ? T("请选择报警") : string.Join(", ", selected));
+            }
+            selector.AddHandler(ToggleButton.CheckedEvent, new RoutedEventHandler((sender, args) => UpdateHeader()));
+            selector.AddHandler(ToggleButton.UncheckedEvent, new RoutedEventHandler((sender, args) => UpdateHeader()));
+            UpdateHeader();
+            _fields.Add("TimeoutAlarms", selector);
+            Details.Children.Add(expander);
         }
         /// <summary>读取选中节点的具体字段，不自动执行或校验运动状态。</summary>
         private void ReadDetails()
@@ -223,6 +322,7 @@ namespace MotionControl.TaskEngine.Wpf.Editing
             else if (_selected is WaitInputNode || _selected is WaitOutputNode || _selected is ReadInputNode || _selected is ReadInputWordNode || _selected is WriteRecordNode || _selected is WaitAxisPositionNode || _selected is WaitExclusiveInputsNode || _selected is SetOutputNode || _selected is SetVariableNode || _selected is DelayNode) ReadSignals();
             else ReadFlow();
             _selected.Name = name; _selected.TimeoutMs = timeout; Definition.Name = TaskNameBox.Text;
+            if (ReferenceEquals(_selected, Definition.Root)) RefreshSourceSummary();
             RefreshSelectionSummary();
             if (_selectedItem != null && _rowPrefixes.ContainsKey(_selected.Id))
                 _selectedItem.Header = CreateStepHeader(_selected, _rowPrefixes[_selected.Id]);
@@ -277,7 +377,10 @@ namespace MotionControl.TaskEngine.Wpf.Editing
         {
             if (!TryRead()) return; var list = TaskEditorNodes.ParentList(Definition.Root, _selected); if (list == null) { StatusText.Text = T("结构根不能删除"); return; }
             if (MessageBox.Show(T("删除此步骤及全部子步骤") + "：" + _selected.Name, T("删除"), MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
-            list.Remove(_selected); IsDirty = true; RebuildTree(Definition.Root.Id);
+            int index = list.IndexOf(_selected);
+            list.RemoveAt(index);
+            IsDirty = true;
+            RebuildTree(list.Count == 0 ? Definition.Root.Id : list[Math.Min(index, list.Count - 1)].Id);
         }
         /// <summary>将任务副本提交给所属页面保存完整草稿；失败时仍保持未保存状态。</summary>
         private void Save_Click(object sender, RoutedEventArgs e) { SaveDraft(); }

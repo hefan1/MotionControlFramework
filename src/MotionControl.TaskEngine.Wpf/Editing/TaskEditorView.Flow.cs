@@ -26,10 +26,7 @@ namespace MotionControl.TaskEngine.Wpf.Editing
             else if (_selected is WaitConditionNode wait)
             {
                 AddField("Condition", "等待成立的条件", new TaskConditionEditor(_catalog, wait.Condition, _language));
-                AddField("TimeoutAlarms", "等待超时关联报警（可多选）",
-                    new TaskAlarmSelector(_catalog.AlarmDefinitions, wait.TimeoutAlarmCodes,
-                        code => T("报警库不存在") + code, T("当前设备报警库为空，请先维护报警代码"),
-                        T("已关联 {0} 条报警"), T("停机报警"), T("非停机报警"), T("检查："), T("恢复：")));
+                AddTimeoutAlarmField(wait.TimeoutAlarmCodes);
                 Details.Children.Add(TaskEditingUi.Label(this, "任务报警关联规则"));
             }
             else if (_selected is CallTaskNode call)

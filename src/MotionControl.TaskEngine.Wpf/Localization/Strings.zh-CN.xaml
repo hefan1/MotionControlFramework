@@ -5,7 +5,7 @@
  <sys:String x:Key="任务监控.当前动作">当前动作</sys:String>
  <sys:String x:Key="任务监控.等待或异常说明">等待或异常说明</sys:String>
  <sys:String x:Key="任务监控.完成次数">完成次数</sys:String>
- <sys:String x:Key="任务监控.工位列表">工位 / 状态</sys:String>
+ <sys:String x:Key="任务监控.工位列表">工位列表</sys:String>
  <sys:String x:Key="任务监控.定位当前原因">定位当前原因</sys:String>
  <sys:String x:Key="任务监控.定位当前原因说明">有停机故障时跳转到故障步骤；没有故障时跳到当前等待步骤并显示等待条件。</sys:String>
  <sys:String x:Key="任务监控.跟随执行">跟随执行</sys:String>
@@ -182,6 +182,27 @@
  <sys:String x:Key="任务监控.等待完成信号复位">等待完成信号复位</sys:String>
  <sys:String x:Key="任务监控.已收到请求，等待工位启动">已收到请求，等待工位启动</sys:String>
  <sys:String x:Key="任务监控.等待请求信号">等待请求信号</sys:String>
+ <sys:String x:Key="任务监控.工位请求交接">工位请求交接</sys:String>
+ <sys:String x:Key="任务监控.保留的请求交接记录">保留的请求交接记录</sys:String>
+ <sys:String x:Key="任务监控.发布完成信号失败">发布完成信号失败</sys:String>
+ <sys:String x:Key="任务监控.请求">请求</sys:String>
+ <sys:String x:Key="任务监控.工位详情">工位详情</sys:String>
+ <sys:String x:Key="任务监控.设备流程已读取">设备流程已读取</sys:String>
+ <sys:String x:Key="任务监控.采样状态">反馈质量</sys:String>
+ <sys:String x:Key="任务监控.交接已复归">交接已复归</sys:String>
+ <sys:String x:Key="任务监控.工位">工位</sys:String>
+ <sys:String x:Key="任务监控.步骤">步骤</sys:String>
+ <sys:String x:Key="任务监控.全部工位">全部</sys:String>
+ <sys:String x:Key="任务监控.需处理">需处理</sys:String>
+ <sys:String x:Key="任务监控.查找工位或任务">查找工位或任务</sys:String>
+ <sys:String x:Key="任务监控.所选工位不符合筛选条件">当前选择在筛选结果之外。</sys:String>
+ <sys:String x:Key="任务监控.执行来源与位置">执行来源与位置</sys:String>
+ <sys:String x:Key="任务监控.查看任务步骤">查看任务步骤</sys:String>
+ <sys:String x:Key="任务监控.保留的等待记录">保留的等待记录</sys:String>
+ <sys:String x:Key="任务监控.查看当前节点">查看当前节点</sys:String>
+ <sys:String x:Key="任务监控.所选工位暂无活动节点">所选工位暂无活动节点。</sys:String>
+ <sys:String x:Key="任务监控.刷新状态">刷新状态</sys:String>
+ <sys:String x:Key="任务监控.完成">完成</sys:String>
  <sys:String x:Key="任务监控.本工位已完成，等待请求方复位信号">本工位已完成，等待请求方复位信号</sys:String>
  <sys:String x:Key="任务监控.输入条件满足格式">输入条件已满足：“{0}”={1}。</sys:String>
  <sys:String x:Key="任务监控.等待输入超时格式">等待 DI 超时：“{0}”；期望={1}；超时前采样={2}；时限={3}。</sys:String>
@@ -194,7 +215,7 @@
  <sys:String x:Key="任务监控.本周期尚未进入本步骤">本周期尚未进入此步骤</sys:String>
  <sys:String x:Key="任务监控.单次">单次</sys:String>
  <sys:String x:Key="任务监控.循环">循环</sys:String>
- <sys:String x:Key="任务监控.信号触发">信号触发</sys:String>
+ <sys:String x:Key="任务监控.信号触发">请求触发</sys:String>
  <sys:String x:Key="任务监控.未启用">未启用</sys:String>
  <sys:String x:Key="任务监控.NeedsReset">等待复位</sys:String>
  <sys:String x:Key="任务监控.Ready">就绪</sys:String>

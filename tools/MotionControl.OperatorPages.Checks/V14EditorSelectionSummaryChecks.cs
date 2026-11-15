@@ -37,12 +37,14 @@ namespace MotionControl.OperatorPages.Checks
             var catalog = new TaskResourceCatalog(new TaskAxisInfo[0], new[] { "Input_B" }, new string[0], new Dictionary<string, DeviceVariableType>(), new TaskTeachPoint[0]);
             var view = new TaskEditorView(task, catalog, () => catalog, new TaskDefinition[0]);
             var details = (StackPanel)view.FindName("Details");
-            var scroll = details.Children.OfType<ScrollViewer>().Single(item => item.Name == "SelectionSummaryScroll");
+            var expander = details.Children.OfType<Expander>().Single();
+            var scroll = (ScrollViewer)expander.Content;
+            if (expander.IsExpanded || scroll.Name != "SelectionSummaryScroll") throw new InvalidOperationException("步骤路径摘要应按需展开。");
             var summary = (TextBlock)scroll.Content;
             if (scroll.MaxHeight != 120 || scroll.VerticalScrollBarVisibility != ScrollBarVisibility.Auto || !summary.Text.Contains(task.Name)
                 || !Equals(summary.ToolTip, summary.Text)) throw new InvalidOperationException("长摘要挤占表单或全文不可查看");
             view.SetLanguage("en-US");
-            scroll = details.Children.OfType<ScrollViewer>().Single(item => item.Name == "SelectionSummaryScroll");
+            scroll = (ScrollViewer)details.Children.OfType<Expander>().Single().Content;
             if (!((TextBlock)scroll.Content).Text.Contains("Current draft")) throw new InvalidOperationException("页面语言切换未刷新摘要");
         }
     }

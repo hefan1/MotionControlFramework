@@ -22,7 +22,7 @@ namespace MotionControl.OperatorPages.Checks
     /// <summary>核对两种工位运行入口的宽窄布局、选择和真实状态边界。</summary>
     internal static class V18StationRunLayoutChecks
     {
-        /// <summary>任务运行宽屏三栏、窄屏选择栏，并保留同一个工位选择。</summary>
+        /// <summary>先显示工位列表和实时详情，需要时展开任务步骤。</summary>
         internal static void TaskLayout()
         {
             var session = TaskMonitorExample.Create();
@@ -32,41 +32,43 @@ namespace MotionControl.OperatorPages.Checks
                 view.Refresh();
                 var stations = (DataGrid)view.FindName("StationsGrid");
                 var list = (FrameworkElement)view.FindName("TaskStationListCard");
+                var status = (FrameworkElement)view.FindName("TaskStationStatusCard");
+                var flow = (Expander)view.FindName("TaskFlowExpander");
                 var steps = (FrameworkElement)view.FindName("TaskStepsCard");
                 var detail = (FrameworkElement)view.FindName("TaskStepDetailsCard");
                 Require(list != null && steps != null && detail != null, "任务运行缺少工位、步骤和详情分区。");
                 Layout(view, 1200, 760);
-                CheckWide(view, list, steps, detail, "任务运行");
+                Require(!flow.IsExpanded && Bounds(list, view).Right <= Bounds(status, view).Left
+                    && Bounds(flow, view).Top >= Bounds(list, view).Bottom, "工位运行首屏应并排显示清单和详情，再按需查看步骤。");
+                flow.IsExpanded = true;
+                Layout(view, 1200, 760);
                 CheckTaskStepColumns(view);
                 var stationText = Descendants(stations).OfType<TextBlock>().ToArray();
                 Require(stationText.Any(item => item.Name == "StationActionText")
                     && stationText.Any(item => item.Name == "StationDetailText"),
                     "工位概览未保留各工位的真实动作及等待或异常摘要。");
                 Require(double.IsNaN(stations.RowHeight), "工位摘要被固定行高截断。");
-                Layout(view, 760, 760);
-                CheckNarrow(view, list, steps, detail, "任务运行");
-                var picker = (ComboBox)view.FindName("NarrowTaskStationPicker");
-                Require(picker != null && picker.Visibility == Visibility.Visible && stations.Visibility == Visibility.Collapsed,
-                    "任务运行窄屏没有使用工位选择栏。");
-                Require(picker.ItemTemplate != null, "窄屏工位选项没有显示真实状态和等待摘要。");
-                var stationTemplate = picker.ItemTemplate.LoadContent();
-                var narrowTexts = Descendants(stationTemplate).OfType<TextBlock>().ToArray();
-                Require(narrowTexts.Any(item => item.Name == "NarrowStationState")
-                    && narrowTexts.Any(item => item.Name == "NarrowStationAction")
-                    && narrowTexts.Any(item => item.Name == "NarrowStationDetail"), "窄屏工位选项丢失状态、动作或等待摘要。");
-                Require(picker.Items.Count > 1, "测试会话未提供多个真实工位。");
-                picker.SelectedIndex = 1;
-                Require(ReferenceEquals(picker.SelectedItem, stations.SelectedItem)
-                    && ((TextBlock)view.FindName("StepsTitle")).Text.Contains(((TaskStationRow)picker.SelectedItem).Name),
-                    "窄屏切换工位后步骤仍属于旧工位。");
-                Layout(view, 760, 350);
+                Layout(view, 660, 760);
+                Require(stations.Items.Count > 1 && stations.Visibility == Visibility.Visible
+                    && Bounds(list, view).Bottom <= Bounds(status, view).Top
+                    && Bounds(steps, view).Bottom <= Bounds(detail, view).Top, "窄屏未按工位、详情、步骤顺序保留可浏览内容。");
+                stations.SelectedIndex = 1;
+                var selected = (TaskStationRow)stations.SelectedItem;
+                Require(((TextBlock)view.FindName("StepsTitle")).Text.Contains(selected.Name), "切换工位后步骤仍属于旧工位。");
+                var search = (TextBox)view.FindName("StationSearchBox");
+                search.Text = "inspect";
+                Require(stations.Items.Count == 2 && ReferenceEquals(stations.SelectedItem, selected)
+                    && ((TextBlock)view.FindName("StationFilterNotice")).Visibility == Visibility.Visible,
+                    "按任务或工位筛选后丢失了当前上下文。");
+                search.Clear();
+                Layout(view, 660, 350);
                 var workspaceScroll = view.FindName("TaskWorkspaceScroll") as ScrollViewer;
                 Require(workspaceScroll != null && workspaceScroll.ScrollableHeight > 0
                     && steps.ActualHeight >= 200 && steps.ActualHeight <= 400
                     && detail.ActualHeight >= 200 && detail.ActualHeight <= 400,
                     "短窗口中步骤或详情被压缩，无法滚动阅读。");
                 Layout(view, 1200, 760);
-                Require(ReferenceEquals(picker.SelectedItem, stations.SelectedItem) && stations.Visibility == Visibility.Visible,
+                Require(ReferenceEquals(selected, stations.SelectedItem) && stations.Visibility == Visibility.Visible,
                     "恢复宽屏时丢失当前工位选择。");
                 // 测试中注入一条工程级投影诊断，不能混入当前步骤字段。
                 var projectionConstructor = typeof(TaskProjectProjection).GetConstructors(BindingFlags.Instance | BindingFlags.NonPublic).Single();

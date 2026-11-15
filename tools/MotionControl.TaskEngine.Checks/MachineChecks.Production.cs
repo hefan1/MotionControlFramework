@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
+using MotionControl.Framework.Contracts.Flow;
 using MotionControl.TaskEngine.Configuration;
 using MotionControl.TaskEngine.Definitions;
 using MotionControl.TaskEngine.Machine;
@@ -21,6 +22,8 @@ namespace MotionControl.TaskEngine.Checks
             var machine = Machine(device, new[] { task }, station);
             machine.Reset(); machine.Start(); await Task.Delay(140);
             CheckAssert.True(State(machine, "work").Run == null && machine.GetSnapshot().State == TaskMachineState.Running, "等待未知请求也消耗了动作时限。");
+            CheckAssert.True(State(machine, "work").Diagnostics.WaitItems.All(item => item.Quality == StationValueQuality.Unknown),
+                "未知握手反馈被显示为已知值。");
             device.SetVariable("Feed.Request", "true"); device.SetVariable("Feed.Complete", "true");
             await Task.Delay(50);
             CheckAssert.True(State(machine, "work").CompletedCycles == 0, "旧完成信号触发了新任务。");
@@ -28,6 +31,11 @@ namespace MotionControl.TaskEngine.Checks
             await Until(() => BooleanValue(device, "Feed.Complete") == false, "旧交接没有复归。");
             device.SetVariable("Feed.Request", "true");
             await Until(() => BooleanValue(device, "Feed.Complete") == true, "新请求未执行。");
+            await Until(() => State(machine, "work").Diagnostics?.ReasonCode == "handshake.wait_request_reset_after_completion",
+                "工位未进入完成后等待请求撤销阶段。");
+            var feedback = State(machine, "work").Diagnostics.WaitItems;
+            CheckAssert.True(feedback.Count == 2 && feedback.All(item => item.Quality == StationValueQuality.Good && item.Actual == "True")
+                && feedback[0].Expected == "False" && feedback[1].Expected == "True", "等待撤销请求时应保留两路已采样值和准确的复归条件。");
             await Task.Delay(80);
             CheckAssert.True(State(machine, "work").CompletedCycles == 1, "保持请求 true 重复执行了任务。");
             device.SetVariable("Feed.Request", "false");

@@ -230,11 +230,17 @@ namespace MotionControl.Host.Wpf
             }
         }
 
-        /// <summary>名称仅在唯一匹配真实工位时用于只读定位，重名不猜测。</summary>
+        /// <summary>保存本轮快照中的明确标识，兼容名称时拒绝重名。</summary>
+        private readonly Dictionary<IStationFlow, string> _stationIdByFlow = new Dictionary<IStationFlow, string>();
+
+        /// <summary>优先按现场快照的稳定标识定位，再尝试唯一名称。</summary>
         public bool FocusStationByName(string stationName)
         {
             if (!HasCurrentSession() || _runtime.ControlOwner != MachineControlOwner.StationFlows || string.IsNullOrWhiteSpace(stationName)) return false;
-            var matches = _itemByFlow.Where(row => string.Equals(row.Key.StationName, stationName, StringComparison.OrdinalIgnoreCase)).ToArray();
+            var matches = _itemByFlow.Where(row => _stationIdByFlow.TryGetValue(row.Key, out string id)
+                && string.Equals(id, stationName, StringComparison.OrdinalIgnoreCase)).ToArray();
+            if (matches.Length == 0)
+                matches = _itemByFlow.Where(row => string.Equals(row.Key.StationName, stationName, StringComparison.OrdinalIgnoreCase)).ToArray();
             if (matches.Length != 1) return false;
             StationList.SelectedItem = matches[0].Value;
             matches[0].Value.BringIntoView();
@@ -253,6 +259,7 @@ namespace MotionControl.Host.Wpf
                 StationOverviewData status = OperationSnapshot.ReadStation(flow, _runtime.ReadStationExecutionStatus(flow));
                 if (status.StatusReadError != null)
                     return (string)FindResource("流程页.读取失败") + "：" + status.StatusReadError.GetBaseException().Message;
+                if (status.HasStableId) _stationIdByFlow[flow] = status.Id;
                 inputName = status.WaitingInputName;
                 valid = true;
                 stationState = status.IndependentState;
@@ -289,6 +296,7 @@ namespace MotionControl.Host.Wpf
         /// <summary>连接在本轮失效时，重绘未知状态并放弃本轮读数。</summary>
         private void RefreshDisplay(bool disconnected)
         {
+            _stationIdByFlow.Clear();
             bool showStationFlows = !disconnected && _runtime.ControlOwner == MachineControlOwner.StationFlows;
             bool showTasks = !disconnected && _runtime.ControlOwner == MachineControlOwner.TaskEngine;
             StationStepHeadingText.Visibility = showStationFlows ? Visibility.Visible : Visibility.Collapsed;

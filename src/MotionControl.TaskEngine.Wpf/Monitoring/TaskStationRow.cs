@@ -1,6 +1,7 @@
 ﻿using System.ComponentModel;
 using System.Linq;
 using System;
+using MotionControl.Framework.Contracts.Flow;
 using MotionControl.TaskEngine.Execution;
 using MotionControl.TaskEngine.Machine;
 
@@ -31,6 +32,12 @@ namespace MotionControl.TaskEngine.Wpf.Monitoring
         public long Cycles => Snapshot.CompletedCycles;
         /// <summary>有对应文字的状态色。</summary>
         public string Color { get; private set; }
+        /// <summary>工位具有正在推进的末端动作，包括与其他等待分支并行的动作。</summary>
+        internal bool HasActiveAction { get; private set; }
+        /// <summary>工位当前正在等请求或末端节点条件。</summary>
+        internal bool HasActiveWait { get; private set; }
+        /// <summary>当前工位的超时、未知或异常反馈，需要操作人员查看。</summary>
+        internal bool NeedsAttention { get; private set; }
 
         /// <summary>创建工位行，运行数据通过 Update 设置。</summary>
         public TaskStationRow(string id) { Id = id; }
@@ -42,6 +49,16 @@ namespace MotionControl.TaskEngine.Wpf.Monitoring
             Mode = text(snapshot.Mode == StationTaskMode.Once ? "单次" : snapshot.Mode == StationTaskMode.Cyclic ? "循环" : "信号触发");
             var active = snapshot.Run?.Nodes.Where(node => node.State == TaskNodeState.Running || node.State == TaskNodeState.Waiting || node.State == TaskNodeState.Moving).ToList();
             var leaves = active?.Where(node => !active.Any(child => child.ParentExecutionId == node.ExecutionId)).ToList();
+            bool moving = leaves?.Any(node => node.State == TaskNodeState.Moving) == true;
+            bool executing = leaves?.Any(node => node.State == TaskNodeState.Running) == true;
+            HasActiveAction = snapshot.State == StationTaskState.Executing && (moving || executing);
+            HasActiveWait = snapshot.State == StationTaskState.WaitingRequest
+                || snapshot.State == StationTaskState.Executing && !HasActiveAction
+                    && leaves?.Any(node => node.State == TaskNodeState.Waiting) == true;
+            NeedsAttention = snapshot.State == StationTaskState.WaitingReset
+                || machineState == TaskMachineState.Running
+                    && (FeedbackNeedsAttention(snapshot.Diagnostics)
+                        || snapshot.State == StationTaskState.Executing && leaves?.Any(node => FeedbackNeedsAttention(node.Diagnostics)) == true);
             var failed = snapshot.State == StationTaskState.WaitingReset
                 ? snapshot.Run?.Nodes.Where(node => node.State == TaskNodeState.Failed).ToList() : null;
             if (failed != null)
@@ -71,13 +88,21 @@ namespace MotionControl.TaskEngine.Wpf.Monitoring
             else if (machineState != TaskMachineState.Running) state = machineState.ToString();
             else if (snapshot.State == StationTaskState.Executing)
             {
-                state = leaves?.Any(node => node.State == TaskNodeState.Moving) == true ? "运动中"
-                    : leaves?.Any(node => node.State == TaskNodeState.Running) == true ? "运行"
+                state = moving ? "运动中"
+                    : executing ? "运行"
                     : WaitingState(leaves, text);
                 Color = "#176BD0";
             }
             State = text(state);
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(string.Empty));
+        }
+
+        /// <summary>只将已有的异常证据计入需处理，不从设备或任务名称推断。</summary>
+        private static bool FeedbackNeedsAttention(TaskStepDiagnostics diagnostics)
+        {
+            return diagnostics != null && (diagnostics.IsTimeout || diagnostics.WaitItems.Any(item =>
+                item.Quality == StationValueQuality.Unknown || item.Quality == StationValueQuality.Unstable
+                    || item.Quality == StationValueQuality.ReadFailed));
         }
 
         /// <summary>多个并行步骤同时等待时保留多项含义，不把某类等待冒充唯一原因。</summary>

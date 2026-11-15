@@ -169,13 +169,18 @@ namespace MotionControl.OperatorPages.Checks
             var runtime = CreateRuntime(card, new MachineAlarmService());
             string requestedPage = null;
             int configurationCalls = 0;
-            var view = new EquipmentPreparationView(() => { configurationCalls++; return Task.CompletedTask; }, page => requestedPage = page);
+            var view = new EquipmentPreparationView(() => { configurationCalls++; return Task.CompletedTask; },
+                page => requestedPage = page, (current, session) => ReferenceEquals(current, runtime) && current.IsConnectionSessionCurrent(session));
             view.SetRuntime(runtime);
             view.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
             view.RaiseEvent(new RoutedEventArgs(FrameworkElement.UnloadedEvent));
             Assert(configurationCalls == 0 && card.Calls == 0, "进入准备页面时错误读取或切换了任务会话。");
             var guidance = (TextBlock)view.FindName("GuidanceText");
             var axisButton = (Button)view.FindName("AxisManualButton");
+            Assert(guidance.Text.Contains("连接后"), "断开时未提示连接后核对准备状态。");
+            card.IsConnected = true;
+            runtime.ConnectAsync(CancellationToken.None).GetAwaiter().GetResult();
+            view.SetRuntime(runtime);
             Assert(guidance.Text.Contains("相关轴已使能") && guidance.Text.Contains("物料状态安全"), "未提示伺服和物料前置检查。");
             axisButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Assert(requestedPage == "轴手动" && card.Calls == 0, "检查轴使能入口未导航到轴手动或触发了设备动作。");
@@ -555,7 +560,7 @@ namespace MotionControl.OperatorPages.Checks
                 Assert(content.Content is FlowStatusView, "卡片没有定位实际流程页。");
                 ((Button)window.FindName("OperationReturnButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 Assert(ReferenceEquals(content.Content, original), "返回重建了原总览。");
-                FindButton(original, "查看当前报警").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                FindButton(original, "查看报警").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 var alarms = content.Content as CurrentAlarmsView;
                 Assert(alarms != null && card.Calls == 0, "报警导航失败或触发了控制卡操作。");
                 Assert(((TextBlock)alarms.FindName("CountText")).Text == "软件报警记录 2 条（停机 1，非停机 1）"
@@ -722,10 +727,10 @@ namespace MotionControl.OperatorPages.Checks
                 var grid = FindControls<DataGrid>(editor).First(item => item.Columns.Count == 4 && (string)item.Columns[0].Header == "逻辑轴");
                 Assert(grid.Items.Count == group.Targets.Count && grid.Items.Count >= 2, "多轴目标表没有完整读取轴。");
                 grid.SelectedIndex = 1;
-                var second = FindControls<Expander>(editor).Single(item => item.Visibility == Visibility.Visible);
+                var second = FindControls<Expander>(editor).Single(item => item.Name == "AxisMotionParameters" && item.Visibility == Visibility.Visible);
                 SpeedBox(second).Text = "7";
                 grid.SelectedIndex = 0;
-                var first = FindControls<Expander>(editor).Single(item => item.Visibility == Visibility.Visible);
+                var first = FindControls<Expander>(editor).Single(item => item.Name == "AxisMotionParameters" && item.Visibility == Visibility.Visible);
                 SpeedBox(first).Text = "5";
                 Assert(editor.SaveDraft(), "多轴参数保存失败。");
                 var saved = test.Store.Load("TaskEditorPreview");
@@ -901,7 +906,7 @@ namespace MotionControl.OperatorPages.Checks
         public Task ResetAsync(CancellationToken token) { throw new InvalidOperationException("禁止复位"); }
     }
     /// <summary>提供稳定工位名和等待 DI 的只读工位，供报警到信号定位路径检查。</summary>
-    internal sealed class ReadOnlyInputFlow : IStationFlow, IStationInputWaitState
+    internal sealed class ReadOnlyInputFlow : IStationFlow, IStationInputWaitState, IStationOperationStatusProvider
     {
         /// <summary>报警来源和总览、流程状态列表共同使用的工位名称。</summary>
         public string StationName { get { return "测试工位"; } }
@@ -909,6 +914,9 @@ namespace MotionControl.OperatorPages.Checks
         public string CurrentStepName { get { return "20 - 等待夹紧到位"; } }
         /// <summary>供流程状态页直接定位的逻辑 DI 名称。</summary>
         public string WaitingInputName { get { return "夹紧到位"; } }
+        /// <summary>测试主动提供的状态，默认保留旧工位的回退接口。</summary>
+        internal StationOperationStatus OperationStatus { get; set; }
+        public StationOperationStatus ReadOperationStatus() { return OperationStatus; }
         /// <summary>只读导航测试不得运行工艺步骤。</summary>
         public Task ExecuteCurrentStepAsync(CancellationToken token) { throw new InvalidOperationException("页面不应执行流程。"); }
         /// <summary>只读导航测试不得复位工艺步骤。</summary>

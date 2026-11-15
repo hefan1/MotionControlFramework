@@ -195,9 +195,9 @@ namespace MotionControl.Host.Wpf
         private void Window_SizeChanged(object sender, SizeChangedEventArgs e)
         {
             if (PrimaryNavigation == null) return;
-            double buttonWidth = Math.Max(38, Math.Min(60, (e.NewSize.Width - 560) / 9 - 8));
+            double buttonWidth = Math.Max(38, Math.Min(49, (e.NewSize.Width - 600) / 9 - 5));
             foreach (object item in PrimaryNavigation.Children)
-                if (item is ToggleButton button) button.Width = buttonWidth;
+                if (item is ToggleButton button) button.Width = Equals(button.Tag, "Home") ? Math.Min(42, buttonWidth) : buttonWidth;
         }
 
         /// <summary>集中分区复用原页面，调用方还须检查具体页面名称。</summary>
@@ -260,8 +260,8 @@ namespace MotionControl.Host.Wpf
                     if (groupKey != null)
                         SidebarNavigation.Children.Add(new TextBlock
                         {
-                            Text = GetLocalizedText(groupKey), Margin = new Thickness(14, 9, 4, 3),
-                            Foreground = Brushes.DimGray, FontSize = 12, FontWeight = FontWeights.SemiBold
+                            Text = GetLocalizedText(groupKey), Margin = new Thickness(9, 7, 4, 4),
+                            Foreground = new SolidColorBrush(Color.FromRgb(115, 131, 152)), FontSize = 11
                         });
                 }
                 ToggleButton pageButton = new ToggleButton

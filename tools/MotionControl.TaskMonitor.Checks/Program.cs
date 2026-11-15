@@ -203,12 +203,12 @@ namespace MotionControl.TaskMonitor.Checks
                 view.ReferenceRequested += (sender, args) => requestedReference = args;
                 view.Refresh(); view.SetLanguage("en-US");
                 Assert(view.T("步骤详情") == "Step details", "英文资源未加载。");
-                // 目前的工位列表采用无表头卡片布局，不能再访问没有设置的列 Header。
+                // 列表跟随原型，核对三列及工位稳定标识。
                 var stationGrid = view.FindName("StationsGrid") as DataGrid;
-                Assert(stationGrid != null && stationGrid.HeadersVisibility == DataGridHeadersVisibility.None
-                    && stationGrid.Columns.Count == 1 && stationGrid.Columns[0] is DataGridTemplateColumn
+                Assert(stationGrid != null && stationGrid.HeadersVisibility == DataGridHeadersVisibility.Column
+                    && stationGrid.Columns.Count == 3 && Equals(stationGrid.Columns[0].Header, "Station")
                     && stationGrid.Items.OfType<TaskStationRow>().Any(row => row.Id == "inspect"),
-                    "工位卡片列表未使用现行无表头布局，或丢失了真实工位数据。");
+                    "工位清单缺少状态和步骤列，或丢失了真实工位数据。");
                 view.SetLanguage("zh-CN");
                 Assert(view.T("步骤详情") == "步骤详情"
                     && stationGrid.Items.OfType<TaskStationRow>().Any(row => row.Id == "inspect"),
@@ -271,6 +271,7 @@ namespace MotionControl.TaskMonitor.Checks
                 ExerciseOperatorControls(application);
                 ExerciseFaultRecoveryFromOperatorInput(application);
                 ExerciseIoMappingFocus(application);
+                ((Expander)view.FindName("TaskFlowExpander")).IsExpanded = true;
                 followBox.IsChecked = false;
                 stationsGrid.SelectedIndex = 2;
                 view.UpdateLayout();
@@ -345,6 +346,7 @@ namespace MotionControl.TaskMonitor.Checks
                 };
                 pendingSession = new TaskMonitorSession(pendingConfiguration, new[] { pendingTask }, Device(), "内部检查配置", false);
                 var pendingView = new TaskMonitorView(pendingSession);
+                ((Expander)pendingView.FindName("TaskFlowExpander")).IsExpanded = true;
                 pendingWindow = new Window { Content = pendingView, Width = 1360, Height = 720, Opacity = 0, ShowInTaskbar = false };
                 pendingWindow.Show();
                 application.Dispatcher.Invoke(new Action(() => { }), DispatcherPriority.ApplicationIdle);
@@ -784,11 +786,17 @@ namespace MotionControl.TaskMonitor.Checks
                 var cause = (Button)view.FindName("LocateCurrentCauseButton");
                 var executing = (TextBlock)view.FindName("ExecutingNodesText");
                 var viewing = (TextBlock)view.FindName("ViewedNodeText");
-                double summariesBottom = viewing.TranslatePoint(new Point(0, viewing.ActualHeight), view).Y;
+                var disclosure = (Expander)view.FindName("TaskFlowExpander");
+                Assert(!disclosure.IsExpanded && executing.ActualHeight > 0, "默认工位页未优先显示运行状态。");
+                disclosure.IsExpanded = true;
+                view.UpdateLayout();
+                var workspace = (ScrollViewer)view.FindName("TaskWorkspaceScroll");
+                disclosure.BringIntoView();
+                view.UpdateLayout();
                 Assert(tree.ActualHeight >= 40 && cause.IsVisible,
                     $"步骤树实际高度 {tree.ActualHeight:0.#}，原因定位可见 {cause.IsVisible}。");
-                Assert(executing.ActualHeight > 0 && viewing.ActualHeight > 0 && summariesBottom <= view.ActualHeight,
-                    "默认窗口未同时显示执行和查看节点摘要。");
+                Assert(viewing.ActualHeight > 0 && workspace.ScrollableHeight > 0,
+                    "小窗口展开任务步骤后无法滚动查看定义。");
                 Console.WriteLine($"五工位布局（DIP）：工位表 {grid.ActualHeight:0.#}，步骤树 {tree.ActualHeight:0.#}，"
                     + $"原因定位 {cause.ActualHeight:0.#}，执行/查看摘要 {executing.ActualHeight:0.#}/{viewing.ActualHeight:0.#}。");
             }
@@ -886,6 +894,7 @@ namespace MotionControl.TaskMonitor.Checks
                 grid.SelectedItem = grid.Items.OfType<TaskStationRow>().Single(row => row.Id == "__initialization");
                 var locate = (Button)view.FindName("LocateCurrentCauseButton");
                 locate.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, locate));
+                application.Dispatcher.Invoke(new Action(() => { }), DispatcherPriority.ApplicationIdle);
                 var selectedStep = ((TreeView)view.FindName("StepsTree")).SelectedItem as TaskStepRow;
                 Assert(((TaskStationRow)grid.SelectedItem).Id == "press" && selectedStep?.Node.Id == "pressInput",
                     "从初始化工位定位压装超时时，没有跳到故障工位和步骤。 ");
@@ -1010,16 +1019,20 @@ namespace MotionControl.TaskMonitor.Checks
                 WaitWithDispatcher(() => session.Machine.GetSnapshot().Stations.Single(station => station.StationId == "press")
                     .Diagnostics?.ReasonCode == "handshake.wait_request_reset_after_completion",
                     5000, "工位完成后没有进入等待请求复位阶段。");
-                view.Refresh();
+                grid.SelectedItem = pressRow; view.Refresh();
                 var completionWait = pressRow.Snapshot.Diagnostics;
                 Assert(completionWait.HasWaitInformation && completionWait.WaitKind == StationWaitKind.Handshake
                     && completionWait.WaitItems.Count == 2
-                    && completionWait.WaitItems.All(item => item.Actual == null && item.Quality == StationValueQuality.NotProvided && item.Satisfied == null),
-                    "完成后没有重新采样的交接阶段补造了有效值，或丢失等待对象。");
+                    && completionWait.WaitItems.All(item => item.Actual == "True" && item.Quality == StationValueQuality.Good),
+                    "完成后的复归等待应取得请求和完成信号的两路真实值。");
                 Assert(pressRow.Detail.StartsWith("本工位已完成，等待请求方复位信号；", StringComparison.Ordinal)
                     && pressRow.Detail.Contains("Press.Request") && pressRow.Detail.Contains("Press.Complete")
-                    && pressRow.Detail.Contains("未提供") && pressRow.EngineeringDetail == pressRow.Snapshot.Detail
+                    && pressRow.Detail.Contains("实际 有效") && pressRow.EngineeringDetail == pressRow.Snapshot.Detail
                     && pressRow.EngineeringDetail.Contains("Press.Request"), "完成后的交接提示不准确或原始信号丢失。");
+                Assert(((Border)view.FindName("HandshakeCard")).Visibility == Visibility.Visible
+                    && ((TextBlock)view.FindName("RequestFeedbackText")).Text.EndsWith("ON")
+                    && ((TextBlock)view.FindName("CompletedFeedbackText")).Text.EndsWith("ON"),
+                    "所选工位的交接详情没有反映完成后的有效反馈。");
                 Console.WriteLine("[等待诊断] 所有断言完成");
             }
             finally

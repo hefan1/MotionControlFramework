@@ -55,6 +55,15 @@ namespace MotionControl.OperatorPages.Checks
                 sourceDetails.IsExpanded = false;
                 var stations = (DataGrid)page.FindName("StationsGrid");
                 object selected = stations.SelectedItem;
+                var stationSearch = page.FindName("StationSearchBox") as TextBox;
+                Require(stationSearch != null, "宽屏工位列表缺少搜索入口。");
+                int stationCount = stations.Items.Count;
+                stationSearch.Text = "不匹配的工位";
+                Require(stations.Items.Count == 1 && ReferenceEquals(selected, stations.SelectedItem) && !page.HasUnsavedChanges,
+                    "筛选应保留正在编辑的工位，也不能产生草稿修改。");
+                stationSearch.Clear();
+                Require(stations.Items.Count == stationCount && ReferenceEquals(selected, stations.SelectedItem),
+                    "清除工位搜索未恢复完整列表及原选择。");
                 Layout(page, 700, 550);
                 a = Bounds(list, page); b = Bounds(detail, page);
                 var scroll = page.FindName("StationWorkspaceScroll") as ScrollViewer;
@@ -126,8 +135,10 @@ namespace MotionControl.OperatorPages.Checks
                     () => "等待复位", () => new[] { new string('工', 1000) }, () => new string('拦', 300));
                 ((Expander)page.FindName("SourceDetailsExpander")).IsExpanded = true;
                 ((Expander)page.FindName("RuntimeDetailsExpander")).IsExpanded = true;
-                Layout(page, 700, 550);
                 var scroll = (ScrollViewer)page.FindName("ConfigurationStatusScroll");
+                // 用短状态视口确保末尾滚动确实能盖住结果，以便验证两种输入路径。
+                scroll.MaxHeight = 108;
+                Layout(page, 700, 550);
                 var status = (TextBlock)page.FindName("StatusText");
                 scroll.ScrollToEnd();
                 Layout(page, 700, 550);

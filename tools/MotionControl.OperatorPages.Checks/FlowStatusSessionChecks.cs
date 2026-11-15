@@ -61,6 +61,14 @@ namespace MotionControl.OperatorPages.Checks
                 var fresh = new FlowStatusView(runtime);
                 Require(((Button)fresh.FindName("StationInputButton")).IsEnabled && fresh.FocusStationByName(flow.StationName)
                     && card.Calls == 0, "新会话未恢复有效定位，或只读导航访问了卡。");
+                flow.OperationStatus = new StationOperationStatus("fixture.station.01", flow.StationName,
+                    "step", flow.CurrentStepName, StationOperationState.Waiting);
+                fresh.RefreshLocalizedText();
+                Require(fresh.FocusStationByName("fixture.station.01"), "总览使用稳定标识时无法打开同一个 C# 工位。");
+                flow.OperationStatus = null;
+                fresh.RefreshLocalizedText();
+                Require(!fresh.FocusStationByName("fixture.station.01") && card.Calls == 0,
+                    "未提供稳定标识后仍使用旧标识，或读取页面调用了卡。");
             }
         }
 

@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using MotionControl.Framework.Contracts.Flow;
 using MotionControl.TaskEngine.Definitions;
 using MotionControl.TaskEngine.Execution;
 using MotionControl.TaskEngine.Machine;
@@ -111,14 +112,20 @@ namespace MotionControl.TaskEngine.Wpf.Views
         /// <summary>运行状态取所选工位的快照，查看位置仅取当前步骤树选择。</summary>
         private void UpdateNodeSummary(TaskStepRow viewed)
         {
+            var row = StationsGrid.SelectedItem as TaskStationRow;
+            var station = row?.Snapshot;
+            UpdateHandshake(station);
+            UpdateStationDetails(row);
+            ExecutingNodesText.ToolTip = null;
             if (_refreshFailed)
             {
                 ExecutingNodesText.Text = ViewedNodeText.Text = T("节点摘要读取失败");
                 return;
             }
-            var station = (StationsGrid.SelectedItem as TaskStationRow)?.Snapshot;
             var run = station?.Run;
-            if (run == null)
+            if (!_sessionIdentityCurrent)
+                ExecutingNodesText.Text = T("未知");
+            else if (run == null)
                 ExecutingNodesText.Text = T("没有节点运行快照");
             else if (_snapshot?.State != TaskMachineState.Running || station.State != StationTaskState.Executing
                 || run.State != TaskRunState.Running)
@@ -128,14 +135,76 @@ namespace MotionControl.TaskEngine.Wpf.Views
                 var active = run.Nodes.Where(n => n.State == TaskNodeState.Running || n.State == TaskNodeState.Moving
                     || n.State == TaskNodeState.Waiting).ToList();
                 var parents = new HashSet<string>(active.Select(n => n.ParentExecutionId), StringComparer.Ordinal);
-                var leaves = active.Where(n => !parents.Contains(n.ExecutionId))
-                    .Select(n => n.Name + " · " + n.TaskId + " / " + n.NodeId + " · " + n.ExecutionId);
-                string text = string.Join(Environment.NewLine, leaves);
+                var leaves = active.Where(n => !parents.Contains(n.ExecutionId)).ToList();
+                string text = string.Join(Environment.NewLine, leaves.Select(node => node.Name));
                 ExecutingNodesText.Text = text.Length == 0 ? T("无活动节点记录") : text;
+                ExecutingNodesText.ToolTip = leaves.Count == 0 ? null : string.Join(Environment.NewLine,
+                    leaves.Select(node => node.Name + " · " + node.TaskId + " / " + node.NodeId + " · " + node.ExecutionId));
             }
             ViewedNodeText.Text = viewed == null ? T("未选择查看节点")
                 : viewed.Node.Name + " · " + viewed.TaskId + " / " + viewed.Node.Id + " · "
                     + (viewed.Snapshot?.ExecutionId ?? T("定义无执行记录"));
+        }
+
+        /// <summary>工位详情直接取快照。只有展开来源时才需要查看任务定义标识。</summary>
+        private void UpdateStationDetails(TaskStationRow row)
+        {
+            StationDetailsTitle.Text = row?.Name ?? T("工位详情");
+            bool confirmed = !_refreshFailed && _sessionIdentityCurrent && row != null;
+            StationDetailsState.Text = confirmed ? row.State : T("未知");
+            StationSourceExpander.Visibility = row == null ? Visibility.Collapsed : Visibility.Visible;
+            StationWaitCard.Visibility = Visibility.Collapsed;
+            if (row == null) return;
+
+            string taskId = row.Snapshot.TaskId;
+            string taskName = taskId != null && _session.Library.TryGetValue(taskId, out var task)
+                ? task.Name + " [" + taskId + "]" : T("未提供");
+            string sessionSummary = confirmed ? _session.PublishedMetadata?.FormatSummary(_guidanceEnglish) : null;
+            StationSourceText.Text = taskName + "\n" + row.Id + " · " + row.Mode
+                + (sessionSummary == null ? string.Empty : "\n" + sessionSummary);
+
+            if (HandshakeCard.Visibility == Visibility.Visible || !confirmed) return;
+            var observation = TaskStationOperationProjection.Read(row.Snapshot);
+            bool waiting = observation.State == StationOperationState.Waiting || observation.State == StationOperationState.WaitingReset;
+            if (!waiting && observation.WaitItems.Count == 0) return;
+            StationWaitTitle.Text = T(_snapshot?.State == TaskMachineState.Running ? "等待条件" : "保留的等待记录");
+            StationWaitItems.ItemsSource = observation.WaitItems.Select(item => new ObservationRow(
+                item.ObjectName ?? item.ObjectId ?? T("未提供"),
+                StationOperatorPresentation.DescribeValue(item, item.Expected, false, T),
+                StationOperatorPresentation.DescribeValue(item, item.Actual, true, T),
+                T(StationOperatorPresentation.QualityKey(item.Quality))
+                    + (item.TimeoutMilliseconds.HasValue ? " · " + string.Format(T("等待项时限格式"), item.TimeoutMilliseconds.Value) : ""))).ToList();
+            StationWaitText.Text = observation.WaitItems.Count == 0 ? row.Detail ?? T("等待诊断未提供")
+                : !observation.HasWaitInformation ? T("部分等待诊断未提供") : string.Empty;
+            StationWaitText.Visibility = string.IsNullOrWhiteSpace(StationWaitText.Text) ? Visibility.Collapsed : Visibility.Visible;
+            StationWaitCard.Visibility = Visibility.Visible;
+        }
+
+        /// <summary>在步骤详情前显示独立于节点的工位交接阶段和两路采样。</summary>
+        private void UpdateHandshake(StationTaskSnapshot station)
+        {
+            var diagnostic = station?.Diagnostics;
+            bool available = diagnostic?.WaitKind == StationWaitKind.Handshake && diagnostic.WaitItems.Count == 2;
+            HandshakeCard.Visibility = available ? Visibility.Visible : Visibility.Collapsed;
+            if (!available) return;
+
+            bool current = !_refreshFailed && _sessionIdentityCurrent
+                && _snapshot?.State == TaskMachineState.Running && station.State == StationTaskState.WaitingRequest;
+            HandshakeTitle.Text = T(current ? "工位请求交接" : "保留的请求交接记录");
+            HandshakeStageText.Text = TaskOperatorText.HandshakeStage(diagnostic, T) ?? T("等待诊断未提供");
+            HandshakeStageText.ToolTip = diagnostic.FailureMessage ?? diagnostic.Summary;
+            RequestFeedbackText.Text = FormatHandshakeSignal("请求", diagnostic.WaitItems[0], current);
+            CompletedFeedbackText.Text = FormatHandshakeSignal("完成", diagnostic.WaitItems[1], current);
+        }
+
+        /// <summary>只把有效布尔采样显示为 ON/OFF，会话失效时明确显示未知。</summary>
+        private string FormatHandshakeSignal(string label, StationWaitItem signal, bool current)
+        {
+            string value = !current ? T("未知")
+                : signal.Quality == StationValueQuality.Good && bool.TryParse(signal.Actual, out bool active)
+                    ? (active ? "ON" : "OFF")
+                    : T(signal.Quality == StationValueQuality.Unknown ? "未知" : StationOperatorPresentation.QualityKey(signal.Quality));
+            return T(label) + " · " + signal.ObjectName + " · " + value;
         }
 
         /// <summary>跳转前重新核对会话，失效时不把旧定义定位到当前配置。</summary>

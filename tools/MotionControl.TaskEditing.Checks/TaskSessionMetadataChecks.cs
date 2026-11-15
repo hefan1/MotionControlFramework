@@ -74,7 +74,8 @@ namespace MotionControl.TaskEditing.Checks
                     Refresh(page);
                     var card = (TextBlock)page.FindName("SessionSummaryText");
                     var details = (TextBlock)page.FindName("SourceSummaryText");
-                    Require(card.Text.Contains(id.ToString()) && card.Text.Contains("工程版本未提供")
+                    Require(card.Text.Contains("设备流程已读取") && card.Text.Contains(revisions.Count + " 项任务") && !card.Text.Contains(id.ToString())
+                        && details.Text.Contains("工程版本未提供")
                         && details.Text.Contains("设备任务清单 R" + expectedMachineRevision)
                         && details.Text.Contains(id.ToString()) && details.Text.Contains(first.Key + " R" + revision),
                         "配置页未展示实际会话、冻结修订及未知工程版本。");
@@ -88,7 +89,8 @@ namespace MotionControl.TaskEditing.Checks
                     setter.Invoke(page, new object[] { new Func<TaskMonitorSession>(() => session) });
                     page.SetLanguage("en-US");
                     Refresh(page);
-                    Require(card.Text.Contains(id.ToString()) && card.Text.Contains("project version not provided"), "英文页面丢失真实会话或未知工程版本。");
+                    Require(card.Text.Contains("Equipment workflow loaded") && details.Text.Contains(id.ToString())
+                        && details.Text.Contains("project version not provided"), "英文页面丢失真实会话或未知工程版本。");
                 }
 
                 var view = new TaskMonitorView(session);
@@ -98,8 +100,10 @@ namespace MotionControl.TaskEditing.Checks
                 validityProvider.Invoke(view, new object[] { new Func<bool>(() => valid) });
                 view.HideSourcePath();
                 var sourceText = (TextBlock)view.FindName("SourceText");
-                Require(sourceText.Text.Contains(id.ToString()) && sourceText.Text.Contains("工程版本未提供"),
-                    "任务运行页未使用同一发布会话身份。");
+                var sourceDetails = (TextBlock)view.FindName("StationSourceText");
+                ((Expander)view.FindName("StationSourceExpander")).IsExpanded = true;
+                Require(!sourceText.Text.Contains(id.ToString()) && sourceDetails.Text.Contains(id.ToString())
+                    && sourceDetails.Text.Contains("工程版本未提供"), "任务运行页展开来源未展示同一发布会话身份。");
                 int references = 0;
                 view.ReferenceRequested += (sender, args) => references++;
                 var referenceClick = typeof(TaskMonitorView).GetMethod("Reference_Click", BindingFlags.Instance | BindingFlags.NonPublic);
@@ -110,7 +114,7 @@ namespace MotionControl.TaskEditing.Checks
                 referenceClick.Invoke(view, new object[] { referenceButton, null });
                 Require(references == 1, "RED: stale session reference navigates after its validity changes.");
                 view.Refresh();
-                Require(!sourceText.Text.Contains(id.ToString()) && sourceText.Text.Contains("未确认"),
+                Require(!sourceText.Text.Contains(id.ToString()) && !sourceDetails.Text.Contains(id.ToString()) && sourceText.Text.Contains("未确认"),
                     "失效会话仍被任务运行页标为当前来源。");
                 // 先展示有效身份，再同时注入失效与快照故障，确认旧身份不会留在页面。
                 valid = true;
@@ -125,7 +129,7 @@ namespace MotionControl.TaskEditing.Checks
                     deviceField.SetValue(session.Machine, null);
                     valid = false;
                     view.Refresh();
-                    Require(!sourceText.Text.Contains(id.ToString()) && sourceText.Text.Contains("未确认"),
+                    Require(!sourceText.Text.Contains(id.ToString()) && !sourceDetails.Text.Contains(id.ToString()) && sourceText.Text.Contains("未确认"),
                         "RED: stale session identity survives a simultaneous snapshot failure.");
                     var detailsList = (ItemsControl)view.FindName("FlowDetails");
                     Require(detailsList.ItemsSource == null, "RED: stale definition details survive an invalid session snapshot failure.");
@@ -135,7 +139,7 @@ namespace MotionControl.TaskEditing.Checks
                 valid = true;
                 view.Refresh();
                 referenceClick.Invoke(view, new object[] { referenceButton, null });
-                Require(sourceText.Text.Contains(id.ToString()) && references == 2, "会话确认恢复后未恢复关联入口。");
+                Require(sourceDetails.Text.Contains(id.ToString()) && references == 2, "会话确认恢复后未恢复来源或关联入口。");
                 var cacheType = typeof(TaskMonitorView).Assembly.GetType("MotionControl.TaskEngine.Wpf.Views.TaskProjectionDetailCache", true);
                 var cache = Activator.CreateInstance(cacheType, true);
                 var setMetadata = cacheType.GetMethod("SetSessionMetadata", BindingFlags.Instance | BindingFlags.NonPublic);

@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 using MotionControl.Host.Wpf.Operation;
 using MotionControl.Framework.Runtime.Machine;
 
@@ -18,11 +19,8 @@ namespace MotionControl.OperatorPages.Checks
             var view = new EquipmentOverviewView();
             view.SetPreview(snapshot);
             var table = (ListView)view.FindName("StationTable");
-            var columns = ((GridView)table.View).Columns;
-            if (columns.Count != 5 || !Equals(columns[0].Header, "工位 / 模组") || !Equals(columns[4].Header, "读取质量"))
-                throw new InvalidOperationException("总览未显示真实五列表头");
-            if (ScrollViewer.GetVerticalScrollBarVisibility(table) != ScrollBarVisibility.Auto || ScrollViewer.GetHorizontalScrollBarVisibility(table) != ScrollBarVisibility.Auto)
-                throw new InvalidOperationException("窄窗或多工位不能滚动");
+            if (table.View != null || ScrollViewer.GetVerticalScrollBarVisibility(table) != ScrollBarVisibility.Auto)
+                throw new InvalidOperationException("总览未使用可向下滚动的工位卡片");
             if (table.Items.Count != 2) throw new InvalidOperationException("总览未采用实际工位集合");
             var first = (ListBoxItem)table.Items[0];
             if (((string[])first.Content)[4] != "未提供" || !((string)first.ToolTip).Contains("采样来源"))
@@ -30,6 +28,14 @@ namespace MotionControl.OperatorPages.Checks
             if (!((TextBlock)view.FindName("SelectedStationText")).Text.Contains("未提供")) throw new InvalidOperationException("缺步骤未标未提供");
             OperatorNavigationEventArgs route = null;
             view.NavigationRequested += (sender, args) => route = args;
+            view.Measure(new Size(1100, 720));
+            view.Arrange(new Rect(0, 0, 1100, 720));
+            view.UpdateLayout();
+            var card = FindCard((ListViewItem)table.Items[1]);
+            if (card == null) throw new InvalidOperationException("缺少可单击定位的工位卡片");
+            card.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            if (route?.StationName != "b") throw new InvalidOperationException("重名工位卡片未按稳定标识直达工位");
+            table.SelectedIndex = 0;
             ((Button)view.FindName("SelectedInputButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             if (route == null || route.IoPointName != "Input_01") throw new InvalidOperationException("丢失逻辑输入导航参数");
             table.SelectedIndex = 1;
@@ -43,14 +49,24 @@ namespace MotionControl.OperatorPages.Checks
                 throw new InvalidOperationException("稳定行详情未更新");
             if (((Button)view.FindName("SelectedInputButton")).Visibility != Visibility.Collapsed) throw new InvalidOperationException("无输入仍显示定向入口");
             view.SetLanguage("en-US");
-            if (!Equals(columns[0].Header, "Station / module") || !Equals(columns[4].Header, "Read quality"))
-                throw new InvalidOperationException("英文总览表头未切换");
             if (((string[])((ListBoxItem)table.Items[0]).Content)[4] != "Not provided")
                 throw new InvalidOperationException("英文读取质量缺失结论未显示。");
             if (!ReferenceEquals(previousSelection, table.SelectedItem)) throw new InvalidOperationException("语言切换丢失真实选择");
             view.SetLanguage("zh-CN");
             view.SetConnectionStatus(false, "断连");
             if (((Button)view.FindName("SelectedFlowButton")).IsEnabled) throw new InvalidOperationException("断连仍允许工位定位");
+        }
+
+        /// <summary>在 WPF 已排列的卡片中查找可激活的按钮。</summary>
+        private static Button FindCard(DependencyObject element)
+        {
+            if (element is Button button) return button;
+            for (int i = 0; i < VisualTreeHelper.GetChildrenCount(element); i++)
+            {
+                var child = FindCard(VisualTreeHelper.GetChild(element, i));
+                if (child != null) return child;
+            }
+            return null;
         }
     }
 }
