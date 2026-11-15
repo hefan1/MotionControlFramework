@@ -8,6 +8,15 @@
     <ResourceDictionary Source="/MotionControl.Framework.Wpf;component/Styles/ScrollBarStyles.xaml"/>
     <ResourceDictionary Source="Localization/Strings.Operation.zh-CN.xaml"/>
    </ResourceDictionary.MergedDictionaries>
+   <Style x:Key="PreparationListHeader" TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
+    <Setter Property="Background" Value="#EAF0F6"/>
+   </Style>
+   <Style x:Key="PreparationListRow" TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
+    <Style.Triggers><Trigger Property="IsSelected" Value="True"><Setter Property="Background" Value="#E8F2FE"/></Trigger></Style.Triggers>
+   </Style>
+   <Style x:Key="PreparationListCell" TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}">
+    <Style.Triggers><Trigger Property="IsSelected" Value="True"><Setter Property="Background" Value="#E8F2FE"/></Trigger></Style.Triggers>
+   </Style>
   </ResourceDictionary>
  </UserControl.Resources>
  <Grid>
@@ -99,12 +108,13 @@
         <DataGrid x:Name="StationsGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" CanUserDeleteRows="False"
                   CanUserReorderColumns="False" SelectionMode="Single" SelectionChanged="StationSelection_Changed"
                   HeadersVisibility="Column" GridLinesVisibility="Horizontal" RowHeight="46" BorderThickness="0"
+                  ColumnHeaderStyle="{StaticResource PreparationListHeader}" RowStyle="{StaticResource PreparationListRow}" CellStyle="{StaticResource PreparationListCell}"
                   MaxHeight="610" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
          <DataGrid.Columns>
           <DataGridTextColumn x:Name="StationColumn" Binding="{Binding Name}" Width="1.4*">
            <DataGridTextColumn.ElementStyle>
             <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
-             <Setter Property="Foreground" Value="#245982"/>
+              <Setter Property="Foreground" Value="#2375D1"/>
              <Setter Property="FontSize" Value="12"/>
              <Setter Property="VerticalAlignment" Value="Center"/>
              <Setter Property="Margin" Value="8,0,5,0"/>
@@ -113,6 +123,7 @@
              <Style.Triggers>
               <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=DataGridRow}}" Value="True">
                <Setter Property="FontWeight" Value="SemiBold"/>
+               <Setter Property="Foreground" Value="#1D5E9F"/>
               </DataTrigger>
              </Style.Triggers>
             </Style>
@@ -162,7 +173,7 @@
           </DockPanel>
           <TextBlock x:Name="DetailText" TextWrapping="Wrap" Foreground="#40536A" Margin="0,8,0,0" Visibility="Collapsed"/>
           <Border x:Name="PreparationScopePanel" Background="#F4F8FD" BorderBrush="#D9E6F4" BorderThickness="1"
-                  CornerRadius="5" Padding="11,10" Margin="0,10,0,0" Visibility="Collapsed">
+                  CornerRadius="5" Padding="12,11" Margin="0,12,0,0" Visibility="Collapsed">
            <StackPanel>
             <TextBlock Text="{DynamicResource 操作页.本次准备范围}" FontWeight="SemiBold"/>
             <TextBlock x:Name="DependencyPreviewText" TextWrapping="Wrap" Foreground="#40536A" FontSize="12" Margin="0,6,0,0"/>

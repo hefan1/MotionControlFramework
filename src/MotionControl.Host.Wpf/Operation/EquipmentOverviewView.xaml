@@ -79,10 +79,10 @@
                  FontSize="11" VerticalAlignment="Center" TextAlignment="Right" Margin="8,0,0,0"/>
       <TextBlock Text="{DynamicResource 操作页.总览工位列表标题}" FontSize="14" FontWeight="SemiBold" Foreground="#3D5069" VerticalAlignment="Center"/>
      </DockPanel>
-     <TextBlock x:Name="EmptyText" Foreground="#728399" TextWrapping="Wrap" TextAlignment="Center" Padding="16,18"/>
+     <TextBlock x:Name="EmptyText" Foreground="#728399" FontSize="13" TextWrapping="Wrap" TextAlignment="Center" Padding="16,28"/>
      <Border x:Name="TaskRunPanel" Visibility="Collapsed">
       <ScrollViewer x:Name="TaskRunStatusScroll" MaxHeight="100" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-       <TextBlock x:Name="TaskRunStatusText" TextWrapping="Wrap" TextAlignment="Center" Padding="16,18" Foreground="#728399"/>
+       <TextBlock x:Name="TaskRunStatusText" TextWrapping="Wrap" TextAlignment="Center" Padding="16,28" FontSize="13" Foreground="#728399"/>
       </ScrollViewer>
      </Border>
      <ListView x:Name="StationTable" SelectionChanged="StationTable_SelectionChanged" BorderThickness="0" Padding="0"
@@ -108,7 +108,7 @@
       <ListView.Resources>
        <DataTemplate x:Key="StationCardTemplate">
         <Button Click="OpenStationCard_Click" HorizontalContentAlignment="Stretch" VerticalAlignment="Stretch" MinHeight="47"
-                Padding="12,8" Margin="3,2,5,6" Background="#F8FAFC" BorderBrush="#D6E2EE"
+                Padding="12,10" Margin="3,2,5,6" Background="#F8FAFC" BorderBrush="#D6E2EE"
                 ToolTip="{Binding ToolTip, RelativeSource={RelativeSource AncestorType=ListViewItem}}">
          <StackPanel>
           <DockPanel>
@@ -116,9 +116,10 @@
             <TextBlock Text="{Binding [1]}" Foreground="{Binding [7]}" FontSize="11" TextTrimming="CharacterEllipsis"/>
            </Border>
            <TextBlock Text="{Binding [0]}" Foreground="#245982" FontWeight="SemiBold"
-                      TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                      TextWrapping="Wrap" VerticalAlignment="Center"/>
           </DockPanel>
-          <TextBlock Text="{Binding [5]}" Foreground="#536B82" FontSize="12" Margin="0,4,0,0" TextTrimming="CharacterEllipsis">
+          <TextBlock Text="{Binding [5]}" Foreground="#536B82" FontSize="12" Margin="0,4,0,0"
+                     TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="36" ClipToBounds="True">
            <TextBlock.Style>
             <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
              <Style.Triggers>
@@ -191,7 +192,7 @@
    </Border>
 
    <Expander x:Name="StartupPathExpander" Header="{DynamicResource 操作页.整机启动路径}"
-             Background="#F8FAFC" BorderBrush="#D9E4EE" BorderThickness="1" Padding="11,6" Margin="0,11,0,0">
+             Background="#F8FAFC" BorderBrush="#D9E4EE" BorderThickness="1" Padding="11,6" MinHeight="39" Margin="0,11,0,0">
     <StackPanel Margin="3,0">
      <Grid>
       <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="8"/><ColumnDefinition/><ColumnDefinition Width="8"/><ColumnDefinition/></Grid.ColumnDefinitions>
