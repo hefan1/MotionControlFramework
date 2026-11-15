@@ -228,9 +228,9 @@ namespace MotionControl.TaskEngine.Wpf.Editing
                 content.Children.Add(position);
             }
             var labels = new StackPanel();
-            labels.Children.Add(new TextBlock { Text = node.Name, ToolTip = node.Name, TextTrimming = TextTrimming.CharacterEllipsis, FontWeight = FontWeights.SemiBold });
+            labels.Children.Add(new TextBlock { Text = node.Name, ToolTip = node.Name, TextWrapping = TextWrapping.Wrap, FontWeight = FontWeights.SemiBold });
             string description = StepDescription(node);
-            labels.Children.Add(new TextBlock { Text = description, ToolTip = description, TextTrimming = TextTrimming.CharacterEllipsis,
+            labels.Children.Add(new TextBlock { Text = description, ToolTip = description, TextWrapping = TextWrapping.Wrap,
                 FontSize = 11, Foreground = new SolidColorBrush(Color.FromRgb(0x52, 0x69, 0x87)) });
             if (node is ConditionBranchNode branch)
             {

@@ -22,6 +22,7 @@ namespace MotionControl.TaskEditing.Checks
                 string beforeFiles = test.ActiveBytes();
                 var editor = new TaskEditorView(task.Definition, test.Store.LoadCatalog(draft), () => test.Store.LoadCatalog(draft),
                     draft.Tasks.Where(item => item != task).Select(item => item.Definition));
+                CheckLongStepHeaderWrap(editor);
                 var tree = (TreeView)editor.FindName("StepsTree");
                 Assert(((TreeViewItem)tree.SelectedItem).Tag == ((SequenceNode)editor.Definition.Root).Children[0], "打开编辑器未落在第一条工艺步骤。");
                 var rows = (System.Collections.Generic.Dictionary<TaskNode, TreeViewItem>)typeof(TaskEditorView)
@@ -92,6 +93,29 @@ namespace MotionControl.TaskEditing.Checks
                 dialog.Close();
                 CheckAppendStepPlacement(test);
             }
+        }
+
+        /// <summary>长步骤名和引用对象在窄列表中完整换行，不改变原选择或草稿。</summary>
+        private static void CheckLongStepHeaderWrap(TaskEditorView editor)
+        {
+            var tree = (TreeView)editor.FindName("StepsTree");
+            object selection = tree.SelectedItem;
+            bool dirty = editor.IsDirty;
+            string longName = string.Concat(Enumerable.Repeat("夹具点胶工位动作", 8));
+            string longInput = string.Concat(Enumerable.Repeat("产品到位检测输入", 8));
+            var node = new WaitInputNode { Id = "wrap-probe", Name = longName, InputName = longInput };
+            var createHeader = typeof(TaskEditorView).GetMethod("CreateStepHeader", BindingFlags.NonPublic | BindingFlags.Instance);
+            var header = (DockPanel)createHeader.Invoke(editor, new object[] { node, "1" });
+            var labels = header.Children.OfType<StackPanel>().Single();
+            var texts = labels.Children.OfType<TextBlock>().ToArray();
+            header.Measure(new Size(180, double.PositiveInfinity));
+            header.Arrange(new Rect(new Point(0, 0), header.DesiredSize));
+            Assert(texts.Length >= 2 && texts[0].Text == longName && texts[1].Text.Contains(longInput)
+                && texts[0].TextWrapping == TextWrapping.Wrap && texts[1].TextWrapping == TextWrapping.Wrap
+                && texts[0].ActualHeight > texts[0].FontSize * 2 && texts[1].ActualHeight > texts[1].FontSize * 2,
+                "窄步骤列表未完整换行显示长名称和引用对象。");
+            Assert(ReferenceEquals(tree.SelectedItem, selection) && editor.IsDirty == dirty,
+                "步骤标题布局改变了选择或草稿状态。");
         }
 
         /// <summary>新目录步骤使用原型默认值，既有草稿的名称和时长经读取与编辑器复制后仍保持原值。</summary>
