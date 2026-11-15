@@ -33,6 +33,7 @@ namespace MotionControl.TaskEditing.Checks
             Check("路径、未知字段和缺失版本拒绝", InvalidDraft, ref failed);
             Check("分类表单、复制ID和保存交互", EditingControls, ref failed);
             Check("空设备新增请求工位及任务草稿与运行隔离", EmptyWorkspaceEditing, ref failed);
+            Check("关闭时分别保护准备配置与任务草稿", PreparationCloseProtection, ref failed);
             Check("原型步骤目录与结构导航交互", PrototypeTaskEditorInteractions, ref failed);
             Check("中英文及两种尺寸离屏布局", Layouts, ref failed);
             Check("多窗口草稿冲突与本地副本", DraftWindowConflicts, ref failed);
@@ -47,6 +48,8 @@ namespace MotionControl.TaskEditing.Checks
             Check("任务草稿、文件与会话来源", V14TaskSourceSummaryChecks.Run, ref failed);
             Check("已发布任务会话身份与来源隔离", TaskSessionMetadataChecks.Run, ref failed);
             Check("V1.8 准备专用任务引用与删除保护", V18PreparationReferences, ref failed);
+            Check("准备配置选择、展开与任务入口", PreparationEditorInteractionChecks.Run, ref failed);
+            Check("准备文件已写入后的通知与门释放异常", PreparationEditorInteractionChecks.WrittenWarning, ref failed);
             Check("V1.8 外部准备变更使来源和检查失效", V18PreparationSourceChanges, ref failed);
             Check("V1.8 准备任务、依赖和资源纯校验", V18PreparationValidation, ref failed);
             Check("V1.8 任务应用原字节、新增和删除恢复", V18TaskApplyRecoveryContents, ref failed);

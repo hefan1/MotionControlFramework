@@ -1,4 +1,5 @@
 using System.IO;
+using System;
 using System.Linq;
 using System.Reflection;
 using System.Windows;
@@ -14,6 +15,36 @@ namespace MotionControl.TaskEditing.Checks
     /// <summary>检查从空设备建立草稿的入口，不建立控制卡或正式任务会话。</summary>
     internal static partial class Program
     {
+        /// <summary>准备修改只有明确放弃才允许关闭，取消后内存编辑与已保存文件保持原样。</summary>
+        private static void PreparationCloseProtection()
+        {
+            using (var test = new Workspace())
+            {
+                var page = new TaskConfigurationView(test.Configuration, Workspace.Id, () => null);
+                var tabs = (TabControl)page.FindName("MainTabs");
+                tabs.SelectedItem = page.FindName("PreparationTab");
+                var editor = (UserControl)page.FindName("PreparationEditor");
+                var add = (Button)editor.FindName("AddItemButton");
+                add.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Assert(page.HasUnsavedChanges, "新增准备项没有标记为未保存。");
+                string preparationPath = Path.Combine(test.Configuration.GetMachineDirectory(Workspace.Id), "Parameters/StationPreparation.json");
+                byte[] previous = File.Exists(preparationPath) ? File.ReadAllBytes(preparationPath) : null;
+                var prompt = typeof(TaskConfigurationView).GetField("_preparationClosePrompt", BindingFlags.Instance | BindingFlags.NonPublic);
+                prompt.SetValue(page, (Func<MessageBoxResult>)(() => MessageBoxResult.Cancel));
+                Assert(!page.ConfirmClose() && page.HasUnsavedChanges, "取消关闭丢失了准备草稿。");
+                prompt.SetValue(page, (Func<MessageBoxResult>)(() => MessageBoxResult.Yes));
+                Assert(!page.ConfirmClose() && page.HasUnsavedChanges, "选择返回编辑仍允许关闭。");
+                typeof(TaskConfigurationView).GetField("_dirty", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(page, true);
+                prompt.SetValue(page, (Func<MessageBoxResult>)(() => MessageBoxResult.Cancel));
+                Assert(!page.ConfirmClose() && page.HasUnsavedChanges, "准备和任务同时修改时取消没有阻止关闭。");
+                typeof(TaskConfigurationView).GetField("_dirty", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(page, false);
+                prompt.SetValue(page, (Func<MessageBoxResult>)(() => MessageBoxResult.No));
+                Assert(page.ConfirmClose() && page.HasUnsavedChanges, "明确放弃时关闭结果错误或提前清除了页面草稿。");
+                Assert(previous == null ? !File.Exists(preparationPath) : previous.SequenceEqual(File.ReadAllBytes(preparationPath)),
+                    "关闭确认修改了运行准备文件。");
+            }
+        }
+
         /// <summary>无运行任务时仍可新增工位和任务；缺失绑定只保存在草稿中，不能应用。</summary>
         private static void EmptyWorkspaceEditing()
         {

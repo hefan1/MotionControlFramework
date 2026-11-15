@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using MotionControl.Framework.Runtime.Configuration;
 using MotionControl.TaskEngine.Configuration;
 using MotionControl.TaskEngine.Definitions;
@@ -23,7 +24,8 @@ namespace MotionControl.TaskPreparation.Checks
         {
             var failures = new List<Exception>();
             foreach (Action check in new Action[] { EmptyAndPublishedReferences, CheckedContentAndSources,
-                LocksAndGates, AtomicReplacement, DisplayStationCompatibility, CrossWorkspaceOwnership, PreparationKeepsTaskDraft })
+                LocksAndGates, AtomicReplacement, DisplayStationCompatibility, CrossWorkspaceOwnership, PreparationKeepsTaskDraft,
+                InstalledResultSurvivesLaterFailures })
             {
                 try { check(); Console.WriteLine("[通过] 准备配置独立编辑：" + check.Method.Name); }
                 catch (Exception error) { failures.Add(error); Console.Error.WriteLine("[失败] " + check.Method.Name + "：" + error); }
@@ -256,6 +258,46 @@ namespace MotionControl.TaskPreparation.Checks
                 Ensure(applied.TaskDraftSyncWarning == null && !File.Exists(fixture.DraftPath), "仅内存编辑被意外保存。");
                 Ensure(unsaved.Machine.Name == "仅内存" && unsaved.BaseSignature == applied.BaseSignature, "仅内存草稿同步不正确。");
             }
+        }
+
+        /// <summary>来源核查和锁释放故障不能掩盖已完成的原子安装，也不能授予旧内容重新覆盖的许可。</summary>
+        private static void InstalledResultSurvivesLaterFailures()
+        {
+            using (var fixture = new Fixture())
+            {
+                var document = fixture.ValidDocument();
+                RequireValid(fixture.Store.Check(document));
+                Reject(() => fixture.Store.Apply(document, () => false));
+                Ensure(!File.Exists(fixture.PreparationPath), "安装前失败却生成准备文件。");
+                var afterInstall = typeof(TaskStationPreparationStore).GetField("_afterInstallForTest", BindingFlags.NonPublic | BindingFlags.Instance);
+                afterInstall.SetValue(fixture.Store, (Action)(() => throw new ArgumentException("模拟来源读取异常")));
+                var result = fixture.Store.Apply(document, () => true);
+                Ensure(result.TaskDraftSyncWarning.Contains("已写入") && File.Exists(fixture.PreparationPath), "写后异常没有准确报告安装结果。");
+                Ensure(fixture.Store.Check(result).Any(issue => issue.Severity == TaskIssueSeverity.Error), "来源未知的结果仍允许检查通过。");
+                Reject(() => fixture.Store.Apply(document, () => true));
+            }
+            using (var fixture = new Fixture())
+            {
+                var document = fixture.ValidDocument();
+                RequireValid(fixture.Store.Check(document));
+                var wrap = typeof(TaskStationPreparationStore).GetField("_wrapApplyLockForTest", BindingFlags.NonPublic | BindingFlags.Instance);
+                wrap.SetValue(fixture.Store, (Func<IDisposable, IDisposable>)(held => new FailingRelease(held)));
+                var result = fixture.Store.Apply(document, () => true);
+                Ensure(result.TaskDraftSyncWarning.Contains("已写入") && File.Exists(fixture.PreparationPath), "锁释放失败错误报告为写入失败。");
+                Ensure(fixture.Store.Check(result).Any(issue => issue.Severity == TaskIssueSeverity.Error), "锁释放失败后仍信任旧来源。");
+                wrap.SetValue(fixture.Store, null);
+                var loaded = fixture.Store.LoadForEditing(Fixture.Id);
+                RequireValid(fixture.Store.Check(loaded));
+                fixture.Store.Apply(loaded, () => true);
+            }
+        }
+
+        /// <summary>先释放真实测试锁，再模拟释放路径失败；不影响其他测试。</summary>
+        private sealed class FailingRelease : IDisposable
+        {
+            private readonly IDisposable _held;
+            internal FailingRelease(IDisposable held) { _held = held; }
+            public void Dispose() { _held.Dispose(); throw new IOException("模拟释放失败"); }
         }
 
         /// <summary>创建不动作的已发布任务，使本检查仅覆盖文件及引用边界。</summary>

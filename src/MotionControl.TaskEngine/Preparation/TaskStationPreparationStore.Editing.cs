@@ -13,6 +13,10 @@ namespace MotionControl.TaskEngine.Preparation
     /// <summary>准备配置独立检查和更新，只提交准备文件，不提交任务草稿或更换运行会话。</summary>
     public sealed partial class TaskStationPreparationStore
     {
+        /// <summary>专项检查可包装锁以模拟真实的释放异常；正式路径不替换锁。</summary>
+        private Func<IDisposable, IDisposable> _wrapApplyLockForTest = null;
+        /// <summary>专项检查可在原子安装后模拟异常；正式路径为空。</summary>
+        private Action _afterInstallForTest = null;
         /// <summary>读取当前准备文件；缺文件时提供空的版本 1 编辑内容，不自动保存。</summary>
         public TaskStationPreparationEditDocument LoadForEditing(string machineId)
         {
@@ -73,8 +77,17 @@ namespace MotionControl.TaskEngine.Preparation
                 throw new InvalidOperationException("请先检查当前准备配置；检查后的编辑不能直接更新文件。");
             TaskStationPreparationConfiguration frozen = Deserialize(content);
             var workspace = new TaskWorkspaceStore(_store);
-            using (workspace.AcquireEditLock(document.MachineId))
+            bool installed = false;
+            try
             {
+                IDisposable editLock = workspace.AcquireEditLock(document.MachineId);
+                if (_wrapApplyLockForTest != null)
+                {
+                    try { editLock = _wrapApplyLockForTest(editLock) ?? throw new InvalidOperationException("准备编辑锁包装失败。"); }
+                    catch { editLock.Dispose(); throw; }
+                }
+                using (editLock)
+                {
                 RequireCanApply(canApply);
                 RequireEditableFiles(document.MachineId, workspace);
                 RequireCurrentSources(document, workspace);
@@ -103,6 +116,9 @@ namespace MotionControl.TaskEngine.Preparation
                 // 先捕获其他来源再核对完整旧签名，避免同步接受中途发生的外部改动。
                 RequireCurrentSources(document, workspace);
                 _store.SaveJson(document.MachineId, RelativePath, JObject.Parse(content));
+                installed = true;
+                document.CheckedContent = null;
+                _afterInstallForTest?.Invoke();
                 TaskStationPreparationEditDocument applied;
                 try
                 {
@@ -130,6 +146,15 @@ namespace MotionControl.TaskEngine.Preparation
                     }
                 }
                 applied.TaskDraftSyncWarning = draftWarning;
+                return applied;
+                }
+            }
+            catch (Exception error) when (installed)
+            {
+                // 原子安装已经完成，不能把后续来源检查或锁释放故障报告成写入失败。
+                var applied = new TaskStationPreparationEditDocument(this, document.MachineId, frozen, null, null);
+                applied.RequiresReload = true;
+                applied.TaskDraftSyncWarning = "准备文件已写入，但后续核查或锁释放失败，请重新打开并核查：" + error.Message;
                 return applied;
             }
         }

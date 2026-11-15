@@ -1169,9 +1169,24 @@ namespace MotionControl.TaskEngine.Wpf.Editing
         /// <summary>任务清单或当前编辑器存在尚未保存的内容时为真。</summary>
         public bool HasUnsavedChanges { get { return _dirty || (_editor != null && _editor.IsDirty) || PreparationEditor.IsDirty; } }
 
+        /// <summary>允许自动检查提供关闭选择；正式页面默认使用现场确认窗口。</summary>
+        private Func<MessageBoxResult> _preparationClosePrompt = null;
+
         /// <summary>Host 关闭时允许保存、放弃或取消；不能因关闭丢失人员编辑。</summary>
         public bool ConfirmClose()
         {
+            if (PreparationEditor.IsDirty)
+            {
+                var preparationAnswer = _preparationClosePrompt != null ? _preparationClosePrompt()
+                    : MessageBox.Show(T("准备配置关闭确认说明"), T("准备配置未保存"),
+                        MessageBoxButton.YesNoCancel, MessageBoxImage.Question, MessageBoxResult.Cancel);
+                if (preparationAnswer != MessageBoxResult.No)
+                {
+                    if (preparationAnswer == MessageBoxResult.Yes && _editor == null)
+                        MainTabs.SelectedItem = PreparationTab;
+                    return false;
+                }
+            }
             if (_editor != null && !_editor.ConfirmLeave()) return false;
             if (!_dirty) return true;
             var answer = MessageBox.Show(T("是否保存设备任务草稿"), T("未保存修改"), MessageBoxButton.YesNoCancel, MessageBoxImage.Question);

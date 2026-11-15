@@ -38,6 +38,7 @@ namespace MotionControl.TaskEngine.Wpf.Editing
         /// <summary>保留还没形成数值的输入，切换准备项不会丢失。</summary>
         private readonly Dictionary<(TaskPreparationAxis Axis, bool Position), string> _axisInput
             = new Dictionary<(TaskPreparationAxis, bool), string>();
+        private readonly Dictionary<string, bool> _advancedExpanded = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
         /// <summary>供 Host 正常切换工程检查准备草稿是否已保存。</summary>
         internal bool IsDirty { get; private set; }
         /// <summary>打开所选准备任务的编辑器。</summary>
@@ -64,6 +65,7 @@ namespace MotionControl.TaskEngine.Wpf.Editing
             {
                 try
                 {
+                    string selectedId = _selected?.Id;
                     _document = _store.LoadForEditing(_machineId);
                     // 文件中显式 null 需要提示修复，避免编辑界面访问空集合时崩溃。
                     if (_document.Configuration?.Stations == null || _document.Configuration.Stations.Any(item =>
@@ -72,7 +74,9 @@ namespace MotionControl.TaskEngine.Wpf.Editing
                         || item.Axes.Any(axis => axis == null) || item.Inputs.Any(input => input == null)
                         || item.Outputs.Any(output => output == null)))
                         throw new InvalidDataException("准备配置包含空的准备项或条件，请检查准备配置文件。");
-                    _selected = _document.Configuration.Stations.FirstOrDefault();
+                    _selected = _document.Configuration.Stations.FirstOrDefault(item =>
+                        string.Equals(item.Id, selectedId, StringComparison.OrdinalIgnoreCase))
+                        ?? _document.Configuration.Stations.FirstOrDefault();
                     _axisInput.Clear();
                     _state = _selected == null ? "未配置" : "已读取";
                 }
@@ -161,6 +165,7 @@ namespace MotionControl.TaskEngine.Wpf.Editing
             }
             int index = items.IndexOf(_selected);
             foreach (var axis in _selected.Axes) { _axisInput.Remove((axis, true)); _axisInput.Remove((axis, false)); }
+            if (!string.IsNullOrWhiteSpace(_selected.Id)) _advancedExpanded.Remove(_selected.Id);
             items.RemoveAt(index);
             _selected = items.ElementAtOrDefault(Math.Min(index, items.Count - 1));
             StructureChanged();
@@ -192,6 +197,8 @@ namespace MotionControl.TaskEngine.Wpf.Editing
             if (!string.IsNullOrEmpty(blocked)) { Notice(blocked); return; }
             if (!_checked) { Notice(T("请先检查当前准备配置。")); return; }
             IsEnabled = false;
+            bool written = false;
+            var warnings = new List<string>();
             try
             {
                 using (await _acquireGate())
@@ -200,20 +207,29 @@ namespace MotionControl.TaskEngine.Wpf.Editing
                     if (!string.IsNullOrEmpty(blocked)) { Notice(blocked); return; }
                     string selectedId = _selected?.Id;
                     _document = _store.Apply(_document, () => string.IsNullOrEmpty(_getBlockedReason()), _tasks);
+                    written = true;
                     _selected = _document.Configuration.Stations.FirstOrDefault(item => item.Id == selectedId);
                 }
-                _axisInput.Clear();
-                IsDirty = _checked = false;
-                _state = "准备文件已更新";
-                Notice(string.IsNullOrEmpty(_document.TaskDraftSyncWarning)
-                    ? null
-                    : T("准备文件已更新，任务草稿来源需要核查：") + _document.TaskDraftSyncWarning);
-                RefreshList();
-                ShowDetails();
-                Applied?.Invoke();
             }
-            catch (Exception error) { _checked = false; _state = "检查未通过"; StateText.Text = T(_state); Notice(error.Message); }
+            catch (Exception error)
+            {
+                if (!written) { _checked = false; _state = "检查未通过"; StateText.Text = T(_state); Notice(error.Message); return; }
+                warnings.Add(error.Message);
+            }
             finally { IsEnabled = true; }
+
+            // Apply 已返回即记录写入成功；刷新或通知失败只能作为后续警告，不能声称写入失败。
+            _axisInput.Clear();
+            IsDirty = _checked = false;
+            _state = "准备文件已更新";
+            if (!string.IsNullOrEmpty(_document.TaskDraftSyncWarning))
+                warnings.Add(T("准备文件已更新，任务草稿来源需要核查：") + _document.TaskDraftSyncWarning);
+            try { RefreshList(); ShowDetails(); }
+            catch (Exception error) { warnings.Add(error.Message); }
+            try { Applied?.Invoke(); }
+            catch (Exception error) { warnings.Add(error.Message); }
+            StateText.Text = T(_state);
+            Notice(warnings.Count == 0 ? null : T("准备文件已更新，请重新打开并核查后续状态：") + string.Join(Environment.NewLine, warnings));
         }
 
         /// <summary>字段输入作废旧检查，更新状态且不刷新正在编辑的控件。</summary>
@@ -273,7 +289,16 @@ namespace MotionControl.TaskEngine.Wpf.Editing
             DetailFields.Children.Add(TaskEditingUi.FieldsSideBySide(this, new[] { "准备项名称", "准备任务" }, new FrameworkElement[] { name, taskChoice }));
             if (tasks.Any(task => task.Definition.TaskId == item.TaskId))
             {
-                var open = TaskEditingUi.Button(this, "打开准备任务", (sender, args) => OpenTask?.Invoke(item.TaskId));
+                var open = TaskEditingUi.Button(this, "打开准备任务", (sender, args) =>
+                {
+                    if (OpenTask == null || !(_tasks?.Tasks.Any(task =>
+                        string.Equals(task.Definition.TaskId, item.TaskId, StringComparison.OrdinalIgnoreCase)) ?? false))
+                    {
+                        Notice(T("该准备任务不在当前任务草稿中，无法打开；请先恢复或重新选择任务。"));
+                        return;
+                    }
+                    OpenTask.Invoke(item.TaskId);
+                });
                 open.HorizontalAlignment = HorizontalAlignment.Left;
                 open.Margin = new Thickness(0, 10, 0, 0);
                 DetailFields.Children.Add(open);
@@ -314,14 +339,19 @@ namespace MotionControl.TaskEngine.Wpf.Editing
             }
             var stations = _published?.Machine.Stations.Select(station => (station.StationId, station.Name));
             ShowAssociations(advanced, "关联工位（用于显示）", stations, item.StationIds);
+            bool expanded;
+            if (string.IsNullOrWhiteSpace(item.Id) || !_advancedExpanded.TryGetValue(item.Id, out expanded))
+                expanded = item.Dependencies.Count + item.Outputs.Count + item.EmptyVariables.Count + item.StationIds.Count > 0;
             var disclosure = new Expander
             {
                 Header = T("前置依赖与附加检查") + "   " + T("选填"),
                 Content = advanced,
                 Style = (Style)FindResource("编辑披露"),
-                IsExpanded = item.Dependencies.Count + item.Outputs.Count + item.EmptyVariables.Count + item.StationIds.Count > 0,
+                IsExpanded = expanded,
                 Padding = new Thickness(8)
             };
+            disclosure.Expanded += (sender, args) => { if (!string.IsNullOrWhiteSpace(item.Id)) _advancedExpanded[item.Id] = true; };
+            disclosure.Collapsed += (sender, args) => { if (!string.IsNullOrWhiteSpace(item.Id)) _advancedExpanded[item.Id] = false; };
             DetailFields.Children.Add(disclosure);
             var remove = TaskEditingUi.Button(this, "移除准备项", (sender, args) => RemoveSelected());
             remove.HorizontalAlignment = HorizontalAlignment.Right;
