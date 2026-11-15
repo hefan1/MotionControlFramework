@@ -57,9 +57,13 @@ namespace MotionControl.OperatorPages.Checks
                 Require(((TextBlock)view.FindName("StepsTitle")).Text.Contains(selected.Name), "切换工位后步骤仍属于旧工位。");
                 var search = (TextBox)view.FindName("StationSearchBox");
                 search.Text = "inspect";
-                Require(stations.Items.Count == 2 && ReferenceEquals(stations.SelectedItem, selected)
+                view.Refresh();
+                Require(stations.Items.Count == 1 && ((TaskStationRow)stations.Items[0]).Id == "inspect"
+                    && stations.SelectedItem == null
+                    && ((TextBlock)view.FindName("StationDetailsTitle")).Text == selected.Name
+                    && ((TextBlock)view.FindName("StepsTitle")).Text.Contains(selected.Name)
                     && ((TextBlock)view.FindName("StationFilterNotice")).Visibility == Visibility.Visible,
-                    "按任务或工位筛选后丢失了当前上下文。");
+                    "筛选结果混入不匹配工位，或右侧详情/步骤丢失了原查看工位上下文。");
                 search.Clear();
                 Layout(view, 660, 350);
                 var workspaceScroll = view.FindName("TaskWorkspaceScroll") as ScrollViewer;

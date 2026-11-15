@@ -10,6 +10,18 @@ namespace MotionControl.OperatorPages.Checks
         /// <summary>验证长名称、无缓存未知、原始错误及语言刷新。</summary>
         internal static void Run()
         {
+            // 工程换轴名后仍可按物理映射查找；未知页签不能将离线反馈算作有效。
+            var filtered = new AxisMonitorView(false, null, new[] {
+                new MotionControl.Framework.Contracts.Configuration.AxisHardwareDefinition { Name = "Feed", ControllerId = "CARD_A", AxisNumber = 0 },
+                new MotionControl.Framework.Contracts.Configuration.AxisHardwareDefinition { Name = "Press", ControllerId = "CARD_B", AxisNumber = 1 }
+            });
+            var filteredGrid = (DataGrid)filtered.FindName("AxisStatusGrid");
+            ((Button)filtered.FindName("UnknownAxesButton")).RaiseEvent(new System.Windows.RoutedEventArgs(Button.ClickEvent));
+            Require(filteredGrid.Items.Count == 2, "未知页签遗漏未连接轴。");
+            ((TextBox)filtered.FindName("AxisSearchBox")).Text = "card_b";
+            Require(filteredGrid.Items.Count == 1, "物理映射搜索未匹配或未忽略大小写。");
+            ((Button)filtered.FindName("ClearAxisFilterButton")).RaiseEvent(new System.Windows.RoutedEventArgs(Button.ClickEvent));
+            Require(filteredGrid.Items.Count == 2, "清除筛选没有恢复全部逻辑轴。");
             var view = new AxisMonitorView(false, null, null);
             var grid = (DataGrid)view.FindName("AxisStatusGrid");
             var text = (TextBox)view.FindName("AxisDetailText");

@@ -40,7 +40,8 @@ namespace MotionControl.OperatorPages.Checks
                 var empty = Field<TextBlock>(type, page, "_emptyState");
                 Require(string.IsNullOrEmpty(guidance.Text)
                     && Field<TextBlock>(type, page, "_runStatus").Text.Contains("连接"), "未连接提示重复或缺失。");
-                Require(alarm.Text.Contains("未知"), "没有报警来源却当成无报警。");
+                Require(alarm.Text.Contains("未知") && Field<Border>(type, page, "_alarmCard").Visibility == Visibility.Visible,
+                    "没有报警来源却当成无报警或隐藏了未知提示。");
                 Require(empty.Text.Contains("未确认") && !details.IsExpanded, "未连接状态或诊断默认折叠错误。");
 
                 var card = new ConnectedReadOnlyCard();
@@ -60,11 +61,14 @@ namespace MotionControl.OperatorPages.Checks
                 var monitor = Field<ContentControl>(type, page, "_monitorContent");
                 refresh.Invoke(page, null);
                 Require(empty.Text.Contains("尚未读取") && monitor.Visibility == Visibility.Collapsed, "连接后没有显示未读取状态。");
+                Require(Field<Border>(type, page, "_alarmCard").Visibility == Visibility.Collapsed,
+                    "已确认无报警时仍占用重复的报警摘要卡片。");
                 var stopAlarm = new MachineAlarmDefinition("TEST_STOP", "测试报警", MachineAlarmKind.StopMachine);
                 alarmService.ReportCondition(stopAlarm, "未关联来源", true, "条件有效");
                 alarmService.ReportCondition(stopAlarm, "未关联来源", false, "条件恢复");
                 refresh.Invoke(page, null);
                 Require(alarm.Text.Contains("设备级报警：1") && alarm.Text.Contains("待复位：1")
+                    && Field<Border>(type, page, "_alarmCard").Visibility == Visibility.Visible
                     && !alarm.Text.Contains("未关联来源") && !alarm.Text.Contains("测试报警"),
                     "任务页未保留待复位摘要或重复显示报警全文。");
                 runtime.SetRecoveryBlockReason("上次资源状态待确认");
@@ -107,7 +111,8 @@ namespace MotionControl.OperatorPages.Checks
                 string missingPath = Path.Combine("C:\\", "private", "AxisParameters.json");
                 showError.Invoke(page, new object[] { new FileNotFoundException("配置丢失", missingPath), "任务目录读取失败", "任务配置检查建议" });
                 string message = Field<TextBlock>(type, page, "_status").Text;
-                Require(message.Contains("AxisParameters.json") && !message.Contains(missingPath), "错误摘要未保留文件名或暴露了目录。");
+                Require(message.Contains("AxisParameters.json") && !message.Contains(missingPath)
+                    && status.Visibility == Visibility.Visible, "错误摘要未保留文件名、暴露目录或被正常态收纳隐藏。");
                 Require(Field<TextBox>(type, page, "_diagnosticText").Text.Contains(missingPath), "完整路径未保留在诊断区。");
                 Require(Field<WrapPanel>(type, page, "_nextStepButtons").Children.Count == 1, "缺少轴映射的定位入口。");
                 Require(!details.IsExpanded, "错误发生后诊断区不应遮挡操作页面。");

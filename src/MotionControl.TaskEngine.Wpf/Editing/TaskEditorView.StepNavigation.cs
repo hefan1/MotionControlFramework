@@ -28,9 +28,11 @@ namespace MotionControl.TaskEngine.Wpf.Editing
             int count = 0;
             foreach (TreeViewItem item in StepsTree.Items) ApplyStepSearch(item, query, ref count);
             ClearStepSearchButton.Visibility = StepSearchBox.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
-            int total = Math.Max(0, _stepItems.Count - 1);
-            StepCountText.Text = query.Length == 0 ? string.Format(T("步骤数量格式"), total)
+            int total = Math.Max(0, _stepItems.Count - (Definition.Root is SequenceNode ? 1 : 0));
+            int mainSteps = Definition.Root is SequenceNode sequence ? sequence.Children.Count : 1;
+            StepCountText.Text = query.Length == 0 ? (_language == "en-US" ? mainSteps + " main steps" : mainSteps + " 主步骤")
                 : string.Format(T("步骤筛选数量格式"), count, total);
+            StepCountText.ToolTip = _language == "en-US" ? "Including nested steps: " + total : "包含段内步骤共 " + total + " 步";
 
             if (query.Length == 0)
             {
@@ -58,7 +60,7 @@ namespace MotionControl.TaskEngine.Wpf.Editing
             var node = (TaskNode)item.Tag;
             bool matched = MatchesStepSearch(node.Name, query) || MatchesStepSearch(node.Id, query)
                 || MatchesStepSearch(node.Kind, query) || MatchesStepSearch(StepDescription(node), query);
-            if (matched && !ReferenceEquals(node, Definition.Root)) count++;
+            if (matched && !(ReferenceEquals(node, Definition.Root) && node is SequenceNode)) count++;
             bool visible = matched || descendantVisible || ReferenceEquals(item, _selectedItem);
             item.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
             if (item.HasItems && !_unfilteredExpansion.ContainsKey(item)) _unfilteredExpansion.Add(item, item.IsExpanded);

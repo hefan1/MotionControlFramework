@@ -90,6 +90,7 @@ namespace MotionControl.Host.Wpf.Configuration
         private async void HistoryPage_Loaded(object sender, RoutedEventArgs e)
         {
             _historyDetached = false;
+            ReadCurrentContext();
             if (_journal != null && DetailsTabs.SelectedItem == ChangeHistoryTab) await RefreshHistoryAsync();
         }
 

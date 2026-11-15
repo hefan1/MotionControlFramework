@@ -88,7 +88,7 @@ namespace MotionControl.TaskEngine.Wpf.Views
         {
             bool narrow = e.NewSize.Width < 700;
             if ((Grid.GetColumn(TaskStationStatusCard) == 0) == narrow) return;
-            TaskFirstGapColumn.Width = new GridLength(narrow ? 0 : 10);
+            TaskFirstGapColumn.Width = new GridLength(narrow ? 0 : 12);
             TaskDetailsColumn.Width = narrow ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
             Grid.SetColumn(TaskStationStatusCard, narrow ? 0 : 2);
             Grid.SetRow(TaskStationStatusCard, narrow ? 2 : 1);
@@ -207,7 +207,7 @@ namespace MotionControl.TaskEngine.Wpf.Views
                     if (row == null) { row = new TaskStationRow(station.StationId); row.Update(station, _snapshot.State, T); _stations.Add(row); }
                     else row.Update(station, _snapshot.State, T);
                 }
-                if (StationsGrid.SelectedItem == null && _stations.Count > 0) StationsGrid.SelectedIndex = 0;
+                if (_viewedStation == null && _stations.Count > 0) StationsGrid.SelectedIndex = 0;
                 var source = _session.IsExample ? T("内置示例来源") : _session.Source;
                 var metadata = _sessionIdentityCurrent ? _session.PublishedMetadata : null;
                 SourceText.Text = !_sessionIdentityCurrent
@@ -233,6 +233,10 @@ namespace MotionControl.TaskEngine.Wpf.Views
                         + (_guidanceEnglish ? ". Next: inspect each resource using the session resource-inspection entry. Isolation remains until confirmed." : "。下一步：从任务会话的资源核查入口逐项核查；未确认前继续保留隔离。");
                 SourceText.ToolTip = SourceText.Text;
                 SourceText.Visibility = string.IsNullOrWhiteSpace(SourceText.Text) ? Visibility.Collapsed : Visibility.Visible;
+                // 正式 Host 已显示设备身份；正常来源收纳到工位详情，异常仍固定显示在列表上方。
+                SourceBanner.Visibility = _hideSourcePath && _sessionIdentityCurrent
+                    && _snapshot.State != TaskMachineState.Stopped && _snapshot.State != TaskMachineState.Faulted
+                    && blockedResources.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
                 RefreshStatus.Text = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
                 _refreshFailed = false;
                 RefreshStationFilters();
@@ -258,6 +262,9 @@ namespace MotionControl.TaskEngine.Wpf.Views
                 UpdateNodeSummary(null);
                 LocateCurrentCauseButton.IsEnabled = false;
                 RefreshStatus.Text = T("刷新失败，以下为旧数据");
+                SourceBanner.Visibility = Visibility.Visible;
+                SourceText.Text = (!_sessionIdentityCurrent ? SourceText.Text + Environment.NewLine : string.Empty)
+                    + T("刷新失败，以下为旧数据") + " · " + error.Message;
                 DetailSummary.Text = error.Message;
                 System.Diagnostics.Trace.TraceError("任务监控刷新失败：" + error);
                 _timer.Stop();
@@ -268,18 +275,21 @@ namespace MotionControl.TaskEngine.Wpf.Views
         private void Station_Selected(object sender, SelectionChangedEventArgs e)
         {
             if (!(StationsGrid.SelectedItem is TaskStationRow station)) return;
+            if (ReferenceEquals(_viewedStation, station)) return;
+            _viewedStation = station;
             _steps = TaskStepTree.Build(station.Snapshot.TaskId, _session.Library);
             _selected = null;
             StepsTree.ItemsSource = _steps;
             SetFollowExecution(true);
             StepsTitle.Text = station.Name + " · " + T("运行步骤");
+            RefreshStationFilters();
             RefreshSteps();
         }
 
         /// <summary>应用整机状态、循环待执行提示并选择当前活动末端；多个并行步骤仍同时显示状态。</summary>
         private void RefreshSteps()
         {
-            if (!(StationsGrid.SelectedItem is TaskStationRow station))
+            if (!(_viewedStation is TaskStationRow station))
             {
                 UpdateNodeSummary(null);
                 return;
@@ -383,7 +393,7 @@ namespace MotionControl.TaskEngine.Wpf.Views
         private void ViewCurrentNode_Click(object sender, RoutedEventArgs e)
         {
             if (!_sessionIdentityCurrent || _refreshFailed || _snapshot?.State != TaskMachineState.Running
-                || !(StationsGrid.SelectedItem is TaskStationRow station) || station.Snapshot.State != StationTaskState.Executing)
+                || !(_viewedStation is TaskStationRow station) || station.Snapshot.State != StationTaskState.Executing)
             {
                 DetailNotice.Text = T("所选工位暂无活动节点");
                 return;
@@ -408,7 +418,7 @@ namespace MotionControl.TaskEngine.Wpf.Views
             if (_snapshot == null || _refreshFailed || !_sessionIdentityCurrent) return;
             _unlocatedFault = null;
             // 报警代码可能先于工位故障入列；先找选中工位，再找能明确对应工位的故障。
-            var selectedStation = StationsGrid.SelectedItem as TaskStationRow;
+            var selectedStation = _viewedStation;
             var fault = _snapshot.Faults.FirstOrDefault(item => selectedStation != null
                 && string.Equals(item.Source, selectedStation.Id, StringComparison.OrdinalIgnoreCase))
                 ?? _snapshot.Faults.FirstOrDefault(item => _stations.Any(station =>
@@ -466,7 +476,7 @@ namespace MotionControl.TaskEngine.Wpf.Views
         /// <summary>按当前选择优先查找等待工位，避免跳到无关工位。</summary>
         private TaskStationRow FindWaitingStation()
         {
-            var selected = StationsGrid.SelectedItem as TaskStationRow;
+            var selected = _viewedStation;
             if (HasActionableWaitingStep(selected)) return selected;
             return _stations.FirstOrDefault(HasActionableWaitingStep)
                 ?? (HasActiveWaitingStep(selected) ? selected : _stations.FirstOrDefault(HasActiveWaitingStep));
@@ -522,7 +532,7 @@ namespace MotionControl.TaskEngine.Wpf.Views
             dictionaries[1] = new ResourceDictionary { Source = new Uri("/MotionControl.TaskEngine.Wpf;component/Localization/Strings."
                 + (language == "en-US" ? "en-US" : "zh-CN") + ".xaml", UriKind.Relative) };
             UpdateStationColumnHeaders();
-            if (StationsGrid.SelectedItem is TaskStationRow station)
+            if (_viewedStation is TaskStationRow station)
                 StepsTitle.Text = station.Name + " · " + T("运行步骤");
             Refresh();
         }

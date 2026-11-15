@@ -424,7 +424,7 @@ namespace MotionControl.TaskEngine.Wpf.Editing
         private void UpdateHeaders()
         {
             string[][] texts = { new[] { "工位", "执行任务", "运行方式", "参与", "文件快照版本", "操作" },
-                new[] { "任务名称", "任务标识", "文件", "草稿状态", "文件快照版本" },
+                new[] { "任务名称", "任务标识", "文件", "草稿状态", "步骤" },
                 new[] { "等级", "任务", "动作步骤", "字段", "说明" } };
             DataGrid[] grids = { StationsGrid, TasksGrid, IssuesGrid };
             for (int g = 0; g < grids.Length; g++) for (int i = 0; i < texts[g].Length; i++) grids[g].Columns[i].Header = T(texts[g][i]);

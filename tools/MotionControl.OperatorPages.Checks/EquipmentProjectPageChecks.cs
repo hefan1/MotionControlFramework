@@ -28,6 +28,29 @@ namespace MotionControl.OperatorPages.Checks
             Assert(((Button)page.FindName("ImportButton")).Content.ToString() == "选择工程并预览", "导入预览入口未显示。");
             Assert(((Button)page.FindName("BackupsButton")).Content.ToString() == "查看备份", "备份入口未显示。");
             Assert(!((Button)page.FindName("ApplyButton")).IsEnabled, "没有预览时不应允许应用。");
+            Assert(((StackPanel)page.FindName("CandidateFilePanel")).Visibility == Visibility.Collapsed
+                && !((Expander)page.FindName("FileContentsExpander")).IsExpanded,
+                "未选工程时不应铺开文件内容；原始文件应按需展开。");
+            // 摘要重新进入页面时刷新；读取异常清除旧值，不能保留旧设备身份冒充成功。
+            string definition = "设备定义一";
+            bool readFailure = false;
+            Func<(string, string, string, string)> contextProvider = () => readFailure
+                ? throw new InvalidOperationException("设备定义读取失败")
+                : ("Machine01", definition, "TaskEngine", "Virtual");
+            typeof(EquipmentProjectView).GetMethod("SetCurrentContextProvider", BindingFlags.Instance | BindingFlags.NonPublic)
+                .Invoke(page, new object[] { contextProvider });
+            Assert(((TextBlock)page.FindName("CurrentNameText")).Text == "设备定义一"
+                && ((TextBlock)page.FindName("CurrentBackendText")).Text == "软件控制器", "未显示真实提供的工程摘要。");
+            definition = "设备定义二";
+            var reload = typeof(EquipmentProjectView).GetMethod("HistoryPage_Loaded", BindingFlags.Instance | BindingFlags.NonPublic);
+            reload.Invoke(page, new object[] { page, new RoutedEventArgs() });
+            Assert(((TextBlock)page.FindName("CurrentNameText")).Text == "设备定义二", "再次进入工程页未更新摘要。");
+            readFailure = true;
+            reload.Invoke(page, new object[] { page, new RoutedEventArgs() });
+            Assert(((TextBlock)page.FindName("CurrentNameText")).Text == "未提供"
+                && ((TextBlock)page.FindName("CurrentContextNote")).Text.Contains("设备定义读取失败"), "摘要读取失败隐藏了错误或保留了旧身份。");
+            readFailure = false;
+            reload.Invoke(page, new object[] { page, new RoutedEventArgs() });
             var tabs = (TabControl)page.FindName("DetailsTabs");
             var history = (TabItem)page.FindName("ChangeHistoryTab");
             tabs.SelectedItem = history;
@@ -54,6 +77,9 @@ namespace MotionControl.OperatorPages.Checks
                 ["HardwareConfig/AxisParameters.json"] = "旧轴配置", ["Parameters/AlarmCatalog.json"] = "保留的报警目录" });
             typeof(EquipmentProjectView).GetField("_preview", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(page, preview);
             typeof(EquipmentProjectView).GetMethod("RenderPreview", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(page, null);
+            Assert(((StackPanel)page.FindName("CandidateFilePanel")).Visibility == Visibility.Visible
+                && !((Expander)page.FindName("FileContentsExpander")).IsExpanded,
+                "候选工程应显示摘要，并保持文件对照按需展开。");
             Assert(((TextBox)page.FindName("CurrentFileText")).Text == "旧轴配置"
                 && ((TextBox)page.FindName("IncomingFileText")).Text == "新轴配置", "未展示当前及导入的具体配置内容。");
             Assert(((TextBlock)page.FindName("PreviewSummary")).Text.Contains("包的导出来源：Source01")

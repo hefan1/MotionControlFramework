@@ -60,8 +60,22 @@ namespace MotionControl.Host.Wpf
                 AcquireEquipmentProjectApplyGateAsync, RequireEquipmentProjectRestart,
                 new ConfigurationChangeJournal(_configurationStore, MachineId));
             page.SetLanguage(_mainWindow.CurrentLanguage);
+            page.SetCurrentContextProvider(ReadEquipmentProjectContext);
             _mainWindow.LanguageChanged += (sender, args) => page.SetLanguage(_mainWindow.CurrentLanguage);
             return page;
+        }
+
+        /// <summary>只读设备定义文件及已创建的控制器类型；不创建设备配置、不连接卡，也不宣称已连接。</summary>
+        private (string MachineId, string EquipmentName, string ExecutionOwner, string ControllerBackend) ReadEquipmentProjectContext()
+        {
+            var selection = _configurationStore.LoadJson<EquipmentSelectionSettings>(MachineId, "Parameters/Equipment.json");
+            string backend = null;
+            if (_cardConnection is VirtualAxisMappingCardConnection) backend = "Virtual";
+            else if (_cardConnection is ZMotionAxisMappingCardConnection) backend = "ZMotion";
+            else if (_cardConnection is LeadshineAxisMappingCardConnection) backend = "Leadshine";
+            else if (_cardConnection is GenAxisMappingCardConnection) backend = "GoogolGen";
+            return (MachineId, selection?.Definition,
+                string.IsNullOrWhiteSpace(selection?.ExecutionOwner) ? "Automatic" : selection.ExecutionOwner, backend);
         }
 
         /// <summary>在 UI 线程复查设备、任务与草稿状态；未知或尚未收尾不能应用。</summary>

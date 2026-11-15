@@ -23,13 +23,15 @@ namespace MotionControl.TaskEngine.Wpf.Views
             new Dictionary<StationFilter, RadioButton>();
         /// <summary>现用状态筛选。搜索工位和任务时继续应用此筛选。</summary>
         private StationFilter _stationFilter;
+        /// <summary>保留正在查看的工位；筛选移除列表行时，右侧仍跟踪此工位的真实反馈。</summary>
+        private TaskStationRow _viewedStation;
 
         /// <summary>绑定只读视图。所有过滤操作都留在当前页。</summary>
         private void InitializeStationFilters()
         {
             _stationListView = CollectionViewSource.GetDefaultView(_stations);
             _stationListView.Filter = item => IsStationVisible((TaskStationRow)item);
-            foreach (StationFilter filter in new[] { StationFilter.All, StationFilter.Running, StationFilter.Waiting, StationFilter.Attention })
+            foreach (StationFilter filter in new[] { StationFilter.All, StationFilter.Attention, StationFilter.Waiting, StationFilter.Running })
             {
                 var button = new RadioButton { Tag = filter, Margin = new Thickness(0, 3, 5, 3),
                     Style = (Style)FindResource("StationStatusFilter"), IsChecked = filter == StationFilter.All };
@@ -68,7 +70,13 @@ namespace MotionControl.TaskEngine.Wpf.Views
                 pair.Value.Content = T(FilterLabel(pair.Key)) + " · " + listed.Count(row => MatchesStationFilter(row, pair.Key));
             if (!_stationListView.Cast<TaskStationRow>().SequenceEqual(_stations.Where(IsStationVisible)))
                 _stationListView.Refresh();
-            StationFilterNotice.Visibility = StationsGrid.SelectedItem is TaskStationRow selected
+            if (_viewedStation != null && IsStationVisible(_viewedStation) && StationsGrid.SelectedItem == null)
+                StationsGrid.SelectedItem = _viewedStation;
+            int matchingCount = listed.Count(row => MatchesStationFilter(row, _stationFilter));
+            StationMatchCount.Text = matchingCount + " / " + _stations.Count + (_guidanceEnglish ? " stations" : " 个工位");
+            StationEmptyText.Text = _guidanceEnglish ? "No stations match the current filters." : "没有符合当前筛选的工位。";
+            StationEmptyText.Visibility = matchingCount == 0 ? Visibility.Visible : Visibility.Collapsed;
+            StationFilterNotice.Visibility = _viewedStation is TaskStationRow selected
                 && (!MatchesStationSearch(selected, query) || !MatchesStationFilter(selected, _stationFilter))
                 ? Visibility.Visible : Visibility.Collapsed;
         }
@@ -82,11 +90,10 @@ namespace MotionControl.TaskEngine.Wpf.Views
             RefreshStationFilters();
         }
 
-        /// <summary>筛选掉其他行时保留当前对象及其现场状态。</summary>
+        /// <summary>列表仅显示匹配项；查看对象另行保存，避免把不符合筛选的选中行混入结果。</summary>
         private bool IsStationVisible(TaskStationRow row)
         {
-            return ReferenceEquals(row, StationsGrid.SelectedItem)
-                || (MatchesStationSearch(row, StationSearchBox.Text.Trim()) && MatchesStationFilter(row, _stationFilter));
+            return MatchesStationSearch(row, StationSearchBox.Text.Trim()) && MatchesStationFilter(row, _stationFilter);
         }
 
         /// <summary>搜索内容与设备工艺无关，使用当前会话里已有的标识和名称。</summary>

@@ -32,6 +32,7 @@ namespace MotionControl.TaskEditing.Checks
             Check("意外退出标记阻止加载并恢复", InterruptedApplyRecovery, ref failed);
             Check("路径、未知字段和缺失版本拒绝", InvalidDraft, ref failed);
             Check("分类表单、复制ID和保存交互", EditingControls, ref failed);
+            Check("原型步骤目录与结构导航交互", PrototypeTaskEditorInteractions, ref failed);
             Check("中英文及两种尺寸离屏布局", Layouts, ref failed);
             Check("多窗口草稿冲突与本地副本", DraftWindowConflicts, ref failed);
             Check("来源变化时保留草稿、备份和多条报警关联", DraftSourceRebase, ref failed);
@@ -52,7 +53,7 @@ namespace MotionControl.TaskEditing.Checks
             Check("V1.8 部分恢复失败保留标记并可重试", V18TaskApplyPartialRecovery, ref failed);
             Check("V1.8 工作区定义与后端能力准入分开", V18WorkspaceCapabilityPreflight, ref failed);
             Check("V1.8 异常恢复标记路径阻断装载与应用", V18TaskPendingMarkerDirectory, ref failed);
-            Console.WriteLine("任务编辑内部检查：26 组，失败 " + failed + "。未连接控制器；不代表实际屏幕验证。");
+            Console.WriteLine("任务编辑内部检查：27 组，失败 " + failed + "。未连接控制器；不代表实际屏幕验证。");
             return failed == 0 ? 0 : 1;
         }
         /// <summary>逐项执行并保留异常堆栈。</summary>

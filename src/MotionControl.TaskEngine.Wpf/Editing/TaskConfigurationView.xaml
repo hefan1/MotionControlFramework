@@ -206,7 +206,7 @@
         <DataGridTextColumn Binding="{Binding Definition.TaskId}" Width="*" MinWidth="90" ElementStyle="{StaticResource 编辑正文列}"/>
         <DataGridTextColumn Binding="{Binding FileName}" Width="1.5*" MinWidth="95" ElementStyle="{StaticResource 编辑正文列}"/>
         <DataGridTextColumn Binding="{Binding DraftState}" Width="130" ElementStyle="{StaticResource 编辑正文列}"/>
-        <DataGridTextColumn Binding="{Binding AppliedVersion}" Width="96" ElementStyle="{StaticResource 编辑正文列}"/>
+        <DataGridTextColumn Binding="{Binding StepCount}" Width="70" ElementStyle="{StaticResource 编辑正文列}"/>
        </DataGrid.Columns>
       </DataGrid>
      </DockPanel>

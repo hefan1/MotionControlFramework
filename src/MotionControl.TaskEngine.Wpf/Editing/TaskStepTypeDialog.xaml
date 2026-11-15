@@ -1,0 +1,49 @@
+<Window x:Class="MotionControl.TaskEngine.Wpf.Editing.TaskStepTypeDialog" x:ClassModifier="internal"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Width="610" SizeToContent="Height" MaxHeight="680" MinWidth="540" WindowStartupLocation="CenterOwner"
+ Background="White" FontFamily="Microsoft YaHei UI" FontSize="12" Foreground="#26384D">
+ <Window.Resources><ResourceDictionary><ResourceDictionary.MergedDictionaries>
+  <ResourceDictionary Source="../Styles/TaskEditingStyles.xaml"/>
+ </ResourceDictionary.MergedDictionaries>
+ <Style TargetType="ListBoxItem">
+  <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+  <Setter Property="Margin" Value="4"/><Setter Property="Padding" Value="0"/>
+  <Setter Property="Background" Value="White"/><Setter Property="BorderBrush" Value="#CFDAE7"/>
+  <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem">
+   <Border x:Name="Surface" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="4"
+           Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+    <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"/>
+   </Border>
+   <ControlTemplate.Triggers>
+    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Surface" Property="Background" Value="#F3F8FF"/><Setter TargetName="Surface" Property="BorderBrush" Value="#2375D1"/></Trigger>
+    <Trigger Property="IsSelected" Value="True"><Setter TargetName="Surface" Property="Background" Value="#E8F2FF"/><Setter TargetName="Surface" Property="BorderBrush" Value="#2375D1"/></Trigger>
+    <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter TargetName="Surface" Property="BorderThickness" Value="2"/></Trigger>
+   </ControlTemplate.Triggers>
+  </ControlTemplate></Setter.Value></Setter>
+ </Style>
+ </ResourceDictionary></Window.Resources>
+ <Border Padding="20" Background="White"><Grid>
+  <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+  <StackPanel><TextBlock x:Name="Heading" FontSize="18" FontWeight="SemiBold" Margin="0,0,0,8"/>
+   <ScrollViewer MaxHeight="90" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+    <TextBlock x:Name="InsertionContext" TextWrapping="Wrap" Foreground="#526987" Margin="0,0,0,12"/>
+   </ScrollViewer>
+  </StackPanel>
+  <Border Grid.Row="1" Style="{StaticResource 编辑工具栏}" Margin="0,0,0,10">
+   <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="160"/></Grid.ColumnDefinitions>
+    <TextBox x:Name="SearchBox" MinHeight="34" TextChanged="FilterChanged"/>
+    <ComboBox x:Name="CategoryBox" Grid.Column="2" MinHeight="34" SelectedValuePath="Tag" SelectionChanged="CategoryChanged"/>
+   </Grid>
+  </Border>
+  <Grid Grid.Row="2">
+   <ListBox x:Name="StepTypes" BorderThickness="0" Background="Transparent" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+            MaxHeight="350" PreviewKeyDown="Choose_KeyDown">
+    <ListBox.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="2" VerticalAlignment="Top"/></ItemsPanelTemplate></ListBox.ItemsPanel>
+   </ListBox>
+   <TextBlock x:Name="EmptyText" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="#60758B"/>
+  </Grid>
+  <Border Grid.Row="3" BorderBrush="#D8E2EE" BorderThickness="0,1,0,0" Margin="0,10,0,0" Padding="0,10,0,0">
+   <Button x:Name="CancelButton" Click="Cancel" IsCancel="True" HorizontalAlignment="Right"/>
+  </Border>
+ </Grid></Border>
+</Window>

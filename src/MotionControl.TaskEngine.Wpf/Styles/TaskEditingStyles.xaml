@@ -48,69 +48,6 @@
  <Style x:Key="编辑紧凑按钮" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
   <Setter Property="Padding" Value="8,3"/><Setter Property="MinHeight" Value="28"/>
  </Style>
- <Style TargetType="TextBox">
-  <Setter Property="MinHeight" Value="30"/><Setter Property="FontSize" Value="12"/><Setter Property="Padding" Value="7,4"/>
-  <Setter Property="Foreground" Value="#26384D"/><Setter Property="Background" Value="White"/>
-  <Setter Property="BorderBrush" Value="#CED9E5"/><Setter Property="BorderThickness" Value="1"/>
-  <Setter Property="VerticalContentAlignment" Value="Center"/>
-  <Setter Property="Template"><Setter.Value>
-   <ControlTemplate TargetType="TextBox">
-    <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-            BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="4">
-     <Grid>
-      <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}" Focusable="False"
-                    HorizontalScrollBarVisibility="{TemplateBinding HorizontalScrollBarVisibility}"
-                    VerticalScrollBarVisibility="{TemplateBinding VerticalScrollBarVisibility}"/>
-      <TextBlock x:Name="Placeholder" Text="{TemplateBinding Tag}" Margin="{TemplateBinding Padding}"
-                 Foreground="#65778B" FontSize="{TemplateBinding FontSize}" TextTrimming="CharacterEllipsis"
-                 VerticalAlignment="Center" IsHitTestVisible="False" Visibility="Collapsed"/>
-     </Grid>
-    </Border>
-    <ControlTemplate.Triggers>
-     <MultiTrigger>
-      <MultiTrigger.Conditions><Condition Property="Text" Value=""/><Condition Property="IsKeyboardFocused" Value="False"/></MultiTrigger.Conditions>
-      <Setter TargetName="Placeholder" Property="Visibility" Value="Visible"/>
-     </MultiTrigger>
-    </ControlTemplate.Triggers>
-   </ControlTemplate>
-  </Setter.Value></Setter>
-  <Style.Triggers>
-   <Trigger Property="IsKeyboardFocused" Value="True"><Setter Property="BorderBrush" Value="#2475D0"/></Trigger>
-   <Trigger Property="IsEnabled" Value="False"><Setter Property="Background" Value="#EEF1F5"/><Setter Property="Foreground" Value="#7C8998"/></Trigger>
-  </Style.Triggers>
- </Style>
- <Style TargetType="ComboBox">
-  <Setter Property="MinHeight" Value="32"/><Setter Property="Margin" Value="0,2"/>
-  <Setter Property="FontSize" Value="12"/><Setter Property="Foreground" Value="#26384D"/>
-  <Setter Property="Background" Value="White"/><Setter Property="BorderBrush" Value="#CED9E5"/>
-  <Setter Property="Template"><Setter.Value>
-   <ControlTemplate TargetType="ComboBox">
-    <Grid>
-     <Border x:Name="Surface" CornerRadius="4" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1"/>
-     <DockPanel Margin="9,0">
-      <Path DockPanel.Dock="Right" Data="M 0 0 L 4 4 L 8 0" Stroke="#40536A" StrokeThickness="1.4" VerticalAlignment="Center" Margin="6,0,0,0"/>
-      <ContentPresenter Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
-                        ContentStringFormat="{TemplateBinding SelectionBoxItemStringFormat}" IsHitTestVisible="False" VerticalAlignment="Center"/>
-     </DockPanel>
-     <ToggleButton Focusable="False" ClickMode="Press"
-                   IsChecked="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}">
-      <ToggleButton.Template><ControlTemplate TargetType="ToggleButton"><Border Background="Transparent"/></ControlTemplate></ToggleButton.Template>
-     </ToggleButton>
-     <Popup x:Name="PART_Popup" Placement="Bottom" AllowsTransparency="True"
-            IsOpen="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}}">
-      <Border MinWidth="{Binding ActualWidth, RelativeSource={RelativeSource TemplatedParent}}"
-              MaxHeight="{TemplateBinding MaxDropDownHeight}" Background="White" BorderBrush="#CED9E5" BorderThickness="1" CornerRadius="4">
-       <ScrollViewer CanContentScroll="True"><ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained"/></ScrollViewer>
-      </Border>
-     </Popup>
-    </Grid>
-    <ControlTemplate.Triggers>
-     <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter TargetName="Surface" Property="BorderBrush" Value="#2375D1"/></Trigger>
-     <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Surface" Property="Background" Value="#EEF1F5"/><Setter Property="Opacity" Value="0.7"/></Trigger>
-    </ControlTemplate.Triggers>
-   </ControlTemplate>
-  </Setter.Value></Setter>
- </Style>
  <Style x:Key="编辑主要按钮" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
   <Setter Property="Background" Value="#2375D1"/><Setter Property="Foreground" Value="White"/>
   <Setter Property="Padding" Value="12,5"/><Setter Property="BorderBrush" Value="#2375D1"/>
@@ -152,36 +89,5 @@
    </ControlTemplate>
   </Setter.Value></Setter>
  </Style>
- <Style x:Key="编辑页签栏" TargetType="TabControl">
-  <Setter Property="Template"><Setter.Value>
-   <ControlTemplate TargetType="TabControl">
-    <Grid>
-     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-     <Border Height="1" Background="#D4DFEB" VerticalAlignment="Bottom"/>
-     <TabPanel IsItemsHost="True" KeyboardNavigation.TabIndex="1"/>
-     <ContentPresenter x:Name="PART_SelectedContentHost" Grid.Row="1" ContentSource="SelectedContent" Margin="0,11,0,0"/>
-    </Grid>
-   </ControlTemplate>
-  </Setter.Value></Setter>
- </Style>
- <Style TargetType="TabItem">
-  <Setter Property="FontSize" Value="13"/><Setter Property="Padding" Value="17,8"/>
-  <Setter Property="Template"><Setter.Value>
-   <ControlTemplate TargetType="TabItem">
-    <Border x:Name="TabBorder" Background="#EDF2F8" BorderBrush="Transparent" BorderThickness="1"
-            CornerRadius="4,4,0,0" Padding="{TemplateBinding Padding}" Margin="0,0,4,1">
-     <ContentPresenter x:Name="TabHeader" ContentSource="Header" HorizontalAlignment="Center" TextElement.Foreground="#5E718A"/>
-    </Border>
-    <ControlTemplate.Triggers>
-     <Trigger Property="IsSelected" Value="True">
-      <Setter TargetName="TabBorder" Property="Background" Value="White"/><Setter TargetName="TabBorder" Property="BorderBrush" Value="#D4DFEB"/>
-      <Setter TargetName="TabBorder" Property="BorderThickness" Value="1,1,1,0"/><Setter TargetName="TabBorder" Property="Margin" Value="0,0,4,0"/>
-      <Setter TargetName="TabHeader" Property="TextElement.Foreground" Value="#2375D1"/><Setter TargetName="TabHeader" Property="TextElement.FontWeight" Value="SemiBold"/>
-     </Trigger>
-     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="TabHeader" Property="TextElement.Foreground" Value="#2375D1"/></Trigger>
-     <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="TabBorder" Property="BorderBrush" Value="#2375D1"/></Trigger>
-    </ControlTemplate.Triggers>
-   </ControlTemplate>
-  </Setter.Value></Setter>
- </Style>
+ <Style x:Key="编辑页签栏" TargetType="TabControl" BasedOn="{StaticResource 原型页签栏}"/>
 </ResourceDictionary>

@@ -16,6 +16,8 @@ namespace MotionControl.TaskEngine.Wpf.Editing
         public string AppliedVersion { get; private set; }
         /// <summary>当前草稿相对文件的变化和检查状态。</summary>
         public string DraftState { get; private set; }
+        /// <summary>显示主流程步骤数，与打开任务后第一层列表一致；顺序根本身不计作动作。</summary>
+        public int StepCount { get { return Definition.Root is SequenceNode sequence ? sequence.Children.Count : 1; } }
         /// <summary>组合明确的可读显示，不改变源任务。</summary>
         internal TaskLibraryRow(TaskWorkspaceTask source, string appliedVersion, string draftState)
         { Source = source; AppliedVersion = appliedVersion; DraftState = draftState; }

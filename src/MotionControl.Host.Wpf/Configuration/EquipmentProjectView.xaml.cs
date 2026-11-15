@@ -34,6 +34,71 @@ namespace MotionControl.Host.Wpf.Configuration
         private bool _english;
         /// <summary>单个文件的页面显示长度上限；校验和应用仍使用完整文件。</summary>
         private const int MaximumPreviewCharacters = 50000;
+        /// <summary>Host 提供当前设备标识；不从候选导入文件冒充当前进程身份。</summary>
+        private string _currentMachineId;
+        /// <summary>Host 当前已选设备名称。</summary>
+        private string _currentEquipmentName;
+        /// <summary>当前工程执行入口声明；不代表已启动或已连接。</summary>
+        private string _currentExecutionOwner;
+        /// <summary>Host 已创建控制器类型；只用于识别后端，不表示连接成功。</summary>
+        private string _currentControllerBackend;
+        /// <summary>重新进入页面时读取工程身份的提供者，不读取连接成功或运动状态。</summary>
+        private Func<(string MachineId, string EquipmentName, string ExecutionOwner, string ControllerBackend)> _currentContextProvider;
+        /// <summary>摘要读取失败的原始原因，防止保留旧身份冒充读取成功。</summary>
+        private string _currentContextError;
+
+        /// <summary>接入只读工程身份来源；页面再次打开时会重新读取。</summary>
+        internal void SetCurrentContextProvider(Func<(string MachineId, string EquipmentName, string ExecutionOwner, string ControllerBackend)> provider)
+        {
+            _currentContextProvider = provider;
+            ReadCurrentContext();
+        }
+
+        /// <summary>只更新当前身份卡；工程应用后保留锁定前的上下文，不混用磁盘新配置。</summary>
+        private void ReadCurrentContext()
+        {
+            if (_currentContextProvider == null || _restartRequired) return;
+            try
+            {
+                var context = _currentContextProvider();
+                _currentContextError = null;
+                SetCurrentContext(context.MachineId, context.EquipmentName, context.ExecutionOwner, context.ControllerBackend);
+            }
+            catch (Exception error)
+            {
+                _currentContextError = error.Message;
+                SetCurrentContext(null, null, null, null);
+            }
+        }
+
+        /// <summary>由 Host 刷新真实工程上下文；仅更新摘要，不连接设备或切换配置。</summary>
+        internal void SetCurrentContext(string machineId, string equipmentName, string executionOwner, string controllerBackend)
+        {
+            _currentMachineId = machineId;
+            _currentEquipmentName = equipmentName;
+            _currentExecutionOwner = executionOwner;
+            _currentControllerBackend = controllerBackend;
+            RefreshCurrentContext();
+        }
+
+        /// <summary>显示已知工程信息；没有提供的数据明确未知，不由文件预览推断。</summary>
+        private void RefreshCurrentContext()
+        {
+            string unknown = T("未提供", "Not provided");
+            CurrentContextHeading.Text = T("当前设备", "Current equipment");
+            CurrentContextBadge.Text = _restartRequired ? T("当前上下文已锁定", "Current context locked") : T("工程信息", "Project context");
+            CurrentNameLabel.Text = T("设备定义", "Equipment definition");
+            CurrentIdLabel.Text = T("设备标识", "Equipment ID");
+            CurrentOwnerLabel.Text = T("工程执行入口", "Configured execution entry");
+            CurrentBackendLabel.Text = T("控制器类型", "Controller type");
+            CurrentNameText.Text = string.IsNullOrWhiteSpace(_currentEquipmentName) ? unknown : _currentEquipmentName;
+            CurrentIdText.Text = _currentMachineId ?? _journal?.MachineId ?? unknown;
+            CurrentOwnerText.Text = string.IsNullOrWhiteSpace(_currentExecutionOwner) ? unknown : ExecutionName(_currentExecutionOwner);
+            CurrentBackendText.Text = string.IsNullOrWhiteSpace(_currentControllerBackend) ? unknown : ControllerName(_currentControllerBackend);
+            CurrentContextNote.Text = _currentContextError == null
+                ? T("工程定义与当前 Host 控制器类型；控制器连接和运行状态请查看顶部状态与设备总览。", "Configured definition and current Host controller type. See the top status and equipment overview for connection and running state.")
+                : T("当前工程摘要读取失败：", "Could not read the project context: ") + _currentContextError;
+        }
 
         /// <summary>创建页面；文件操作不连接控制器、不发送运动命令。</summary>
         public EquipmentProjectView(MachineProjectPackageService service, Func<bool, string> getApplyBlockedReason,
@@ -84,7 +149,14 @@ namespace MotionControl.Host.Wpf.Configuration
             HintText.Text = T("工程包含设备映射与任务配置。导入前请先保存轴、IO、任务及报警库页面中未保存的编辑。", "A project includes equipment mappings and task settings. Save unsaved axis, IO, task and alarm edits before importing.");
             BackupsHint.Text = T("列出导入前保存的工程备份路径；备份不会自动覆盖当前设备配置。", "Backups created before import are listed here; they are not applied automatically.");
             FooterText.Text = T("工程包包含已登记配置；设备自定义参数须先登记。运行记录、恢复信息、任务草稿及包外文件会保留。应用前须断开控制器，应用后请关闭并重新打开。", "Packages contain registered configuration; custom equipment parameters must be registered first. Runtime records, recovery evidence, drafts and unlisted files are preserved. Disconnect before applying and reopen afterwards.");
-            if (_preview == null) PreviewSummary.Text = T("尚未选择工程文件。", "No project selected.");
+            PreviewHeading.Text = T("工程预览", "Project review");
+            PreviewScopeHeading.Text = T("文件范围与差异", "File scope and changes");
+            EmptyPreviewHint.Text = T("选择工程后查看范围和差异；需要核对原始内容时展开文件对照。选择与检查不会覆盖当前配置。", "Select a project to review its scope and changes. Expand the file comparison when raw content is needed. Selection and review do not replace current settings.");
+            FileContentsExpander.Header = T("核对文件内容（只读）", "Compare file contents (read only)");
+            RefreshCurrentContext();
+            if (_preview == null) PreviewSummary.Text = _restartRequired
+                ? T("本次工程操作已结束，请关闭并重新打开软件核对配置。", "This project operation has ended. Close and reopen the application to verify settings.")
+                : T("尚未选择工程文件。", "No project selected.");
             else RenderPreview();
             UpdateButtons();
         }
@@ -115,6 +187,7 @@ namespace MotionControl.Host.Wpf.Configuration
             var picker = new OpenFileDialog { Filter = T("设备工程包|*.mcpkg.json|JSON 文件|*.json|所有文件|*.*", "Equipment project|*.mcpkg.json|JSON files|*.json|All files|*.*"), Multiselect = false };
             if (picker.ShowDialog(Window.GetWindow(this)) != true) return;
             _preview = null; _busy = true; UpdateButtons();
+            PreviewSummary.Text = T("正在读取并检查工程文件…", "Reading and validating the project file…");
             try
             {
                 _preview = await Task.Run(() => _service.Preview(picker.FileName));
@@ -135,6 +208,8 @@ namespace MotionControl.Host.Wpf.Configuration
         private void RenderPreview()
         {
             if (_preview == null) return;
+            CandidateFilePanel.Visibility = Visibility.Visible;
+            EmptyPreviewHint.Visibility = Visibility.Collapsed;
             PreviewSummary.Text = T("候选工程（尚未应用）：", "Candidate project (not applied): ") + _preview.EquipmentName
                 + T("   运行方式：", "   Execution: ") + ExecutionName(_preview.ExecutionOwner)
                 + T("   控制器：", "   Controller: ") + ControllerName(_preview.ControllerBackend)
@@ -274,6 +349,7 @@ namespace MotionControl.Host.Wpf.Configuration
         private void EnterRestartRequired()
         {
             _restartRequired = true; _preview = null;
+            PreviewSummary.Text = T("本次工程操作已结束，请关闭并重新打开软件核对配置。", "This project operation has ended. Close and reopen the application to verify settings.");
             _requireRestart();
         }
 
@@ -290,6 +366,9 @@ namespace MotionControl.Host.Wpf.Configuration
             ApplyButton.IsEnabled = !_busy && !_restartRequired && _preview != null;
             CloseButton.Visibility = _restartRequired ? Visibility.Visible : Visibility.Collapsed;
             CloseButton.IsEnabled = !_busy;
+            CandidateFilePanel.Visibility = _preview == null ? Visibility.Collapsed : Visibility.Visible;
+            EmptyPreviewHint.Visibility = _preview == null && !_restartRequired ? Visibility.Visible : Visibility.Collapsed;
+            RefreshCurrentContext();
         }
 
         /// <summary>显示成功信息或带原因的失败信息。</summary>
@@ -311,6 +390,7 @@ namespace MotionControl.Host.Wpf.Configuration
             if (string.Equals(value, "StationFlows", StringComparison.OrdinalIgnoreCase)) return T("C# 工位流程", "C# station flows");
             if (string.Equals(value, "TaskEngine", StringComparison.OrdinalIgnoreCase)) return T("任务列表", "Task list");
             if (string.Equals(value, "None", StringComparison.OrdinalIgnoreCase)) return T("手动", "Manual");
+            if (string.Equals(value, "Automatic", StringComparison.OrdinalIgnoreCase)) return T("按工位配置判断", "Determined by station configuration");
             return value;
         }
 
@@ -319,6 +399,8 @@ namespace MotionControl.Host.Wpf.Configuration
         {
             if (string.Equals(value, "Virtual", StringComparison.OrdinalIgnoreCase)) return T("软件控制器", "Software controller");
             if (string.Equals(value, "ZMotion", StringComparison.OrdinalIgnoreCase)) return T("正运动", "ZMotion");
+            if (string.Equals(value, "Leadshine", StringComparison.OrdinalIgnoreCase)) return T("雷赛 LTDMC", "Leadshine LTDMC");
+            if (string.Equals(value, "GoogolGen", StringComparison.OrdinalIgnoreCase)) return T("固高 GEN", "Googol GEN");
             return value;
         }
 

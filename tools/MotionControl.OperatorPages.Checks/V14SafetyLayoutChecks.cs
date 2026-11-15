@@ -31,9 +31,20 @@ namespace MotionControl.OperatorPages.Checks
                     {
                         var label = (FrameworkElement)view.FindName(prefix + "InputLabel");
                         var input = (FrameworkElement)view.FindName(prefix + "InputBox");
+                        var editable = (ComboBox)input;
+                        var textEditor = editable.Template.FindName("PART_EditableTextBox", editable) as TextBox;
+                        if (!editable.IsEditable || textEditor == null || textEditor.Visibility != Visibility.Visible)
+                            throw new InvalidOperationException("安全输入下拉模板丢失可编辑区域：" + prefix);
+                        // 只核对文本与模板的双向同步，不保存配置也不触发设备动作。
+                        editable.Text = "DI.StyleCheck";
+                        Layout(view, width, height);
+                        if (textEditor.Text != "DI.StyleCheck") throw new InvalidOperationException("下拉文本未显示到编辑区：" + prefix);
+                        textEditor.Text = "DI.Edited";
+                        Layout(view, width, height);
+                        if (editable.Text != "DI.Edited") throw new InvalidOperationException("下拉编辑内容未回写：" + prefix);
                         Rect labelBounds = label.TransformToAncestor(view).TransformBounds(new Rect(label.RenderSize));
                         Rect inputBounds = input.TransformToAncestor(view).TransformBounds(new Rect(input.RenderSize));
-                        if (labelBounds.Right > inputBounds.Left + 0.5) throw new InvalidOperationException("安全页标签遮挡输入：" + prefix);
+                        if (labelBounds.IntersectsWith(inputBounds)) throw new InvalidOperationException("安全页标签遮挡输入：" + prefix);
                     }
                     Render(view, output, language + "-" + width + "-top", width, height);
                     foreach (string name in new[] { "StartInputBox", "PauseInputBox", "ResetInputBox", "EmergencyStopInputBox" })

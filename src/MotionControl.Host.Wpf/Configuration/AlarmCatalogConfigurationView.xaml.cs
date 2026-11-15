@@ -35,6 +35,8 @@ namespace MotionControl.Host.Wpf.Configuration
         private bool _dirty;
         /// <summary>区分真实空目录和读取失败后的空显示集合。</summary>
         private bool _catalogLoaded;
+        /// <summary>仅筛选列表时保留当前编辑对象和未提交表单，防止隐藏行触发选择清空。</summary>
+        private bool _filteringCatalog;
 
         /// <summary>载入当前设备报警库；读取失败时保留错误提示并允许在确认后修复。</summary>
         public AlarmCatalogConfigurationView(MachineAlarmCatalogStore store, string machineId)
@@ -46,6 +48,7 @@ namespace MotionControl.Host.Wpf.Configuration
             DataContext = this;
             LoadAlarms();
             Search_TextChanged(this, null);
+            RefreshCatalogFilter();
         }
 
         /// <summary>接入同一设备的变更记录；不同设备的记录不能混写。</summary>
@@ -113,10 +116,12 @@ namespace MotionControl.Host.Wpf.Configuration
                 CheckGuidance = string.Empty,
                 RecoveryGuidance = string.Empty
             };
+            CatalogFilterBox.Clear();
             Alarms.Add(alarm);
             AlarmGrid.SelectedItem = alarm;
             AlarmGrid.ScrollIntoView(alarm);
             MarkDirty();
+            RefreshCatalogFilter();
         }
 
         /// <summary>移除选中的定义；页面会提示已有任务代码引用也需要同步处理。</summary>
@@ -136,6 +141,7 @@ namespace MotionControl.Host.Wpf.Configuration
             DeleteButton.IsEnabled = false;
             ShowSelectedAlarm();
             MarkDirty();
+            RefreshCatalogFilter();
         }
 
         /// <summary>分别报告报警库保存结果和变更记录结果；记录故障不撤销已保存文件。</summary>
@@ -227,9 +233,10 @@ namespace MotionControl.Host.Wpf.Configuration
         /// <summary>切换报警时先保留旧行输入，再显示新选中报警字段。</summary>
         private void AlarmGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
-            if (_loadingFields) return;
+            if (_loadingFields || _filteringCatalog) return;
+            var nextAlarm = AlarmGrid.SelectedItem as MachineAlarmCatalogEntry;
             CommitSelectedAlarm();
-            SelectedAlarm = AlarmGrid.SelectedItem as MachineAlarmCatalogEntry;
+            SelectedAlarm = nextAlarm;
             DeleteButton.IsEnabled = SelectedAlarm != null;
             ShowSelectedAlarm();
             Search_TextChanged(this, null);
@@ -279,7 +286,10 @@ namespace MotionControl.Host.Wpf.Configuration
             string kind = KindBox.SelectedValue as string;
             if (string.Equals(kind, "NonStop", StringComparison.Ordinal)) SelectedAlarm.Kind = MachineAlarmKind.NonStop;
             else if (string.Equals(kind, "StopMachine", StringComparison.Ordinal)) SelectedAlarm.Kind = MachineAlarmKind.StopMachine;
-            AlarmGrid.Items.Refresh();
+            // 列表过滤可能隐藏编辑中的行；刷新不能把当前草稿目标清空。
+            _filteringCatalog = true;
+            try { AlarmGrid.Items.Refresh(); }
+            finally { _filteringCatalog = false; }
         }
 
         /// <summary>显示保存状态并使用一致的蓝色正常提示。</summary>
@@ -329,6 +339,46 @@ namespace MotionControl.Host.Wpf.Configuration
             Search_TextChanged(this, null);
         }
 
+        /// <summary>列表查询使用当前表单草稿，不保存配置、不修改报警与恢复状态。</summary>
+        private void CatalogFilter_TextChanged(object sender, TextChangedEventArgs e)
+        {
+            RefreshCatalogFilter();
+        }
+
+        /// <summary>清除列表查询，保留当前草稿与独立指导搜索。</summary>
+        private void ClearCatalogFilter_Click(object sender, RoutedEventArgs e)
+        {
+            CatalogFilterBox.Clear();
+        }
+
+        /// <summary>按代码与说明筛选现有行；当前编辑行被隐藏时仍保持对象并明确提示。</summary>
+        private void RefreshCatalogFilter()
+        {
+            if (AlarmGrid == null || CatalogFilterBox == null || Alarms == null || _filteringCatalog) return;
+            string query = CatalogFilterBox.Text.Trim();
+            Predicate<object> matches = item =>
+            {
+                var alarm = item as MachineAlarmCatalogEntry;
+                if (alarm == null) return false;
+                string code = alarm == SelectedAlarm ? CodeBox.Text : alarm.Code;
+                string message = alarm == SelectedAlarm ? MessageTextBox.Text : alarm.Message;
+                return query.Length == 0 || (code ?? string.Empty).IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0
+                    || (message ?? string.Empty).IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0;
+            };
+            _filteringCatalog = true;
+            try
+            {
+                var view = System.Windows.Data.CollectionViewSource.GetDefaultView(Alarms);
+                view.Filter = matches;
+                view.Refresh();
+                if (SelectedAlarm != null && matches(SelectedAlarm)) AlarmGrid.SelectedItem = SelectedAlarm;
+                int count = Alarms.Count(alarm => matches(alarm));
+                CatalogFilterStatus.Text = count + " / " + Alarms.Count
+                    + (SelectedAlarm != null && !matches(SelectedAlarm) ? string.Format(T("报警库隐藏草稿格式"), CodeBox.Text) : string.Empty);
+            }
+            finally { _filteringCatalog = false; }
+        }
+
         /// <summary>只读搜索内存草稿，不提交表单或刷新编辑选择。</summary>
         private void Search_TextChanged(object sender, TextChangedEventArgs e)
         {
@@ -364,6 +414,7 @@ namespace MotionControl.Host.Wpf.Configuration
             RefreshSearchGuidance();
             CatalogEmptyText.Text = !_catalogLoaded ? T("报警库目录未知") : Alarms.Count == 0 ? T("报警库空目录") : string.Empty;
             SearchEmptyText.Text = _catalogLoaded && Alarms.Count > 0 && SearchResults.Items.Count == 0 ? T("报警库搜索无匹配") : string.Empty;
+            RefreshCatalogFilter();
         }
 
         /// <summary>只展示选中搜索副本包含的实际指导，缺少时明确未配置。</summary>

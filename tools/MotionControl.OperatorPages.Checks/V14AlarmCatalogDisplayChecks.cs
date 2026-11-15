@@ -31,7 +31,9 @@ namespace MotionControl.OperatorPages.Checks
                 var grid = (DataGrid)view.FindName("AlarmGrid");
                 var column = grid.Columns[2] as DataGridTemplateColumn;
                 Require(column != null, "类型列仍使用固定中文模型字段");
-                var cell = (TextBlock)column.CellTemplate.LoadContent();
+                // 报警类型以徽标呈现，文字与动态类别资源仍是验收对象。
+                var badge = (Border)column.CellTemplate.LoadContent();
+                var cell = (TextBlock)badge.Child;
                 cell.Resources["停机报警"] = "Stop alarm";
                 cell.Resources["非停机报警"] = "Non-stop alarm";
                 cell.DataContext = new MachineAlarmCatalogEntry { Kind = MachineAlarmKind.NonStop };

@@ -166,9 +166,7 @@ namespace MotionControl.Framework.Wpf.Variables
                 "变量名称",
                 "变量类型",
                 "当前值",
-                "最后更新时间",
                 "变量工程单位",
-                "变量说明",
                 "变量人工可写"
             };
 

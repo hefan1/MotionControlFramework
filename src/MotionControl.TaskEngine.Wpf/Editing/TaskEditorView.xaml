@@ -3,7 +3,12 @@
  <UserControl.Resources><ResourceDictionary><ResourceDictionary.MergedDictionaries>
   <ResourceDictionary Source="../Styles/TaskEditingStyles.xaml"/>
   <ResourceDictionary Source="../Localization/Strings.Editor.zh-CN.xaml"/>
- </ResourceDictionary.MergedDictionaries></ResourceDictionary></UserControl.Resources>
+ </ResourceDictionary.MergedDictionaries>
+  <!-- 顺序根是任务设置，步骤列表从第一条工艺动作开始。仍保留原树节点供问题定位。 -->
+  <ControlTemplate x:Key="任务顺序根模板" TargetType="TreeViewItem">
+   <ItemsPresenter/>
+  </ControlTemplate>
+ </ResourceDictionary></UserControl.Resources>
  <Grid>
   <Grid.RowDefinitions>
    <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
@@ -51,6 +56,7 @@
      <ScrollViewer MaxHeight="90" VerticalScrollBarVisibility="Auto"><TextBlock x:Name="EditorSourceSummaryText" TextWrapping="Wrap" Foreground="#596B7D"/></ScrollViewer>
      <Button Content="{DynamicResource 任务编辑.导出当前任务备份}" ToolTip="{DynamicResource 任务编辑.备份说明}"
              Click="ExportBackup_Click" HorizontalAlignment="Left" Margin="0,8,0,0"/>
+     <Button x:Name="RootSettingsButton" Content="编辑任务时限与顺序段" Click="RootSettings_Click" HorizontalAlignment="Left" Margin="0,8,0,0"/>
     </StackPanel>
    </ScrollViewer>
   </Expander>
@@ -127,6 +133,7 @@
        <Button x:Name="DeleteButton" DockPanel.Dock="Right" Content="{DynamicResource 任务编辑.删除步骤}" Click="Delete_Click"
                Foreground="#963B3B" Margin="0,2,0,2"/>
        <WrapPanel>
+        <Button x:Name="InsertAfterButton" Content="在此步后插入" Click="InsertAfter_Click" Margin="0,2,8,2"/>
         <Button x:Name="UpButton" Content="{DynamicResource 任务编辑.上移}" Click="Up_Click" Margin="0,2,8,2"/>
         <Button x:Name="DownButton" Content="{DynamicResource 任务编辑.下移}" Click="Down_Click" Margin="0,2,8,2"/>
         <Button x:Name="CopyButton" Content="{DynamicResource 任务编辑.复制步骤}" Click="Copy_Click" Margin="0,2,8,2"/>

@@ -192,24 +192,28 @@
     </StackPanel>
    </ScrollViewer>
   </Grid>
- <Grid x:Name="StartConditionsContent" Visibility="Collapsed" Margin="14,8,14,12">
+ <Grid x:Name="StartConditionsContent" Visibility="Collapsed" Background="#550E2745">
+  <Border MaxWidth="820" MaxHeight="580" Margin="20" Background="White" BorderBrush="#CAD5E2" BorderThickness="1" CornerRadius="6">
+  <Grid>
   <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-  <Border Background="#F7F9FC" BorderBrush="#D8E2EE" BorderThickness="1" CornerRadius="6" Padding="12,9">
+  <Border Background="#F7F9FC" BorderBrush="#D8E2EE" BorderThickness="0,0,0,1" CornerRadius="6,6,0,0" Padding="12,9">
    <WrapPanel>
     <Button x:Name="ReturnToPreparationButton" Click="ReturnToPreparation_Click" Padding="12,8" Margin="0,0,8,0"/>
     <Button x:Name="RefreshStartConditionsButton" Click="RefreshStartConditions_Click" Padding="12,8"/>
    </WrapPanel>
   </Border>
-  <Border Grid.Row="1" Background="White" BorderBrush="#D9E0E8" BorderThickness="1" CornerRadius="6" Padding="16" Margin="0,10,0,0">
+  <Border Grid.Row="1" Background="White" Padding="16">
    <Grid>
     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
     <TextBlock x:Name="StartConditionsTitle" FontSize="18" FontWeight="SemiBold" Foreground="#26384D"/>
-    <TextBlock x:Name="StartConditionsMessage" Grid.Row="1" Margin="0,10,0,0" Foreground="#40536A" TextWrapping="Wrap"/>
+    <ScrollViewer Grid.Row="1" MaxHeight="112" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="0,10,0,0">
+     <TextBlock x:Name="StartConditionsMessage" Foreground="#40536A" TextWrapping="Wrap"/>
+    </ScrollViewer>
     <ListView x:Name="StartConditionsList" Grid.Row="2" Margin="0,12,0,0" HorizontalContentAlignment="Stretch"
               ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Auto"
               SelectionChanged="ConditionSelection_Changed" SizeChanged="StartConditionsList_SizeChanged">
-     <ListView.ItemContainerStyle><Style TargetType="ListViewItem">
-      <Setter Property="MinHeight" Value="27"/><Setter Property="VerticalContentAlignment" Value="Center"/>
+     <ListView.ItemContainerStyle><Style TargetType="ListViewItem" BasedOn="{StaticResource {x:Type ListViewItem}}">
+      <Setter Property="MinHeight" Value="38"/><Setter Property="VerticalContentAlignment" Value="Center"/>
      </Style></ListView.ItemContainerStyle>
      <ListView.View><GridView>
       <GridViewColumn x:Name="ConditionNameColumn" Width="140"><GridViewColumn.CellTemplate><DataTemplate>
@@ -232,6 +236,8 @@
      </ScrollViewer>
     </DockPanel>
    </Grid>
+  </Border>
+  </Grid>
   </Border>
  </Grid>
  </Grid>

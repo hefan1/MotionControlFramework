@@ -76,7 +76,7 @@ namespace MotionControl.TaskEngine.Wpf.Views
             AddSignalDetails(node, diagnostic, fields, parameters, references);
             AddFlowDetails(row, fields, parameters, references);
             AddWaitDiagnostics(row.Snapshot, fields, references);
-            var selectedStation = StationsGrid.SelectedItem as MotionControl.TaskEngine.Wpf.Monitoring.TaskStationRow;
+            var selectedStation = _viewedStation;
             _projectionDetailCache.SetSessionMetadata(_sessionIdentityCurrent ? _session.PublishedMetadata : null);
             _projectionDetailCache.SetSessionValidity(_sessionIdentityCurrent);
             var projectionFields = _projectionDetailCache.Read(_session.Projection, _session.ProjectionError,
@@ -112,7 +112,7 @@ namespace MotionControl.TaskEngine.Wpf.Views
         /// <summary>运行状态取所选工位的快照，查看位置仅取当前步骤树选择。</summary>
         private void UpdateNodeSummary(TaskStepRow viewed)
         {
-            var row = StationsGrid.SelectedItem as TaskStationRow;
+            var row = _viewedStation;
             var station = row?.Snapshot;
             UpdateHandshake(station);
             UpdateStationDetails(row);
@@ -152,6 +152,7 @@ namespace MotionControl.TaskEngine.Wpf.Views
             StationDetailsTitle.Text = row?.Name ?? T("工位详情");
             bool confirmed = !_refreshFailed && _sessionIdentityCurrent && row != null;
             StationDetailsState.Text = confirmed ? row.State : T("未知");
+            StationDetailsState.DataContext = confirmed ? row : null;
             StationSourceExpander.Visibility = row == null ? Visibility.Collapsed : Visibility.Visible;
             StationWaitCard.Visibility = Visibility.Collapsed;
             if (row == null) return;

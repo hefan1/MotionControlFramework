@@ -843,8 +843,32 @@ Current memory value: {4}. Saving definitions and writing runtime values are sep
     <sys:String x:Key="安全联锁有未保存修改">This page has unsaved changes.</sys:String>
     <sys:String x:Key="安全联锁无未保存修改">Matches the last successfully loaded or saved configuration; does not confirm equipment feedback.</sys:String>
     <sys:String x:Key="安全联锁本行冲突">This DI has conflicting control uses; existing save validation rejects it</sys:String>
-    <sys:String x:Key="报警库搜索关系">Search results are for reading guidance. Select and edit definitions in the full list below; searching keeps the editing selection.</sys:String>
+    <sys:String x:Key="报警库搜索关系">Search results are for reading guidance. Select and edit definitions in the alarm list on the left; searching keeps the editing selection.</sys:String>
     <sys:String x:Key="报警库空目录">The catalog is empty. Use an Add button to create a definition.</sys:String>
     <sys:String x:Key="报警库搜索无匹配">No matching definitions. Clear the search to view all.</sys:String>
     <sys:String x:Key="报警库目录未知">Catalog read failed; contents are unknown. Review the read error.</sys:String>
+    <!-- 工程监控与列表详情采用同一原型语言，不影响运行配置。 -->
+    <sys:String x:Key="轴监控搜索映射">Find logical axis or mapping</sys:String>
+    <sys:String x:Key="轴监控刷新">Refresh</sys:String>
+    <sys:String x:Key="轴监控筛选全部">All</sys:String>
+    <sys:String x:Key="轴监控筛选关注">Attention</sys:String>
+    <sys:String x:Key="轴监控筛选未知">Unknown</sys:String>
+    <sys:String x:Key="轴监控列表标题">Axis status</sys:String>
+    <sys:String x:Key="轴监控详情标题">Axis details</sys:String>
+    <sys:String x:Key="轴监控物理映射">Physical mapping</sys:String>
+    <sys:String x:Key="轴监控反馈位置">Feedback / command</sys:String>
+    <sys:String x:Key="轴监控实际速度">Actual speed</sys:String>
+    <sys:String x:Key="轴监控运动反馈">Motion feedback</sys:String>
+    <sys:String x:Key="轴监控伺服反馈">Servo feedback</sys:String>
+    <sys:String x:Key="轴监控回零反馈">Homing feedback</sys:String>
+    <sys:String x:Key="轴监控报警反馈">Alarm feedback</sys:String>
+    <sys:String x:Key="轴监控完整诊断">Full feedback and diagnostics</sys:String>
+    <sys:String x:Key="变量列表标题">Variable list</sys:String>
+    <sys:String x:Key="变量设置标题">Variable settings</sys:String>
+    <sys:String x:Key="变量定义来源范围">Definition, source and range</sys:String>
+    <sys:String x:Key="报警库列表标题">Alarm list</sys:String>
+    <sys:String x:Key="报警库设置标题">Alarm settings</sys:String>
+    <sys:String x:Key="报警库列表搜索">Search code or description</sys:String>
+    <sys:String x:Key="报警库列表清除">Clear filter</sys:String>
+    <sys:String x:Key="报警库隐藏草稿格式"> · Editing: {0} (hidden by filter)</sys:String>
 </ResourceDictionary>

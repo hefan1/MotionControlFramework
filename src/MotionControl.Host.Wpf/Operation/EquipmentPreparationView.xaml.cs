@@ -168,6 +168,9 @@ namespace MotionControl.Host.Wpf.Operation
         private void RefreshCore()
         {
             if (SummaryText == null) return;
+            // 准备流程可包含让位、输入核对和回零；按钮名称不把设备配置限定为轴回零。
+            PrepareAllButton.Content = PageText("准备全部", "Prepare all");
+            PrepareSelectedButton.Content = PageText("准备所选", "Prepare selected");
             ReturnToPreparationButton.Content = PageText("返回设备准备", "Back to preparation");
             RefreshStartConditionsButton.Content = PageText("重新读取条件", "Refresh conditions");
             RefreshStartConditionsButton.ToolTip = PageText("仅观察已有内存，不读取设备。", "Observe existing memory only; no device reads.");

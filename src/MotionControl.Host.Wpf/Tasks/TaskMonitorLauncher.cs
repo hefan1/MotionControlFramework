@@ -40,6 +40,10 @@ namespace MotionControl.Host.Wpf.Tasks
         private readonly TextBlock _machineStateReason;
         /// <summary>依据设备状态显示下一步操作。</summary>
         private readonly TextBlock _nextAction;
+        /// <summary>仅在需要操作员处理时显示的上下文提示，正常运行让出工位列表空间。</summary>
+        private readonly Border _contextCard;
+        /// <summary>有报警或来源未知时显示的摘要；无报警的正常状态不重复占据一张卡片。</summary>
+        private readonly Border _alarmCard;
         /// <summary>未读取任务时的说明。</summary>
         private readonly TextBlock _emptyState;
         /// <summary>报警数据的读取状态。</summary>
@@ -271,29 +275,33 @@ namespace MotionControl.Host.Wpf.Tasks
             _productRecordsButton.Click += ProductRecords_Click; engineeringToolbar.Children.Add(_productRecordsButton);
             AddButton(toolbar, "设备总览", EquipmentOverview_Click);
             AddButton(toolbar, "设备准备", EquipmentPreparation_Click);
+            _runStatus = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(8, 0, 0, 0),
+                Foreground = Brush("#526987"), FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
+            var toolbarLayout = new DockPanel();
+            DockPanel.SetDock(toolbar, Dock.Left);
+            toolbarLayout.Children.Add(toolbar);
+            toolbarLayout.Children.Add(_runStatus);
             root.Children.Add(new Border
             {
-                Child = toolbar, Background = Brush("#F7F9FC"), BorderBrush = Brush("#D8E2EE"),
+                Child = toolbarLayout, Background = Brush("#F7F9FC"), BorderBrush = Brush("#D8E2EE"),
                 BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(5),
                 Padding = new Thickness(7, 4, 7, 4), Margin = new Thickness(0, 0, 0, 8)
             });
 
             var summary = new StackPanel();
-            _runStatus = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 4), Foreground = Brush("#176BD0"), FontSize = 15, FontWeight = FontWeights.SemiBold };
-            summary.Children.Add(_runStatus);
             _machineStateReason = new TextBlock { TextWrapping = TextWrapping.Wrap,
                 Foreground = Brush("#526377"), Margin = new Thickness(0, 0, 0, 4), Visibility = Visibility.Collapsed };
             System.Windows.Automation.AutomationProperties.SetAutomationId(_machineStateReason, "MachineStateReason");
             summary.Children.Add(_machineStateReason);
             _nextAction = new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = Brush("#40536A"), Margin = new Thickness(0, 0, 0, 4) };
             summary.Children.Add(_nextAction);
-            var stateCard = new Border
+            _contextCard = new Border
             {
-                Child = summary, Background = Brush("#FFFFFF"), BorderBrush = Brush("#D9E0E8"),
+                Child = summary, Background = Brush("#EDF5FF"), BorderBrush = Brush("#BDD4ED"),
                 BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(5), Padding = new Thickness(10, 7, 10, 3)
+                CornerRadius = new CornerRadius(4), Padding = new Thickness(10, 7, 10, 3), Margin = new Thickness(0, 0, 0, 8)
             };
-            Grid.SetRow(stateCard, 1); root.Children.Add(stateCard);
+            Grid.SetRow(_contextCard, 1); root.Children.Add(_contextCard);
             _status = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 5) };
             Grid.SetRow(_status, 2); root.Children.Add(_status);
 
@@ -332,13 +340,13 @@ namespace MotionControl.Host.Wpf.Tasks
             DockPanel.SetDock(_currentAlarmsButton, Dock.Right);
             alarmPanel.Children.Add(_currentAlarmsButton);
             alarmPanel.Children.Add(_alarmState);
-            var alarmCard = new Border
+            _alarmCard = new Border
             {
                 Child = alarmPanel, Background = Brush("#FFFFFF"), BorderBrush = Brush("#D9E0E8"),
                 BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(5),
                 Padding = new Thickness(9, 4, 9, 4), Margin = new Thickness(0, 8, 0, 0)
             };
-            Grid.SetRow(alarmCard, 4); root.Children.Add(alarmCard);
+            Grid.SetRow(_alarmCard, 4); root.Children.Add(_alarmCard);
             Content = root;
 
             _stateTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
@@ -962,7 +970,27 @@ namespace MotionControl.Host.Wpf.Tasks
             _recoverResourcesButton.IsEnabled = hasBlockedResources && connected && taskState == TaskMachineState.Stopped
                 && !_commandInProgress && !_runtime.IsPreparing;
             UpdateNextAction(connected, taskState, hasBlockedResources);
+            RefreshContextVisibility(connected, taskState, hasBlockedResources);
             _host.RefreshMachineStateDisplay();
+        }
+
+        /// <summary>只收起已连接、已准备且任务与整机一致的正常提示；异常、收尾和未知状态继续直接可见。</summary>
+        private void RefreshContextVisibility(bool connected, TaskMachineState? taskState, bool hasBlockedResources)
+        {
+            bool settledNormal = connected && _session != null && !_commandInProgress && _lastError == null
+                && _runtime != null && _runtime.IsPrepared && !hasBlockedResources
+                && !_runtime.ProductionStopReviewRequired && !_runtime.IsPreparing
+                && string.IsNullOrWhiteSpace(_runtime.RecoveryBlockReason)
+                && string.IsNullOrWhiteSpace(_recoveryStartBlockReason?.Invoke())
+                && ((taskState == TaskMachineState.Ready && _runtime.State == MachineRunState.Ready
+                     && _host.HasConfirmedAutomaticStartReadiness)
+                    || (taskState == TaskMachineState.Running && _runtime.State == MachineRunState.Running));
+            _contextCard.Visibility = settledNormal || (!connected && string.IsNullOrWhiteSpace(_nextAction.Text))
+                ? Visibility.Collapsed : Visibility.Visible;
+            // 读取成功已在当前会话和工位内容体现；其他操作结果仍在原位置显示。
+            _status.Visibility = string.IsNullOrWhiteSpace(_status.Text)
+                || (_lastError == null && _successTextKey == "已读取当前任务")
+                ? Visibility.Collapsed : Visibility.Visible;
         }
 
         /// <summary>统一串行执行页面命令并在失败时保留完整诊断。</summary>
@@ -1073,6 +1101,7 @@ namespace MotionControl.Host.Wpf.Tasks
                         "Resources remain pending inspection. Check the connection and diagnostics, then retry inspection; holding outputs will not be switched automatically.")
                     : GetText(_failureAdviceKey);
             _status.Text = operation + "\n" + reason + "\n" + advice;
+            _status.Visibility = Visibility.Visible;
         }
 
         /// <summary>清除旧错误详情；有错误提示时同步清空对应可见文字。</summary>
@@ -1166,6 +1195,7 @@ namespace MotionControl.Host.Wpf.Tasks
         /// <summary>区分未读取、通讯中断和已读取但没有报警。</summary>
         private void RefreshAlarmState()
         {
+            _alarmCard.Visibility = Visibility.Visible;
             if (_runtime == null || !IsControllerConnected())
                 _alarmState.Text = PageText("控制器未连接，报警状态未知。", "Controller disconnected; alarm status is unknown.");
             else
@@ -1177,6 +1207,7 @@ namespace MotionControl.Host.Wpf.Tasks
                     _alarmState.Text = PageText("设备级报警：", "Equipment alarms: ") + alarms.Length
                         + (pending > 0 ? PageText("；待复位：", "; awaiting reset: ") + pending : "")
                         + PageText("。工位关联与处理详情请查看当前报警页；零报警不代表可以启动。", ". See Current alarms for associations and guidance; zero alarms does not establish readiness.");
+                    if (alarms.Length == 0) _alarmCard.Visibility = Visibility.Collapsed;
                 }
                 catch (Exception error)
                 {
@@ -1215,6 +1246,7 @@ namespace MotionControl.Host.Wpf.Tasks
             _loadedSource.Text = metadata == null
                 ? PageText("当前没有可确认的任务会话。", "No task session is currently confirmed.")
                 : metadata.FormatDetails(string.Equals(_host.CurrentLanguage, "en-US", StringComparison.OrdinalIgnoreCase));
+            _runStatus.ToolTip = _loadedSource.Text;
         }
 
         /// <summary>按实际来源展示目录统计；已装载会话固定显示其冻结目录。</summary>

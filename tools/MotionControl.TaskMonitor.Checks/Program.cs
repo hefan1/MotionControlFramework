@@ -782,6 +782,30 @@ namespace MotionControl.TaskMonitor.Checks
                 double rowBottom = lastRow.TranslatePoint(new Point(0, lastRow.ActualHeight), grid).Y;
                 Assert(rowTop >= -1 && rowBottom <= grid.ActualHeight + 1,
                     "滚动定位后最后一个工位仍被裁切。");
+                // 筛选只改变列表，右侧保留正在查看的工位，不能把所选行偷加进匹配结果。
+                grid.SelectedItem = lastStation;
+                var search = (TextBox)view.FindName("StationSearchBox");
+                var selectedTitle = (TextBlock)view.FindName("StationDetailsTitle");
+                var count = (TextBlock)view.FindName("StationMatchCount");
+                search.Text = "上料";
+                view.Refresh();
+                Assert(grid.Items.Count == 1 && ((TaskStationRow)grid.Items[0]).Name == "上料"
+                    && selectedTitle.Text == "下料" && count.Text.StartsWith("1 / 5")
+                    && ((TextBlock)view.FindName("StationFilterNotice")).Visibility == Visibility.Visible,
+                    "筛选把不匹配的所选工位混入结果，或刷新丢失了筛选外工位详情。");
+                grid.SelectedItem = grid.Items[0];
+                Assert(selectedTitle.Text == "上料", "选择筛选结果后右侧仍显示旧工位。");
+                search.Text = "不存在的工位";
+                view.Refresh();
+                Assert(grid.Items.Count == 0 && selectedTitle.Text == "上料"
+                    && ((TextBlock)view.FindName("StationEmptyText")).Visibility == Visibility.Visible,
+                    "零匹配时未显示空态，或查看工位被改写。");
+                search.Clear();
+                view.Refresh();
+                Assert(grid.Items.Count == 5 && ((TaskStationRow)grid.SelectedItem).Name == "上料"
+                    && ((TextBlock)view.FindName("StationFilterNotice")).Visibility == Visibility.Collapsed
+                    && session.Machine.GetSnapshot().State == TaskMachineState.NeedsReset,
+                    "清除筛选未恢复所查看工位，或只读筛选改变了执行状态。");
                 var tree = (TreeView)view.FindName("StepsTree");
                 var cause = (Button)view.FindName("LocateCurrentCauseButton");
                 var executing = (TextBlock)view.FindName("ExecutingNodesText");

@@ -64,6 +64,14 @@ namespace MotionControl.OperatorPages.Checks
                 clear.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 Require(search.Text.Length == 0 && results.Items.Count == 2 && view.HasUnsavedChanges, "清除筛选丢失草稿或未恢复全部结果。");
                 Require(File.ReadAllText(path) == original, "只读操作修改了原文件。");
+                // 主列表过滤与指导搜索独立；隐藏编辑对象不能丢失表单或把其他行变为修改目标。
+                var filter = (TextBox)view.FindName("CatalogFilterBox");
+                filter.Text = "NO_MATCH_123";
+                Require(grid.Items.Count == 0 && ReferenceEquals(view.SelectedAlarm, view.Alarms[0]), "列表过滤丢失编辑对象。");
+                Require(((TextBox)view.FindName("MessageTextBox")).Text == "尚未提交的草稿" && view.HasUnsavedChanges, "列表过滤丢失草稿。");
+                filter.Clear();
+                Require(grid.Items.Count == 2 && ReferenceEquals(grid.SelectedItem, view.Alarms[0]), "清除列表过滤未恢复原对象选择。");
+                Require(File.ReadAllText(path) == original && view.Alarms[0].Message == "夹紧超时", "列表过滤提交了草稿或文件。");
             }
             finally
             {

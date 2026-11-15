@@ -14,6 +14,12 @@ namespace MotionControl.Host.Wpf
         /// <summary>任务配置与草稿编辑页面，独立于运行监控。</summary>
         private UserControl _taskConfigurationPage;
 
+        /// <summary>仅当 Host 已完成本轮启动核对且没有拦截原因时，页面才可收起启动条件提示。</summary>
+        internal bool HasConfirmedAutomaticStartReadiness
+        {
+            get { return _automaticStartReadinessKnown && string.IsNullOrWhiteSpace(_automaticStartBlockReason); }
+        }
+
         /// <summary>返回任务配置页应显示的当前设备状态，并把启动拦截与整机就绪区分开。</summary>
         internal string GetTaskConfigurationRuntimeStateText()
         {

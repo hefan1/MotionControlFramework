@@ -95,7 +95,7 @@ namespace MotionControl.TaskEngine.Wpf.Editing
             AddHandler(ToggleButton.CheckedEvent, new RoutedEventHandler(ToggleChanged));
             AddHandler(ToggleButton.UncheckedEvent, new RoutedEventHandler(ToggleChanged));
             AddHandler(Button.ClickEvent, new RoutedEventHandler(DetailAction));
-            RebuildTree(Definition.Root.Id);
+            RebuildTree(TaskEditorNodes.Children(Definition.Root).FirstOrDefault()?.Id ?? Definition.Root.Id);
             RefreshSourceSummary();
             _savedDefinitionJson = TaskDefinitionJson.Serialize(Definition);
         }
@@ -128,14 +128,19 @@ namespace MotionControl.TaskEngine.Wpf.Editing
         private void DetailAction(object sender, RoutedEventArgs e)
         {
             var button = e.OriginalSource as Button;
-            if (_building || button == null || !Details.IsAncestorOf(button) || button.Tag is TaskReferenceEventArgs) return;
+            if (_building || button == null || !Details.IsAncestorOf(button) || button.Tag is TaskReferenceEventArgs || button.Tag is TaskNode) return;
             string text = button.Content as string;
             if (text != T("查看轴手动") && text != T("查看轴映射")) IsDirty = true;
         }
 
         /// <summary>DataGridColumn 不继承局部资源，表头明确翻译。</summary>
         private void UpdateHeaders()
-        { string[] labels = { "等级", "步骤", "字段", "说明" }; for (int i = 0; i < labels.Length; i++) IssuesGrid.Columns[i].Header = T(labels[i]); }
+        {
+            string[] labels = { "等级", "步骤", "字段", "说明" };
+            for (int i = 0; i < labels.Length; i++) IssuesGrid.Columns[i].Header = T(labels[i]);
+            RootSettingsButton.Content = _language == "en-US" ? "Edit task timeout and sequence" : "编辑任务时限与顺序段";
+            InsertAfterButton.Content = _language == "en-US" ? "Insert after this step" : "在此步后插入";
+        }
         /// <summary>读取原选择的表单后再切换到新节点；无效数值阻止切换。</summary>
         private void SelectionChanged(object sender, RoutedPropertyChangedEventArgs<object> e)
         {
@@ -150,22 +155,35 @@ namespace MotionControl.TaskEngine.Wpf.Editing
         private void RebuildTree(string selectedId)
         {
             _building = true;
+            var expandedSteps = new Dictionary<string, bool>();
+            foreach (var pair in _stepItems)
+                expandedSteps[pair.Key.Id] = _unfilteredExpansion.TryGetValue(pair.Value, out bool originalExpansion)
+                    ? originalExpansion : pair.Value.IsExpanded;
             StepsTree.Items.Clear();
             _rowPrefixes.Clear();
             _stepItems.Clear();
             _unfilteredExpansion.Clear();
             _selectedItem = null;
-            AddTree(Definition.Root, StepsTree.Items, "", selectedId);
+            AddTree(Definition.Root, StepsTree.Items, "", selectedId, expandedSteps);
             if (_selectedItem == null) _selectedItem = (TreeViewItem)StepsTree.Items[0];
             _selectedItem.IsSelected = true; _selected = (TaskNode)_selectedItem.Tag;
+            ExpandSelectedPath(Definition.Root, _selected);
             ApplyStepSearch();
             _building = false; BuildDetails();
             _selectedItem.BringIntoView();
         }
         /// <summary>每个树行直接关联原节点，层次序号只是阅读标记。</summary>
-        private void AddTree(TaskNode node, ItemCollection owner, string number, string selectedId)
+        private void AddTree(TaskNode node, ItemCollection owner, string number, string selectedId, IDictionary<string, bool> expandedSteps)
         {
-            var item = new TreeViewItem { Header = CreateStepHeader(node, number), Tag = node, ToolTip = node.Id, IsExpanded = true, HorizontalContentAlignment = HorizontalAlignment.Stretch };
+            var item = new TreeViewItem { Header = CreateStepHeader(node, number), Tag = node, ToolTip = node.Id,
+                IsExpanded = ReferenceEquals(node, Definition.Root) || expandedSteps.TryGetValue(node.Id, out bool expanded) && expanded,
+                HorizontalContentAlignment = HorizontalAlignment.Stretch };
+            if (ReferenceEquals(node, Definition.Root) && node is SequenceNode)
+            {
+                item.Template = (ControlTemplate)FindResource("任务顺序根模板");
+                item.Focusable = false;
+                item.IsTabStop = false;
+            }
             owner.Add(item); if (node.Id == selectedId) _selectedItem = item;
             _stepItems.Add(node, item);
             _rowPrefixes[node.Id] = number;
@@ -174,8 +192,20 @@ namespace MotionControl.TaskEngine.Wpf.Editing
             {
                 count++; string prefix = count.ToString();
                 if (node is ConditionBranchNode branch) prefix = ReferenceEquals(child, branch.WhenTrue) ? T("成立时") : T("不成立时");
-                AddTree(child, item.Items, prefix, selectedId);
+                AddTree(child, item.Items, prefix, selectedId, expandedSteps);
             }
+        }
+        /// <summary>搜索定位和问题定位只展开到当前对象的路径，其他复杂段保持人员的折叠状态。</summary>
+        private bool ExpandSelectedPath(TaskNode current, TaskNode target)
+        {
+            if (ReferenceEquals(current, target)) return true;
+            foreach (TaskNode child in TaskEditorNodes.Children(current))
+                if (ExpandSelectedPath(child, target))
+                {
+                    _stepItems[current].IsExpanded = true;
+                    return true;
+                }
+            return false;
         }
         /// <summary>保持分支标签与顺序号，动作名称下方显示类型和主要对象。</summary>
         private FrameworkElement CreateStepHeader(TaskNode node, string number)
@@ -202,8 +232,23 @@ namespace MotionControl.TaskEngine.Wpf.Editing
             string description = StepDescription(node);
             labels.Children.Add(new TextBlock { Text = description, ToolTip = description, TextTrimming = TextTrimming.CharacterEllipsis,
                 FontSize = 11, Foreground = new SolidColorBrush(Color.FromRgb(0x52, 0x69, 0x87)) });
+            if (node is ConditionBranchNode branch)
+            {
+                AddBranchCaption(labels, _language == "en-US" ? "True" : "成立", branch.WhenTrue);
+                AddBranchCaption(labels, _language == "en-US" ? "False" : "不成立", branch.WhenFalse);
+            }
+            else if (node is ParallelGroupNode parallel)
+                labels.Children.Add(new TextBlock { Text = _language == "en-US" ? parallel.Branches.Count + " branches · join when complete"
+                    : parallel.Branches.Count + " 分支同时执行 · 完成后汇合", FontSize = 11, Foreground = Brushes.SlateGray });
             content.Children.Add(labels);
             return content;
+        }
+        /// <summary>条件段收起时仍看得见两个去向，名称很长时可悬停查看全文。</summary>
+        private void AddBranchCaption(Panel panel, string label, TaskNode target)
+        {
+            string text = label + " → " + (target?.Name ?? (_language == "en-US" ? "Continue" : "继续后续步骤"));
+            panel.Children.Add(new TextBlock { Text = text, ToolTip = text, TextTrimming = TextTrimming.CharacterEllipsis,
+                FontSize = 11, Foreground = new SolidColorBrush(Color.FromRgb(0x27, 0x59, 0x88)), Margin = new Thickness(0, 3, 0, 0) });
         }
         /// <summary>当前草稿选中对象的只读路径与摘要，不参与表单解析。</summary>
         private TextBlock _selectionSummaryText;
@@ -222,6 +267,7 @@ namespace MotionControl.TaskEngine.Wpf.Editing
             var siblings = TaskEditorNodes.ParentList(Definition.Root, _selected);
             int selectedIndex = siblings == null ? -1 : siblings.IndexOf(_selected);
             CopyButton.IsEnabled = DeleteButton.IsEnabled = siblings != null;
+            InsertAfterButton.Visibility = siblings == null ? Visibility.Collapsed : Visibility.Visible;
             UpButton.IsEnabled = selectedIndex > 0; DownButton.IsEnabled = siblings != null && selectedIndex >= 0 && selectedIndex + 1 < siblings.Count;
             RefreshStepNavigation(siblings, selectedIndex);
             StepDetailsScroll.ScrollToTop();
@@ -349,12 +395,29 @@ namespace MotionControl.TaskEngine.Wpf.Editing
                 else
                 {
                     list = TaskEditorNodes.ParentList(Definition.Root, _selected);
-                    if (list == null || _selected is ConditionBranchNode) { StatusText.Text = T("请先选择顺序段或分支内部步骤"); return; }
+                    if (list == null) { StatusText.Text = T("请先选择顺序段或分支内部步骤"); return; }
                     list.Insert(list.IndexOf(_selected) + 1, added);
                 }
             }
             IsDirty = true; RebuildTree(added.Id);
         }
+        /// <summary>工具栏明确插入同级下一项，不把新节点放进选中的容器或条件分支内。</summary>
+        private void InsertAfter_Click(object sender, RoutedEventArgs e)
+        {
+            if (!TryRead()) return;
+            var siblings = TaskEditorNodes.ParentList(Definition.Root, _selected);
+            if (siblings == null) return;
+            string context = (_language == "en-US" ? "Insert after: " : "插入位置：") + _selected.Name
+                + (_language == "en-US" ? " · same sequence" : " 之后 · 同一级步骤");
+            var picker = new TaskStepTypeDialog(_language, context) { Owner = Window.GetWindow(this) };
+            if (picker.ShowDialog() != true) return;
+            var added = TaskEditorNodes.New(picker.SelectedKind);
+            siblings.Insert(siblings.IndexOf(_selected) + 1, added);
+            IsDirty = true;
+            RebuildTree(added.Id);
+        }
+        /// <summary>从任务设置进入顺序根参数，列表仍保持实际工艺步骤的层次。</summary>
+        private void RootSettings_Click(object sender, RoutedEventArgs e) { FocusNode(Definition.Root.Id); }
         /// <summary>上移只在同一实际父列表内改变顺序。</summary>
         private void Up_Click(object sender, RoutedEventArgs e) { Move(-1); }
         /// <summary>下移不跨越分支或资源范围边界。</summary>

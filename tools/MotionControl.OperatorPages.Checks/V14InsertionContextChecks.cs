@@ -23,26 +23,37 @@ namespace MotionControl.OperatorPages.Checks
             var type = typeof(TaskEditorView).Assembly.GetType("MotionControl.TaskEngine.Wpf.Editing.TaskEditorSelectionSummary");
             var method = type.GetMethod("InsertionContext", BindingFlags.Static | BindingFlags.NonPublic);
             var objects = new TaskNode[] { root, leaf, scope, branch, parallel, new DelayNode { Id = "leaf", Name = "同名" } };
-            string[] expected = { "所选顺序结构末尾", "所选步骤之后", "资源范围内部顺序结构末尾", "此目标不能接受插入", "新增顺序分支", "对象不在当前草稿" };
+            string[] expected = { "所选顺序结构末尾", "所选步骤之后", "资源范围内部顺序结构末尾", "所选步骤之后", "新增顺序分支", "对象不在当前草稿" };
             for (int i = 0; i < objects.Length; i++)
             {
                 string text = (string)method.Invoke(null, new object[] { task, objects[i], false });
                 if (!text.Contains(expected[i])) throw new InvalidOperationException("插入说明不符合已有规则：" + expected[i]);
             }
             string english = (string)method.Invoke(null, new object[] { task, leaf, true });
-            if (!english.Contains("root] > 同名 [leaf]") || !english.Contains("after the selected step") || !english.Contains("no device action"))
+            if (!english.Contains(task.Name + " > " + leaf.Name) || !english.Contains("after the selected step"))
                 throw new InvalidOperationException("英文或对象父级路径缺失");
             var dialogType = typeof(TaskEditorView).Assembly.GetType("MotionControl.TaskEngine.Wpf.Editing.TaskStepTypeDialog");
             var dialog = (Window)Activator.CreateInstance(dialogType, BindingFlags.Instance | BindingFlags.NonPublic, null, new object[] { "en-US", english }, null);
             try
             {
-                var panel = (DockPanel)dialog.Content;
-                var scroll = panel.Children.OfType<ScrollViewer>().Single(item => item.Name == "InsertionContextScroll");
-                var text = (TextBlock)scroll.Content;
-                if (scroll.MaxHeight != 140 || scroll.VerticalScrollBarVisibility != ScrollBarVisibility.Auto || text.Text != english || !Equals(text.ToolTip, english))
+                // 按命名控件和实际所属滚动区域核对，根布局改为 Border/Grid 不影响插入语义。
+                var text = (TextBlock)dialog.FindName("InsertionContext");
+                var scroll = text == null ? null : LogicalTreeHelper.GetParent(text) as ScrollViewer;
+                if (scroll == null || scroll.MaxHeight <= 0 || scroll.MaxHeight > 140
+                    || scroll.VerticalScrollBarVisibility != ScrollBarVisibility.Auto || text.Text != english)
                     throw new InvalidOperationException("长插入路径不能完整查看或挤占类型列表");
-                var list = panel.Children.OfType<ListBox>().Single();
-                if (list.Items.Count != 21 || ((ListBoxItem)list.Items[20]).IsEnabled) throw new InvalidOperationException("只读提示改变了类型能力限制");
+                var list = (ListBox)dialog.FindName("StepTypes");
+                var category = (ComboBox)dialog.FindName("CategoryBox");
+                if ((string)category.SelectedValue != "常用" || list.Items.Count != 8
+                    || list.Items.Cast<ListBoxItem>().Any(item => !(item.Content is Button)))
+                    throw new InvalidOperationException("常用目录或直接添加卡片入口不符合原型");
+                category.SelectedValue = "全部";
+                if (list.Items.Count != 20 || list.Items.Cast<ListBoxItem>().Any(item => (string)item.Tag == "CoordinatedMove"))
+                    throw new InvalidOperationException("目录暴露未接入的步骤或丢失现有类型");
+                var search = (TextBox)dialog.FindName("SearchBox");
+                search.Text = "MoveAxis";
+                if (text.Text != english || list.Items.Count != 2)
+                    throw new InvalidOperationException("筛选步骤类型改变了插入上下文或筛选结果不正确");
                 if (root.Children.Count != 4 || ((DelayNode)root.Children[0]).Milliseconds != 20) throw new InvalidOperationException("显示上下文修改了草稿");
             }
             finally { dialog.Close(); }

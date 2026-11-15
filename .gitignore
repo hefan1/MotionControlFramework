@@ -7,4 +7,6 @@
 *.user
 *.suo
 *.log
+# 自动生成的离屏布局预览；保留本地文件，不随源代码提交。
+/.artifacts/
 /src/Adapters/MotionCards/ZMotion/Adapter/Runtime/**/*.dll

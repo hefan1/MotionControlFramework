@@ -58,9 +58,9 @@ namespace MotionControl.TaskEngine.Wpf.Editing
                 _right = new TaskValueEditor(_catalog, condition.Right, _language);
                 _comparison = TaskEditingUi.Choices(this, new object[] { TaskComparison.Equal, TaskComparison.NotEqual, TaskComparison.Less, TaskComparison.LessOrEqual, TaskComparison.Greater, TaskComparison.GreaterOrEqual },
                     new[] { "等于", "不等于", "小于", "小于等于", "大于", "大于等于" }, condition.Comparison);
-                _body.Children.Add(TaskEditingUi.Label(this, "左值")); _body.Children.Add(_left);
+                _body.Children.Add(TaskEditingUi.FieldsSideBySide(this, new[] { "左值", "右值" },
+                    new FrameworkElement[] { _left, _right }));
                 _body.Children.Add(TaskEditingUi.Label(this, "比较")); _body.Children.Add(_comparison);
-                _body.Children.Add(TaskEditingUi.Label(this, "右值")); _body.Children.Add(_right);
             }
             else
             {
