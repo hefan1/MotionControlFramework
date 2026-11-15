@@ -3,6 +3,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 using MotionControl.Framework.Runtime.Configuration;
 using MotionControl.TaskEngine.Editing;
 using MotionControl.TaskEngine.Machine;
@@ -93,7 +94,24 @@ namespace MotionControl.EquipmentProjects
                 || (string)equipment["definition"] != "ConfiguredTaskMachine"
                 || backend["backend"]?.Type != JTokenType.String || string.IsNullOrWhiteSpace((string)backend["backend"]))
                 throw new InvalidDataException("设备工程缺少有效的设备定义或控制器配置。");
+            JToken equipmentId = equipment["equipmentId"];
+            if (equipmentId != null && equipmentId.Type != JTokenType.Null)
+            {
+                if (equipmentId.Type != JTokenType.String) throw new InvalidDataException("设备标识必须是字符串。");
+                ValidateEquipmentId((string)equipmentId);
+            }
             return root;
+        }
+
+        /// <summary>按原型规则校验设备标识并去除首尾空白，同时拒绝 Windows 保留目录名；不访问文件或改变运行实例。</summary>
+        public static string ValidateEquipmentId(string equipmentId)
+        {
+            string value = equipmentId?.Trim();
+            if (string.IsNullOrEmpty(value) || !Regex.IsMatch(value, @"\A[A-Za-z][A-Za-z0-9_-]{0,31}\z", RegexOptions.CultureInvariant))
+                throw new ArgumentException("设备标识须为 1 至 32 个字符，以英文字母开头，只含字母、数字、横线或下划线。", nameof(equipmentId));
+            if (Regex.IsMatch(value, @"\A(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
+                throw new ArgumentException("设备标识不能使用 Windows 保留名称：" + value + "。", nameof(equipmentId));
+            return value;
         }
 
         /// <summary>冻结输入并逐项校验数量，不在验证失败时创建目录。</summary>
@@ -102,6 +120,7 @@ namespace MotionControl.EquipmentProjects
             if (settings == null) throw new ArgumentNullException(nameof(settings));
             var copy = new MachineProjectCreationSettings
             {
+                EquipmentId = ValidateEquipmentId(settings.EquipmentId ?? DefaultMachineId),
                 MachineName = settings.MachineName?.Trim(), PhysicalAxisCount = settings.PhysicalAxisCount,
                 UsedAxisCount = settings.UsedAxisCount, DigitalInputCount = settings.DigitalInputCount,
                 DigitalOutputCount = settings.DigitalOutputCount, StationCount = settings.StationCount,
@@ -179,7 +198,7 @@ namespace MotionControl.EquipmentProjects
             store.SaveJson(DefaultMachineId, "Parameters/Equipment.json", new JObject
             {
                 ["schemaVersion"] = 1, ["definition"] = "ConfiguredTaskMachine",
-                ["name"] = settings.MachineName, ["executionOwner"] = "TaskEngine"
+                ["equipmentId"] = settings.EquipmentId, ["name"] = settings.MachineName, ["executionOwner"] = "TaskEngine"
             });
             store.SaveJson(DefaultMachineId, "Parameters/ControllerBackend.json",
                 new JObject { ["backend"] = "Virtual", ["port"] = settings.SoftwarePort });

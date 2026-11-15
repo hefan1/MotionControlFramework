@@ -60,18 +60,32 @@ namespace MotionControl.TaskEditing.Checks
                 clear.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 if (((TaskLibraryRow)grid.SelectedItem)?.Definition.TaskId != next.Definition.TaskId)
                     throw new InvalidOperationException("筛选下编辑返回后清除仍定位旧任务");
-                // 新建与复制走同一EditorBack路径，逐项检查不匹配筛选时不会丢失新身份。
-                foreach (string action in new[] { "NewTask_Click", "CopyTask_Click" })
-                {
-                    search.Text = next.Definition.TaskId;
-                    grid.SelectedItem = grid.Items.Cast<TaskLibraryRow>().First(row => row.Definition.TaskId == next.Definition.TaskId);
-                    typeof(TaskConfigurationView).GetMethod(action, BindingFlags.Instance | BindingFlags.NonPublic).Invoke(page, new object[] { page, new RoutedEventArgs() });
-                    var editing = (MotionControl.TaskEngine.Editing.TaskWorkspaceTask)typeof(TaskConfigurationView).GetField("_editingEntry", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(page);
-                    typeof(TaskConfigurationView).GetMethod("EditorBack", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(page, new object[] { page, EventArgs.Empty });
-                    clear.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                    if (((TaskLibraryRow)grid.SelectedItem)?.Definition.TaskId != editing.Definition.TaskId)
-                        throw new InvalidOperationException("新建或复制返回丢失实际任务身份");
-                }
+                // 新增后保留原筛选并留在任务库；清除筛选恢复新增项，不能重新选中旧任务。
+                search.Text = next.Definition.TaskId;
+                grid.SelectedItem = grid.Items.Cast<TaskLibraryRow>().First(row => row.Definition.TaskId == next.Definition.TaskId);
+                typeof(TaskConfigurationView).GetMethod("NewTask_Click", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(page, new object[] { page, new RoutedEventArgs() });
+                var added = workspace.Tasks.Last();
+                var host = (ContentControl)page.FindName("ContentHost");
+                var tabs = (TabControl)page.FindName("MainTabs");
+                if (!ReferenceEquals(host.Content, tabs) || tabs.SelectedIndex != 1 || search.Text != next.Definition.TaskId || grid.SelectedItem != null)
+                    throw new InvalidOperationException("新增任务未保留任务库筛选或错误沿用旧选择");
+                clear.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                if (((TaskLibraryRow)grid.SelectedItem)?.Definition.TaskId != added.Definition.TaskId)
+                    throw new InvalidOperationException("清除筛选后未选中新增任务");
+                ((Button)page.FindName("EditTaskButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                if (!(host.Content is TaskEditorView editor) || editor.Definition.TaskId != added.Definition.TaskId)
+                    throw new InvalidOperationException("任务库编辑入口未打开刚新增的任务");
+                typeof(TaskConfigurationView).GetMethod("EditorBack", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(page, new object[] { page, EventArgs.Empty });
+                // 复制仍走已有编辑返回路径，不因新增任务入口调整而丢失其实际任务身份。
+                search.Text = next.Definition.TaskId;
+                grid.SelectedItem = grid.Items.Cast<TaskLibraryRow>().First(row => row.Definition.TaskId == next.Definition.TaskId);
+                typeof(TaskConfigurationView).GetMethod("CopyTask_Click", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(page, new object[] { page, new RoutedEventArgs() });
+                var editing = (MotionControl.TaskEngine.Editing.TaskWorkspaceTask)typeof(TaskConfigurationView).GetField("_editingEntry", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(page);
+                typeof(TaskConfigurationView).GetMethod("EditorBack", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(page, new object[] { page, EventArgs.Empty });
+                clear.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                if (((TaskLibraryRow)grid.SelectedItem)?.Definition.TaskId != editing.Definition.TaskId)
+                    throw new InvalidOperationException("复制返回丢失实际任务身份");
+                if (test.ActiveBytes() != before) throw new InvalidOperationException("新增或复制草稿改动运行文件");
                 // 仅改变隔离测试对象模拟空库，不调用保存或应用。
                 workspace.Tasks.Clear();
                 // 直接修改隔离集合不发送通知，实际改变查询以走真实列表刷新入口。

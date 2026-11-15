@@ -19,6 +19,9 @@ namespace MotionControl.Host.Wpf
         /// <summary>设备定义名称，必须在 Host 已登记的定义中选择；例如 "Demo"。</summary>
         public string Definition { get; set; }
 
+        /// <summary>设备工程标识，与固定的 Machine01 运行目录分离；旧工程可省略并显示运行实例标识。</summary>
+        public string EquipmentId { get; set; }
+
         /// <summary>设备工程的显示名称，与选择已安装代码的 Definition 分开；旧工程可以不填写。</summary>
         public string Name { get; set; }
 

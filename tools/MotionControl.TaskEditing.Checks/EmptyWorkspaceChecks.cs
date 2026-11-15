@@ -54,6 +54,11 @@ namespace MotionControl.TaskEditing.Checks
                     && !((Button)page.FindName("ApplyButton")).IsEnabled, "刷新目录后错误地绕过了来源同步。");
                 typeof(TaskConfigurationView).GetMethod("NewTask_Click", BindingFlags.NonPublic | BindingFlags.Instance)
                     .Invoke(page, new object[] { null, new RoutedEventArgs() });
+                var tasks = (DataGrid)page.FindName("TasksGrid");
+                var tabs = (TabControl)page.FindName("MainTabs");
+                Assert(ReferenceEquals(host.Content, tabs) && tabs.SelectedIndex == 1 && tasks.SelectedItem is TaskLibraryRow,
+                    "新增任务没有留在任务库并选中新增行。");
+                ((Button)page.FindName("EditTaskButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 var editor = host.Content as TaskEditorView;
                 Assert(editor != null && editor.SaveDraft(), "空任务库无法新建并保存任务草稿。");
                 Assert(test.Store.Load(machineId).Tasks.Count == 1, "新增任务未保存到当前设备草稿。");

@@ -701,13 +701,19 @@ namespace MotionControl.TaskEngine.Wpf.Editing
         /// <summary>移除仅改变草稿清单，需要明确确认。</summary>
         private void RemoveStation_Click(object sender, RoutedEventArgs e)
         { if (_station == null || MessageBox.Show(T("确认移除工位") + "：" + _station.Name, T("移除工位"), MessageBoxButton.YesNo) != MessageBoxResult.Yes) return; _workspace.Machine.Stations.Remove(_station); _dirty = true; Rebuild(); }
-        /// <summary>新增任务有明确顺序根和无硬件延时，之后进入具体编辑。</summary>
+        /// <summary>新增独立任务草稿后留在任务库；筛选隐藏新行时仍保留其身份，待人员明确进入编辑。</summary>
         private void NewTask_Click(object sender, RoutedEventArgs e)
         {
             if (_workspace == null || !ReadSettings()) return; string id = "Task_" + Guid.NewGuid().ToString("N").Substring(0, 8);
             var root = (SequenceNode)TaskEditorNodes.New("Sequence"); root.Children.Add(TaskEditorNodes.New("Delay"));
             var entry = new TaskWorkspaceTask { FileName = id + ".json", Definition = new TaskDefinition { TaskId = id, Name = T("新任务"), Root = root } };
-            _workspace.Tasks.Add(entry); _dirty = true; OpenEditor(entry);
+            _workspace.Tasks.Add(entry);
+            _librarySelectionId = id;
+            _refreshingLibraryFilter = true;
+            try { TasksGrid.SelectedItem = null; }
+            finally { _refreshingLibraryFilter = false; }
+            MarkDirty(); Rebuild(); MainTabs.SelectedIndex = 1;
+            RefreshPermission(null, EventArgs.Empty);
         }
         /// <summary>复制完整任务但更新任务与内部节点 ID，子任务目标仍为原引用。</summary>
         private void CopyTask_Click(object sender, RoutedEventArgs e)

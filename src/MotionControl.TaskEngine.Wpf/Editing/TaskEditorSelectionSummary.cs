@@ -38,7 +38,7 @@ namespace MotionControl.TaskEngine.Wpf.Editing
             else if (selected is ResourceScopeNode scope && scope.Body is SequenceNode) rule = english ? "Append to the end of the selected resource body's sequence." : "追加到所选资源范围内部顺序结构末尾。";
             else if (selected is ParallelGroupNode) rule = english ? "Add a sequence branch under the selected parallel group; the existing direct-add rule is unchanged." : "在所选并行组内新增顺序分支；仍按原规则直接添加。";
             else if (TaskEditorNodes.ParentList(task.Root, selected) == null) rule = english ? "Select a sequence or an internal branch step first; this target cannot accept insertion." : "请先选择顺序段或分支内部步骤；此目标不能接受插入。";
-            else rule = english ? "Insert immediately after the selected step in its existing parent list." : "在原父列表内插入到所选步骤之后。";
+            else rule = english ? "Append to the end of the selected step's existing parent list." : "追加到所选步骤所在的原父列表末尾。";
             return (english ? "Insertion: " : "插入位置：") + location + "\n" + rule;
         }
 

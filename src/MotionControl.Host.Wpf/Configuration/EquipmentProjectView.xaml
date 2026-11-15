@@ -5,7 +5,8 @@
   <ResourceDictionary Source="/MotionControl.Framework.Wpf;component/Styles/PrototypeStyles.xaml"/>
   <ResourceDictionary Source="/MotionControl.Framework.Wpf;component/Styles/ScrollBarStyles.xaml"/>
  </ResourceDictionary.MergedDictionaries></ResourceDictionary></UserControl.Resources>
- <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel Margin="14,8,14,12">
+ <Grid>
+ <ScrollViewer x:Name="ProjectContent" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel Margin="14,8,14,12">
   <StackPanel x:Name="StatusPanel" Margin="0,0,0,12" Visibility="Collapsed">
    <Border x:Name="CreatedProjectPanel" Visibility="Collapsed" Style="{StaticResource 内容边框}" Padding="12" Margin="0,0,0,10"><StackPanel>
     <TextBlock x:Name="CreatedProjectSummary" TextWrapping="Wrap" FontWeight="SemiBold"/>
@@ -124,4 +125,8 @@
     </StackPanel>
    </Expander>
  </StackPanel></ScrollViewer>
+ <Border x:Name="NewProjectBackdrop" Background="#4D283B52" Visibility="Collapsed" Padding="14">
+  <ContentPresenter x:Name="NewProjectDialogSlot" HorizontalAlignment="Stretch" VerticalAlignment="Center"/>
+ </Border>
+ </Grid>
 </UserControl>

@@ -118,7 +118,7 @@ namespace MotionControl.Host.Wpf
             return new EquipmentControllerConfigurationDialog(_mainWindow.CurrentLanguage, options, backend, card, mappedAxisCount);
         }
 
-        /// <summary>只读设备定义文件及已创建的控制器类型；不创建设备配置、不连接卡，也不宣称已连接。</summary>
+        /// <summary>读取设备显示标识及已创建的控制器类型；设备标识不改变 Machine01 的运行配置目录，也不宣称已连接。</summary>
         private (string MachineId, string EquipmentName, string ExecutionOwner, string ControllerBackend) ReadEquipmentProjectContext()
         {
             var selection = _configurationStore.LoadJson<EquipmentSelectionSettings>(MachineId, "Parameters/Equipment.json");
@@ -127,7 +127,8 @@ namespace MotionControl.Host.Wpf
             else if (_cardConnection is ZMotionAxisMappingCardConnection) backend = "ZMotion";
             else if (_cardConnection is LeadshineAxisMappingCardConnection) backend = "Leadshine";
             else if (_cardConnection is GenAxisMappingCardConnection) backend = "GoogolGen";
-            return (MachineId, string.IsNullOrWhiteSpace(selection?.Name) ? selection?.Definition : selection.Name,
+            string equipmentId = selection?.EquipmentId == null ? MachineId : MachineProjectCreationService.ValidateEquipmentId(selection.EquipmentId);
+            return (equipmentId, string.IsNullOrWhiteSpace(selection?.Name) ? selection?.Definition : selection.Name,
                 string.IsNullOrWhiteSpace(selection?.ExecutionOwner) ? "Automatic" : selection.ExecutionOwner, backend);
         }
 

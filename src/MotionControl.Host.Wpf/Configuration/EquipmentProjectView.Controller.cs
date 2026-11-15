@@ -66,6 +66,7 @@ namespace MotionControl.Host.Wpf.Configuration
         {
             if (_busy || _restartRequired) return;
             _controllerChoiceInitialized = true; _selectedSoftwareController = true; RefreshControllerChoices();
+            ShowStatus(T("已选择连接方式；当前会话状态不变。", "Connection mode selected; the current session is unchanged."), false);
         }
 
         /// <summary>切换实物字段，不弹窗、不切换连接或写配置。</summary>
@@ -73,6 +74,7 @@ namespace MotionControl.Host.Wpf.Configuration
         {
             if (_busy || _restartRequired) return;
             _controllerChoiceInitialized = true; _selectedSoftwareController = false; RefreshControllerChoices();
+            ShowStatus(T("已选择连接方式；当前会话状态不变。", "Connection mode selected; the current session is unchanged."), false);
         }
 
         /// <summary>按本页选择显示字段及高亮；实际连接仍由当前会话行报告。</summary>

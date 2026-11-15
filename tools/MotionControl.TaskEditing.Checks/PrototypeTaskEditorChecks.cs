@@ -86,7 +86,65 @@ namespace MotionControl.TaskEditing.Checks
                 category.SelectedValue = "常用";
                 Render((FrameworkElement)dialog.Content, "step-catalog-flow-zh", 580, 500);
                 dialog.Close();
+                CheckAppendStepPlacement(test);
             }
+        }
+
+        /// <summary>目录确认后的实际追加落在当前顺序末尾；嵌套容器和结构根保护保持有效。</summary>
+        private static void CheckAppendStepPlacement(Workspace test)
+        {
+            var root = new SequenceNode { Id = "append-root", Name = "流程" };
+            root.Children.Add(new DelayNode { Id = "first", Name = "第一步", Milliseconds = 100 });
+            root.Children.Add(new DelayNode { Id = "second", Name = "第二步", Milliseconds = 100 });
+            var nested = new SequenceNode { Id = "nested", Name = "成立顺序" };
+            nested.Children.Add(new DelayNode { Id = "nested-first", Name = "分支第一步", Milliseconds = 100 });
+            nested.Children.Add(new DelayNode { Id = "nested-second", Name = "分支第二步", Milliseconds = 100 });
+            root.Children.Add(new ConditionBranchNode { Id = "branch", Name = "条件", WhenTrue = nested,
+                WhenFalse = new DelayNode { Id = "protected", Name = "不成立动作", Milliseconds = 100 } });
+            root.Children.Add(new ResourceScopeNode { Id = "scope", Name = "资源范围", Body = new SequenceNode { Id = "body", Name = "正文" } });
+            root.Children.Add(new ParallelGroupNode { Id = "parallel", Name = "并行", Branches = { new SequenceNode { Id = "branch-one", Name = "分支一" } } });
+            var definition = new TaskDefinition { TaskId = "AppendProbe", Name = "追加位置检查", Root = root };
+            var workspace = test.Store.Load(Workspace.Id);
+            string beforeFiles = test.ActiveBytes();
+            var editor = new TaskEditorView(definition, test.Store.LoadCatalog(workspace), () => test.Store.LoadCatalog(workspace), new TaskDefinition[0]);
+            var current = (SequenceNode)editor.Definition.Root;
+            var summary = typeof(TaskEditorView).Assembly.GetType("MotionControl.TaskEngine.Wpf.Editing.TaskEditorSelectionSummary")
+                .GetMethod("InsertionContext", BindingFlags.Static | BindingFlags.NonPublic);
+            string context = (string)summary.Invoke(null, new object[] { editor.Definition, current.Children[0], false });
+            Assert(context.Contains("末尾") && !context.Contains("步骤之后"), "左侧新增说明仍指向所选步骤之后。");
+            var append = typeof(TaskEditorView).GetMethod("AppendStep", BindingFlags.Instance | BindingFlags.NonPublic);
+            var added = new DelayNode { Id = "appended", Name = "新增末步", Milliseconds = 100 };
+            append.Invoke(editor, new object[] { added });
+            Assert(ReferenceEquals(current.Children.Last(), added) && current.Children[1].Id == "second", "选中第一步后新增没有追加到顺序末尾。");
+            Assert(ReferenceEquals(((TreeViewItem)((TreeView)editor.FindName("StepsTree")).SelectedItem).Tag, added), "追加后未定位新增步骤。");
+
+            var currentBranch = current.Children.OfType<ConditionBranchNode>().Single();
+            var currentNested = (SequenceNode)currentBranch.WhenTrue;
+            editor.FocusNode("nested-first");
+            var nestedAdded = new DelayNode { Id = "nested-appended", Name = "分支末步", Milliseconds = 100 };
+            append.Invoke(editor, new object[] { nestedAdded });
+            Assert(ReferenceEquals(currentNested.Children.Last(), nestedAdded) && currentNested.Children[1].Id == "nested-second"
+                && current.Children.Count == 6, "分支内新增越出原顺序或插到所选步骤之后。");
+            editor.FocusNode("scope");
+            var bodyAdded = new DelayNode { Id = "body-first", Name = "正文首步", Milliseconds = 100 };
+            append.Invoke(editor, new object[] { bodyAdded });
+            Assert(ReferenceEquals(((SequenceNode)current.Children.OfType<ResourceScopeNode>().Single().Body).Children.Single(), bodyAdded), "新增没有保留资源范围正文入口。");
+            editor.FocusNode("parallel");
+            typeof(TaskEditorView).GetMethod("Add_Click", BindingFlags.Instance | BindingFlags.NonPublic)
+                .Invoke(editor, new object[] { null, new RoutedEventArgs() });
+            Assert(current.Children.OfType<ParallelGroupNode>().Single().Branches.Count == 2
+                && current.Children.OfType<ParallelGroupNode>().Single().Branches.Last() is SequenceNode, "并行组新增不再创建顺序分支。");
+
+            editor.FocusNode("protected");
+            Assert(((Button)editor.FindName("InsertAfterButton")).Visibility == Visibility.Collapsed, "不可排序的条件分支根开放了同级插入。");
+            append.Invoke(editor, new object[] { new DelayNode { Id = "rejected", Name = "不应添加", Milliseconds = 100 } });
+            Assert(!AllNodes(current).Any(node => node.Id == "rejected"), "新增绕过了条件分支根的结构保护。");
+            current.Children.Clear();
+            editor.FocusNode(current.Id);
+            var first = new DelayNode { Id = "empty-first", Name = "空任务首步", Milliseconds = 100 };
+            append.Invoke(editor, new object[] { first });
+            Assert(ReferenceEquals(current.Children.Single(), first), "空任务无法通过新增建立首步。");
+            Assert(root.Children.Count == 5 && beforeFiles == test.ActiveBytes(), "追加草稿修改了传入定义或运行文件。");
         }
 
         /// <summary>枚举当前参数区的实际按钮，避免按翻译或同名文本误选入口。</summary>

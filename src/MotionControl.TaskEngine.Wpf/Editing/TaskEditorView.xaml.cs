@@ -379,26 +379,29 @@ namespace MotionControl.TaskEngine.Wpf.Editing
             try { ReadDetails(); return true; }
             catch (Exception error) { StatusText.Text = error.Message; return false; }
         }
-        /// <summary>新增普通步骤或并行分支；分支根和范围根保持明确结构。</summary>
+        /// <summary>左侧新增追加到当前顺序末尾；并行组仍直接新增顺序分支。</summary>
         private void Add_Click(object sender, RoutedEventArgs e)
         {
             if (!TryRead()) return;
-            List<TaskNode> list = _selected is SequenceNode sequence ? sequence.Children : _selected is ResourceScopeNode scope && scope.Body is SequenceNode body ? body.Children : null;
             TaskNode added;
-            if (_selected is ParallelGroupNode parallel) { added = TaskEditorNodes.New("Sequence"); parallel.Branches.Add(added); }
+            if (_selected is ParallelGroupNode) added = TaskEditorNodes.New("Sequence");
             else
             {
                 var picker = new TaskStepTypeDialog(_language, TaskEditorSelectionSummary.InsertionContext(Definition, _selected, _language == "en-US")) { Owner = Window.GetWindow(this) };
                 if (picker.ShowDialog() != true) return;
                 added = TaskEditorNodes.New(picker.SelectedKind);
-                if (list != null) list.Add(added);
-                else
-                {
-                    list = TaskEditorNodes.ParentList(Definition.Root, _selected);
-                    if (list == null) { StatusText.Text = T("请先选择顺序段或分支内部步骤"); return; }
-                    list.Insert(list.IndexOf(_selected) + 1, added);
-                }
             }
+            AppendStep(added);
+        }
+        /// <summary>将已选类型追加到当前实际父列表或容器内部，不跨越条件分支和资源范围边界。</summary>
+        private void AppendStep(TaskNode added)
+        {
+            List<TaskNode> list = _selected is SequenceNode sequence ? sequence.Children
+                : _selected is ResourceScopeNode scope && scope.Body is SequenceNode body ? body.Children
+                : _selected is ParallelGroupNode parallel ? parallel.Branches
+                : TaskEditorNodes.ParentList(Definition.Root, _selected);
+            if (list == null) { StatusText.Text = T("请先选择顺序段或分支内部步骤"); return; }
+            list.Add(added);
             IsDirty = true; RebuildTree(added.Id);
         }
         /// <summary>工具栏明确插入同级下一项，不把新节点放进选中的容器或条件分支内。</summary>

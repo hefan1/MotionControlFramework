@@ -23,14 +23,14 @@ namespace MotionControl.OperatorPages.Checks
             var type = typeof(TaskEditorView).Assembly.GetType("MotionControl.TaskEngine.Wpf.Editing.TaskEditorSelectionSummary");
             var method = type.GetMethod("InsertionContext", BindingFlags.Static | BindingFlags.NonPublic);
             var objects = new TaskNode[] { root, leaf, scope, branch, parallel, new DelayNode { Id = "leaf", Name = "同名" } };
-            string[] expected = { "所选顺序结构末尾", "所选步骤之后", "资源范围内部顺序结构末尾", "所选步骤之后", "新增顺序分支", "对象不在当前草稿" };
+            string[] expected = { "所选顺序结构末尾", "原父列表末尾", "资源范围内部顺序结构末尾", "原父列表末尾", "新增顺序分支", "对象不在当前草稿" };
             for (int i = 0; i < objects.Length; i++)
             {
                 string text = (string)method.Invoke(null, new object[] { task, objects[i], false });
-                if (!text.Contains(expected[i])) throw new InvalidOperationException("插入说明不符合已有规则：" + expected[i]);
+                if (!text.Contains(expected[i])) throw new InvalidOperationException("新增步骤说明与当前追加规则不一致：" + expected[i]);
             }
             string english = (string)method.Invoke(null, new object[] { task, leaf, true });
-            if (!english.Contains(task.Name + " > " + leaf.Name) || !english.Contains("after the selected step"))
+            if (!english.Contains(task.Name + " > " + leaf.Name) || !english.Contains("end of the selected step's existing parent list"))
                 throw new InvalidOperationException("英文或对象父级路径缺失");
             var dialogType = typeof(TaskEditorView).Assembly.GetType("MotionControl.TaskEngine.Wpf.Editing.TaskStepTypeDialog");
             var dialog = (Window)Activator.CreateInstance(dialogType, BindingFlags.Instance | BindingFlags.NonPublic, null, new object[] { "en-US", english }, null);

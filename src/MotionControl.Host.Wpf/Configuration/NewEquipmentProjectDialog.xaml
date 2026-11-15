@@ -1,22 +1,63 @@
-<Window x:Class="MotionControl.Host.Wpf.Configuration.NewEquipmentProjectDialog" x:ClassModifier="internal"
+<UserControl x:Class="MotionControl.Host.Wpf.Configuration.NewEquipmentProjectDialog" x:ClassModifier="internal"
  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
- Width="600" SizeToContent="Height" MaxHeight="760" ResizeMode="NoResize" WindowStartupLocation="CenterOwner"
- ShowInTaskbar="False" Background="#F3F6FA">
- <Window.Resources><ResourceDictionary Source="/MotionControl.Framework.Wpf;component/Styles/PrototypeStyles.xaml"/></Window.Resources>
- <DockPanel Margin="16">
-  <StackPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
-   <TextBlock x:Name="ErrorText" Foreground="Firebrick" TextWrapping="Wrap" Margin="0,0,0,8"/>
-   <StackPanel Orientation="Horizontal" HorizontalAlignment="Right"><Button x:Name="CancelButton" IsCancel="True"/><Button x:Name="CreateButton" IsDefault="True" Click="Create_Click" Background="#2375D1" Foreground="White"/></StackPanel>
-  </StackPanel>
-  <ScrollViewer VerticalScrollBarVisibility="Auto"><Border Style="{StaticResource 内容边框}" Padding="14"><StackPanel>
-   <TextBlock x:Name="HintText" TextWrapping="Wrap" Foreground="#596B7D" Margin="0,0,0,12"/>
-   <Label x:Name="NameLabel" Target="{Binding ElementName=NameBox}"/><TextBox x:Name="NameBox" Margin="0,0,0,10"/>
-   <Label x:Name="DirectoryLabel" Target="{Binding ElementName=DirectoryBox}"/><TextBox x:Name="DirectoryBox" Margin="0,0,0,10"/>
-   <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="16"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-    <StackPanel><Label x:Name="CapacityLabel" Target="{Binding ElementName=CapacityBox}"/><TextBox x:Name="CapacityBox" Text="32"/><Label x:Name="InputLabel" Target="{Binding ElementName=InputBox}" Margin="0,10,0,0"/><TextBox x:Name="InputBox" Text="4"/><Label x:Name="StationLabel" Target="{Binding ElementName=StationBox}" Margin="0,10,0,0"/><TextBox x:Name="StationBox" Text="2"/></StackPanel>
-    <StackPanel Grid.Column="2"><Label x:Name="UsedLabel" Target="{Binding ElementName=UsedBox}"/><TextBox x:Name="UsedBox" Text="2"/><Label x:Name="OutputLabel" Target="{Binding ElementName=OutputBox}" Margin="0,10,0,0"/><TextBox x:Name="OutputBox" Text="2"/><Label x:Name="PortLabel" Target="{Binding ElementName=PortBox}" Margin="0,10,0,0"/><TextBox x:Name="PortBox" Text="18520"/></StackPanel>
-   </Grid>
-   <TextBlock x:Name="ControllerHint" TextWrapping="Wrap" Foreground="#596B7D" Margin="0,14,0,0"/>
-  </StackPanel></Border></ScrollViewer>
- </DockPanel>
-</Window>
+ MaxWidth="520" HorizontalAlignment="Stretch" VerticalAlignment="Center"
+ KeyboardNavigation.TabNavigation="Cycle" PreviewKeyDown="Dialog_PreviewKeyDown"
+ AutomationProperties.Name="{Binding Text, ElementName=Heading}">
+ <UserControl.Resources>
+  <ResourceDictionary>
+   <ResourceDictionary.MergedDictionaries>
+    <ResourceDictionary Source="/MotionControl.Framework.Wpf;component/Styles/PrototypeStyles.xaml"/>
+   </ResourceDictionary.MergedDictionaries>
+   <Style TargetType="Label">
+    <Setter Property="Foreground" Value="#40536A"/>
+    <Setter Property="FontSize" Value="12"/>
+    <Setter Property="Padding" Value="0,0,0,4"/>
+   </Style>
+  </ResourceDictionary>
+ </UserControl.Resources>
+ <Border Style="{StaticResource 内容边框}" Padding="21">
+  <ScrollViewer VerticalScrollBarVisibility="Auto">
+   <StackPanel>
+    <TextBlock x:Name="Heading" FontSize="20" FontWeight="Bold" Margin="0,2,0,12"/>
+    <TextBlock x:Name="HintText" TextWrapping="Wrap" Foreground="#596B7D" Margin="0,0,0,18"/>
+    <Grid KeyboardNavigation.TabNavigation="Continue">
+     <Grid.ColumnDefinitions>
+      <ColumnDefinition/><ColumnDefinition Width="14"/><ColumnDefinition/>
+     </Grid.ColumnDefinitions>
+     <Grid.RowDefinitions>
+      <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+     </Grid.RowDefinitions>
+     <StackPanel Margin="0,0,0,12">
+      <Label x:Name="IdLabel" Target="{Binding ElementName=IdBox}"/>
+      <TextBox x:Name="IdBox" MinHeight="34" AutomationProperties.LabeledBy="{Binding ElementName=IdLabel}"/>
+     </StackPanel>
+     <StackPanel Grid.Column="2" Margin="0,0,0,12">
+      <Label x:Name="NameLabel" Target="{Binding ElementName=NameBox}"/>
+      <TextBox x:Name="NameBox" MinHeight="34" AutomationProperties.LabeledBy="{Binding ElementName=NameLabel}"/>
+     </StackPanel>
+     <StackPanel Grid.Row="1" Margin="0,0,0,12">
+      <Label x:Name="UsedLabel" Target="{Binding ElementName=UsedBox}"/>
+      <TextBox x:Name="UsedBox" Text="2" MinHeight="34" AutomationProperties.LabeledBy="{Binding ElementName=UsedLabel}"/>
+     </StackPanel>
+     <StackPanel Grid.Row="1" Grid.Column="2" Margin="0,0,0,12">
+      <Label x:Name="InputLabel" Target="{Binding ElementName=InputBox}"/>
+      <TextBox x:Name="InputBox" Text="1" MinHeight="34" AutomationProperties.LabeledBy="{Binding ElementName=InputLabel}"/>
+     </StackPanel>
+     <StackPanel Grid.Row="2">
+      <Label x:Name="OutputLabel" Target="{Binding ElementName=OutputBox}"/>
+      <TextBox x:Name="OutputBox" Text="0" MinHeight="34" AutomationProperties.LabeledBy="{Binding ElementName=OutputLabel}"/>
+     </StackPanel>
+     <StackPanel Grid.Row="2" Grid.Column="2">
+      <Label x:Name="StationLabel" Target="{Binding ElementName=StationBox}"/>
+      <TextBox x:Name="StationBox" Text="1" MinHeight="34" AutomationProperties.LabeledBy="{Binding ElementName=StationLabel}"/>
+     </StackPanel>
+    </Grid>
+    <TextBlock x:Name="ErrorText" Foreground="Firebrick" TextWrapping="Wrap" Margin="0,12,0,0" Visibility="Collapsed"/>
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,24,0,0">
+     <Button x:Name="CancelButton" Margin="0,0,10,0" Click="Cancel_Click"/>
+     <Button x:Name="CreateButton" Margin="0" Click="Create_Click" Background="#2375D1" Foreground="White"/>
+    </StackPanel>
+   </StackPanel>
+  </ScrollViewer>
+ </Border>
+</UserControl>

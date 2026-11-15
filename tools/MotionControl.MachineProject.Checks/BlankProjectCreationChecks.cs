@@ -16,6 +16,7 @@ namespace MotionControl.MachineProject.Checks
         /// <summary>验证独立新建不复制任务、运行记录或猜测安全条件，并覆盖容量与使用数量的边界。</summary>
         private static void CheckBlankProjectCreation(string temporary)
         {
+            CheckEquipmentIdentifierCreation(temporary);
             var service = new MachineProjectCreationService();
             var sessions = new System.Collections.Generic.HashSet<string>(StringComparer.Ordinal);
             string current = Path.Combine(temporary, "ExistingProject");
@@ -50,6 +51,7 @@ namespace MotionControl.MachineProject.Checks
                 Require((string)store.LoadJson<JObject>("Machine01", "HardwareConfig/SafetyInterlock.json")["emergencyStopInputName"] == "", "空工程擅自指定了急停输入。");
                 JObject equipment = store.LoadJson<JObject>("Machine01", "Parameters/Equipment.json");
                 Require((string)equipment["definition"] == "ConfiguredTaskMachine" && (string)equipment["executionOwner"] == "TaskEngine", "空工程未选择通用任务执行入口。");
+                Require((string)equipment["equipmentId"] == "Machine01", "旧调用未填写设备标识时没有兼容默认实例标识。");
                 JObject backend = store.LoadJson<JObject>("Machine01", "Parameters/ControllerBackend.json");
                 Require((string)backend["backend"] == "Virtual" && (int)backend["port"] == settings.SoftwarePort, "新工程后端或端口错误。");
                 var workspace = new TaskWorkspaceStore(store);
@@ -95,6 +97,52 @@ namespace MotionControl.MachineProject.Checks
             File.Delete(backendFile);
             ExpectFailure(() => MachineProjectCreationService.ReadProjectRoot(marker), "配置");
             Console.WriteLine("空白工程：容量/使用轴分离、0/常规/最大规模、禁用工位草稿、运行拒绝、独立目录及入口检查通过。");
+        }
+
+        /// <summary>设备标识随配置保存和导出，运行目录与任务实例仍绑定 Machine01。</summary>
+        private static void CheckEquipmentIdentifierCreation(string temporary)
+        {
+            foreach (string id in new[] { "A", "PressLine_02-A", new string('A', 32), "CONSOLE", "COM10", "LPT0" })
+                Require(MachineProjectCreationService.ValidateEquipmentId("  " + id + "  ") == id, "有效设备标识或首尾空白处理不符合规则。");
+            ExpectFailure(() => MachineProjectCreationService.ValidateEquipmentId(null), "标识");
+            var service = new MachineProjectCreationService();
+            string root = Path.Combine(temporary, "NamedEquipment");
+            var settings = new MachineProjectCreationSettings { EquipmentId = "  PressLine_02-A  " };
+            MachineProjectCreationResult result = service.Create(root, settings);
+            var store = new MachineConfigurationStore(root);
+            JObject equipment = store.LoadJson<JObject>("Machine01", "Parameters/Equipment.json");
+            Require((string)equipment["equipmentId"] == "PressLine_02-A", "设备标识没有规范化并保存到设备配置。");
+            Require(result.MachineId == "Machine01" && result.MachineDirectory == Path.Combine(root, "Machine01")
+                && !Directory.Exists(Path.Combine(root, "PressLine_02-A")), "显示设备标识改变了运行时目录。");
+            Require(new TaskWorkspaceStore(store).Load("Machine01").Machine.MachineId == "Machine01", "显示设备标识改变了任务运行实例。");
+            string packagePath = Path.Combine(temporary, "NamedEquipment.mcpkg.json");
+            new MachineProjectPackageService(store, "Machine01", new[] { "ConfiguredTaskMachine" }, new[] { "Virtual" }).Export(packagePath);
+            JObject package = JObject.Parse(File.ReadAllText(packagePath));
+            Require((string)JObject.Parse((string)package["files"]["Parameters/Equipment.json"])["equipmentId"] == "PressLine_02-A"
+                && (string)package["sourceMachineId"] == "Machine01", "导出工程未保留设备标识或混淆了运行实例。");
+            Require(MachineProjectCreationService.ReadProjectRoot(result.ProjectFilePath) == root, "带独立标识的工程不能打开。");
+            equipment.Remove("equipmentId");
+            store.SaveJson("Machine01", "Parameters/Equipment.json", equipment);
+            Require(MachineProjectCreationService.ReadProjectRoot(result.ProjectFilePath) == root, "缺少独立标识的旧工程不兼容。");
+            equipment["equipmentId"] = null;
+            store.SaveJson("Machine01", "Parameters/Equipment.json", equipment);
+            Require(MachineProjectCreationService.ReadProjectRoot(result.ProjectFilePath) == root, "空标识的旧工程不兼容。");
+            equipment["equipmentId"] = 7;
+            store.SaveJson("Machine01", "Parameters/Equipment.json", equipment);
+            ExpectFailure(() => MachineProjectCreationService.ReadProjectRoot(result.ProjectFilePath), "标识");
+            equipment["equipmentId"] = "../Unsafe";
+            store.SaveJson("Machine01", "Parameters/Equipment.json", equipment);
+            ExpectFailure(() => MachineProjectCreationService.ReadProjectRoot(result.ProjectFilePath), "标识");
+            string invalidRoot = Path.Combine(temporary, "InvalidEquipmentIdentifier");
+            foreach (string id in new[] { "", " ", "1Axis", "Device.Name", "A/B", "A\\B", "设备", "A B", "A\nB", new string('A', 33),
+                "CON", "con", "PRN", "AUX", "NUL", "COM1", "com9", "LPT1", "lpt9" })
+            {
+                ExpectFailure(() => MachineProjectCreationService.ValidateEquipmentId(id), "标识");
+                var invalid = new MachineProjectCreationSettings { EquipmentId = id };
+                ExpectFailure(() => service.Create(invalidRoot, invalid), "标识");
+                Require(!Directory.Exists(invalidRoot), "设备标识无效时仍创建了目标目录。");
+            }
+            Console.WriteLine("设备标识：配置持久化、导出保留、Machine01 隔离、旧入口兼容和非法标识拒绝通过。");
         }
     }
 }

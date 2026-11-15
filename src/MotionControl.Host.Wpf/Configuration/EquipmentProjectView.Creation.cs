@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Threading.Tasks;
 using System.Windows;
 using Microsoft.Win32;
@@ -52,15 +53,33 @@ namespace MotionControl.Host.Wpf.Configuration
             UpdateButtons();
         }
 
-        /// <summary>创建独立工程并显示可核对的保存结果，不写当前工程或自动打开控制器。</summary>
+        /// <summary>保存独立工程后申请打开；旧工程仍须通过 Host 的正常退出检查。</summary>
         private async void NewProject_Click(object sender, RoutedEventArgs e)
         {
-            if (_busy || _restartRequired || _openProject == null) return;
-            var dialog = new NewEquipmentProjectDialog(_english ? "en-US" : "zh-CN", _validateProjectDestination) { Owner = Window.GetWindow(this) };
-            if (dialog.ShowDialog() != true) return;
+            if (_busy || _restartRequired || _openProject == null || NewProjectDialogSlot.Content != null) return;
+            string projectsDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "MotionControlFramework", "EquipmentProjects");
+            var dialog = new NewEquipmentProjectDialog(_english ? "en-US" : "zh-CN", _validateProjectDestination, projectsDirectory);
+            NewProjectDialogSlot.Content = dialog;
+            NewProjectBackdrop.Visibility = Visibility.Visible;
+            ProjectContent.IsEnabled = false;
+            RoutedEventHandler cancelOnLeave = (ignored, args) => dialog.Cancel();
+            Unloaded += cancelOnLeave;
+            bool confirmed;
+            try { confirmed = await dialog.Completion; }
+            finally
+            {
+                Unloaded -= cancelOnLeave;
+                NewProjectBackdrop.Visibility = Visibility.Collapsed;
+                NewProjectDialogSlot.Content = null;
+                ProjectContent.IsEnabled = true;
+                if (IsVisible) NewProjectButton.Focus();
+            }
+            if (!confirmed) return;
             _busy = true;
             UpdateButtons();
             IDisposable gate = null;
+            MachineProjectCreationResult result = null;
             try
             {
                 string destinationRoot = dialog.DestinationRoot;
@@ -70,12 +89,16 @@ namespace MotionControl.Host.Wpf.Configuration
                 gate = await _acquireApplyGate();
                 if (_restartRequired) throw new InvalidOperationException(T("当前工程已变更，请先重新打开软件。", "The current project changed. Reopen the application first."));
                 _validateProjectDestination(destinationRoot);
-                var result = await Task.Run(() => new MachineProjectCreationService().Create(destinationRoot, settings));
+                result = await Task.Run(() =>
+                {
+                    Directory.CreateDirectory(projectsDirectory);
+                    return new MachineProjectCreationService().Create(destinationRoot, settings);
+                });
                 _createdProjectFile = result.ProjectFilePath;
                 CreatedProjectPanel.Visibility = Visibility.Visible;
                 CreatedProjectSummary.Text = T("设备工程已创建：", "Equipment project created: ") + result.MachineName;
                 CreatedProjectPath.Text = result.ProjectFilePath;
-                ShowStatus(T("新工程已保存。打开前请安全断开当前控制器；打开后从轴、IO、安全条件及工位任务开始配置。", "The project is saved. Safely disconnect the current controller before opening it, then configure axes, IO, safety conditions and station tasks."), false);
+                ShowStatus(T("新工程已保存。", "The new project is saved."), false);
             }
             catch (Exception error) { ShowStatus(T("创建设备工程失败：", "Could not create equipment project: ") + error.Message, true); }
             finally
@@ -84,6 +107,8 @@ namespace MotionControl.Host.Wpf.Configuration
                 _busy = false;
                 UpdateButtons();
             }
+            // 若人员取消或原工程未满足退出条件，保留打开入口及已保存工程。
+            if (result != null) OpenProjectFile(result.ProjectFilePath);
         }
 
         /// <summary>选取本程序工程入口文件，旧配置、草稿和现场记录由原目录保留。</summary>

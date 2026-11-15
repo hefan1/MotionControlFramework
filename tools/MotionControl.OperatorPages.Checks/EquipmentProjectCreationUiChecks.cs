@@ -17,7 +17,7 @@ namespace MotionControl.OperatorPages.Checks
         /// <summary>检查入口能力、按需详情、未完成输入和取消行为；正式窗口仍由桌面验收覆盖。</summary>
         internal static void Run()
         {
-            string destination = Path.Combine(Path.GetTempPath(), "NewEquipmentUi-" + Guid.NewGuid().ToString("N"));
+            string destination = Path.Combine(Path.GetTempPath(), "NewEquipmentUi-" + Guid.NewGuid().ToString("N").Substring(0, 12));
             CheckPageEntries(destination);
             CheckDialogValidation(destination);
             CheckCancellation(destination);
@@ -110,82 +110,79 @@ namespace MotionControl.OperatorPages.Checks
         {
             int destinationChecks = 0;
             Action<string> validator = root => { destinationChecks++; throw new InvalidOperationException("测试拒绝当前工程子目录"); };
-            Window dialog = CreateDialog("zh-CN", validator);
-            bool closed = false;
-            dialog.Closed += (sender, e) => closed = true;
+            FrameworkElement dialog = CreateDialog("zh-CN", validator, Path.GetDirectoryName(destination));
+            Func<bool> closed = () => ReadCompletion(dialog).IsCompleted;
             try
             {
-                CheckInvalid(dialog, destination, "NameBox", " ", "名称", () => closed);
-                CheckInvalid(dialog, destination, "NameBox", new string('设', 81), "80", () => closed);
-                CheckInvalid(dialog, destination, "NameBox", "设备\u0001", "字符", () => closed);
-                CheckInvalid(dialog, destination, "CapacityBox", "30", "容量", () => closed);
-                CheckInvalid(dialog, destination, "UsedBox", "65", "64", () => closed);
-                CheckInvalid(dialog, destination, "InputBox", "-1", "0", () => closed);
-                CheckInvalid(dialog, destination, "OutputBox", "not-a-number", "整数", () => closed);
-                CheckInvalid(dialog, destination, "StationBox", "129", "128", () => closed);
-                CheckInvalid(dialog, destination, "PortBox", "65536", "65535", () => closed);
-                CheckInvalid(dialog, destination, "DirectoryBox", "relative-project", "目录", () => closed);
-                CheckInvalid(dialog, destination, "DirectoryBox", "C:relative-project", "目录", () => closed);
-                CheckInvalid(dialog, destination, "DirectoryBox", Path.GetTempPath(), "存在", () => closed);
-                CheckInvalid(dialog, destination, "DirectoryBox", Path.Combine(destination, "missing-parent", "new-project"), "父目录", () => closed);
+                CheckInvalid(dialog, destination, "NameBox", " ", "名称", closed);
+                CheckInvalid(dialog, destination, "NameBox", new string('设', 81), "80", closed);
+                CheckInvalid(dialog, destination, "NameBox", "设备\u0001", "字符", closed);
+                CheckInvalid(dialog, destination, "IdBox", "../other", "标识", closed);
+                CheckInvalid(dialog, destination, "UsedBox", "65", "64", closed);
+                CheckInvalid(dialog, destination, "InputBox", "-1", "0", closed);
+                CheckInvalid(dialog, destination, "OutputBox", "not-a-number", "整数", closed);
+                CheckInvalid(dialog, destination, "StationBox", "0", "1", closed);
                 ResetInputs(dialog, destination);
                 ((Button)dialog.FindName("CreateButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 Assert(destinationChecks == 1 && ((TextBlock)dialog.FindName("ErrorText")).Text.Contains("测试拒绝当前工程子目录")
-                    && dialog.DialogResult != true && !closed && !Directory.Exists(destination),
+                    && !closed() && !Directory.Exists(destination),
                     "目录冲突未在窗口关闭前调用 Host 校验并显示具体拒绝原因。");
-                Assert(!dialog.IsVisible, "离线检查意外显示了创建窗口。");
             }
-            finally { dialog.Close(); }
+            finally { Invoke(dialog, "Cancel"); }
         }
 
         /// <summary>关闭未确认的新建窗口不生成设置、目录或调用 Host 路径校验。</summary>
         private static void CheckCancellation(string destination)
         {
             int checks = 0;
-            Window dialog = CreateDialog("en-US", root => checks++);
+            FrameworkElement dialog = CreateDialog("en-US", root => checks++, Path.GetDirectoryName(destination));
             ResetInputs(dialog, destination);
-            Assert(((Button)dialog.FindName("CancelButton")).IsCancel
-                && ((Button)dialog.FindName("CreateButton")).Content.ToString().Contains("Create"),
+            Assert(((Button)dialog.FindName("CreateButton")).Content.ToString() == "Confirm",
                 "新建对话框取消语义或英文入口丢失。");
-            dialog.Close();
+            ((Button)dialog.FindName("CancelButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             PropertyInfo settings = dialog.GetType().GetProperty("Settings", BindingFlags.Instance | BindingFlags.NonPublic);
-            Assert(settings.GetValue(dialog) == null && checks == 0 && !Directory.Exists(destination),
+            Assert(ReadCompletion(dialog).IsCompleted && !ReadCompletion(dialog).Result
+                && settings.GetValue(dialog) == null && checks == 0 && !Directory.Exists(destination),
                 "取消创建后仍提交设置、校验目录或写入配置。");
         }
 
-        /// <summary>通过真实 Host 内部窗口构造器建立未显示实例，注入无硬件副作用的目录检查。</summary>
-        private static Window CreateDialog(string language, Action<string> validator)
+        /// <summary>通过真实 Host 内部弹层构造器建立未显示实例，注入无硬件副作用的目录检查。</summary>
+        private static FrameworkElement CreateDialog(string language, Action<string> validator, string projectsDirectory)
         {
             Type type = typeof(MainWindow).Assembly.GetType("MotionControl.Host.Wpf.Configuration.NewEquipmentProjectDialog", true);
-            return (Window)Activator.CreateInstance(type, BindingFlags.Instance | BindingFlags.NonPublic,
-                null, new object[] { language, validator }, null);
+            return (FrameworkElement)Activator.CreateInstance(type, BindingFlags.Instance | BindingFlags.NonPublic,
+                null, new object[] { language, validator, projectsDirectory }, null);
         }
 
-        /// <summary>恢复一组容量 32、使用 31 的有效编辑值，以便单独识别本次错误字段。</summary>
-        private static void ResetInputs(Window dialog, string destination)
+        /// <summary>恢复一组使用 31 轴的有效编辑值，以便单独识别本次错误字段。</summary>
+        private static void ResetInputs(FrameworkElement dialog, string destination)
         {
-            SetText(dialog, "NameBox", "离线测试设备"); SetText(dialog, "DirectoryBox", destination);
-            SetText(dialog, "CapacityBox", "32"); SetText(dialog, "UsedBox", "31");
+            SetText(dialog, "NameBox", "离线测试设备");
+            SetText(dialog, "IdBox", Path.GetFileName(destination));
+            SetText(dialog, "UsedBox", "31");
             SetText(dialog, "InputBox", "0"); SetText(dialog, "OutputBox", "0");
-            SetText(dialog, "StationBox", "0"); SetText(dialog, "PortBox", "18520");
+            SetText(dialog, "StationBox", "1");
             ((TextBlock)dialog.FindName("ErrorText")).Text = string.Empty;
         }
 
-        /// <summary>单次提交错误输入并确认显示的是字段错误，而不是未 ShowDialog 的 WPF 关闭异常。</summary>
-        private static void CheckInvalid(Window dialog, string destination, string field, string value, string reason, Func<bool> isClosed)
+        /// <summary>单次提交错误输入并确认显示字段错误，继续等待有效输入。</summary>
+        private static void CheckInvalid(FrameworkElement dialog, string destination, string field, string value, string reason, Func<bool> isClosed)
         {
             ResetInputs(dialog, destination);
             SetText(dialog, field, value);
             ((Button)dialog.FindName("CreateButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             string error = ((TextBlock)dialog.FindName("ErrorText")).Text;
-            Assert(error.Contains(reason) && !error.Contains("DialogResult") && !error.Contains("ShowDialog")
-                && dialog.DialogResult != true && !isClosed() && !Directory.Exists(destination),
+            Assert(error.Contains(reason) && !isClosed() && !Directory.Exists(destination),
                 "错误输入未在创建窗口内保留并明确拒绝：" + field + "，实际提示=" + error);
         }
 
         /// <summary>修改真实文本框，调用原有事件路径验证。</summary>
-        private static void SetText(Window dialog, string name, string value)
+        private static void SetText(FrameworkElement dialog, string name, string value)
         { ((TextBox)dialog.FindName(name)).Text = value; }
+
+        /// <summary>读取弹层的真实确认或取消结果。</summary>
+        private static Task<bool> ReadCompletion(FrameworkElement dialog)
+        { return (Task<bool>)dialog.GetType().GetProperty("Completion", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(dialog); }
 
         /// <summary>调用正式页面的内部能力入口，不替换其实现。</summary>
         private static void Invoke(object target, string name, params object[] arguments)

@@ -9,6 +9,8 @@ namespace MotionControl.EquipmentProjects
         public const int MaximumDigitalIoCount = 4096;
         /// <summary>空白工程一次创建的最大工位数量。</summary>
         public const int MaximumStationCount = 128;
+        /// <summary>设备工程标识，1 至 32 个英文字母、数字、横线或下划线且以字母开头；null 兼容旧调用，使用 Machine01。它不改变运行目录或任务实例。</summary>
+        public string EquipmentId { get; set; }
         /// <summary>显示名称，去除首尾空白后须为 1 至 80 个字符。</summary>
         public string MachineName { get; set; } = "新设备";
         /// <summary>控制器物理轴容量，1 至 64；不自动生成相同数量的逻辑轴。</summary>
