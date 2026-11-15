@@ -63,7 +63,7 @@ namespace MotionControl.TaskEngine.Wpf.Editing
 
         /// <summary>登记展示资料，节点名称与既有工厂保持一致。</summary>
         private void Add(string kind, string group, string chinese, string english)
-        { _choices.Add(new StepChoice { Kind = kind, Group = group, Name = TaskEditingUi.T(this, TaskEditorNodes.KindName(kind)), Note = _english ? english : chinese }); }
+        { _choices.Add(new StepChoice { Kind = kind, Group = group, Name = TaskEditingUi.T(this, TaskEditorNodes.NewName(kind)), Note = _english ? english : chinese }); }
 
         /// <summary>翻译少量固定分类，分类值保持稳定。</summary>
         private string GroupName(string group)

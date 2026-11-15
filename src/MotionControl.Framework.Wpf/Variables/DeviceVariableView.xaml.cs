@@ -39,6 +39,8 @@ namespace MotionControl.Framework.Wpf.Variables
 
         /// <summary>刷新表格期间暂时屏蔽选中行事件。</summary>
         private bool _isRefreshingRows;
+        /// <summary>右栏正在填写新增定义；刷新变量值或切换列表选择不会重置该表单。</summary>
+        private bool _isAddingVariable;
 
         /// <summary>创建设备变量页面并订阅运行时变量变化通知。</summary>
         public DeviceVariableView(
@@ -311,6 +313,7 @@ namespace MotionControl.Framework.Wpf.Variables
             DeleteVariableButton.IsEnabled = canEdit && visibleTarget;
             ManualValueTextBox.IsEnabled = canWrite;
             WriteValueButton.IsEnabled = canWrite;
+            NewDefinitionEditor.SetSaveAllowed(canEdit);
             UpdateSelectedVariableContext();
             SetStatusResource(SelectedVariable != null && !SelectedVariable.IsSearchMatch
                 ? "变量筛选目标隐藏" : definitionBlock ?? "变量状态可编辑");
@@ -392,7 +395,7 @@ namespace MotionControl.Framework.Wpf.Variables
                 taskContextActive, deviceOperationActive);
         }
 
-        /// <summary>新增一条变量定义，并立即保存到当前设备的 JSON 文件。</summary>
+        /// <summary>在原右栏打开新增定义表单；只有明确保存后才写入配置。</summary>
         private void AddVariableButton_Click(object sender, RoutedEventArgs e)
         {
             if (!EnsureEditingAllowed())
@@ -400,16 +403,48 @@ namespace MotionControl.Framework.Wpf.Variables
                 return;
             }
 
-            var dialog = new DeviceVariableEditDialog
+            if (!_isAddingVariable) NewDefinitionEditor.SetDefinition(null);
+            _isAddingVariable = true;
+            NewDefinitionEditor.Visibility = Visibility.Visible;
+            VariableReadOnlyDetails.Visibility = Visibility.Collapsed;
+            VariableDetailHeading.SetResourceReference(TextBlock.TextProperty, "变量新增定义标题");
+            UpdateActionAvailability();
+            NewDefinitionEditor.FocusName();
+        }
+
+        /// <summary>保存前重新核对许可和完整定义集合；错误保留右栏输入，成功后选择新增变量。</summary>
+        private void NewDefinitionEditor_SaveRequested(object sender, EventArgs e)
+        {
+            if (!_isAddingVariable) return;
+            if (!EnsureEditingAllowed())
             {
-                Owner = Window.GetWindow(this)
-            };
-            if (dialog.ShowDialog() == true)
-            {
-                var definitions = _variableStore.GetDefinitions().ToList();
-                definitions.Add(dialog.VariableDefinition);
-                SaveDefinitions(definitions, "变量新增成功");
+                NewDefinitionEditor.ShowError(StatusText.Text);
+                return;
             }
+            DeviceVariableDefinition definition = NewDefinitionEditor.VariableDefinition;
+            var definitions = _variableStore.GetDefinitions().ToList();
+            definitions.Add(definition);
+            if (!SaveDefinitions(definitions, "变量新增成功")) return;
+            EndNewVariableDefinition();
+            FocusVariableByName(definition.Name);
+            SetStatusResource("变量新增成功");
+        }
+
+        /// <summary>取消当前新增输入，不保存文件、定义或运行当前值。</summary>
+        private void NewDefinitionEditor_CancelRequested(object sender, EventArgs e)
+        {
+            EndNewVariableDefinition();
+        }
+
+        /// <summary>返回原右栏详情并清空本次新增表单，保持原有选择及写值草稿。</summary>
+        private void EndNewVariableDefinition()
+        {
+            _isAddingVariable = false;
+            NewDefinitionEditor.Visibility = Visibility.Collapsed;
+            NewDefinitionEditor.SetDefinition(null);
+            VariableReadOnlyDetails.Visibility = Visibility.Visible;
+            VariableDetailHeading.SetResourceReference(TextBlock.TextProperty, "变量设置标题");
+            UpdateActionAvailability();
         }
 
         /// <summary>编辑显示元数据、类型、初值和权限；既有稳定名称不能在此绕过引用迁移。</summary>
@@ -616,12 +651,12 @@ namespace MotionControl.Framework.Wpf.Variables
             }
         }
 
-        /// <summary>重新核对维护许可；文件保存、内存更新和变更记录各自报告真实结果。</summary>
-        private void SaveDefinitions(
+        /// <summary>重新核对维护许可；仅文件与内存均更新成功才返回 true，记录故障仍单独报告。</summary>
+        private bool SaveDefinitions(
             System.Collections.Generic.IEnumerable<DeviceVariableDefinition> definitions,
             string successResourceKey)
         {
-            if (!EnsureEditingAllowed()) return;
+            if (!EnsureEditingAllowed()) return false;
             string operationId = Guid.NewGuid().ToString("N");
             var recordErrors = new List<string>();
             List<DeviceVariableDefinition> checkedDefinitions;
@@ -638,7 +673,7 @@ namespace MotionControl.Framework.Wpf.Variables
                     ConfigurationChangeOutcome.Failed, DateTimeOffset.UtcNow, operationId, error.Message));
                 RememberHistoryErrors(recordErrors);
                 ShowDefinitionFailure(error.Message, recordErrors);
-                return;
+                return false;
             }
 
             DateTimeOffset fileCompletedUtc;
@@ -653,7 +688,7 @@ namespace MotionControl.Framework.Wpf.Variables
                     ConfigurationChangeOutcome.Failed, DateTimeOffset.UtcNow, operationId, error.Message));
                 RememberHistoryErrors(recordErrors);
                 ShowDefinitionFailure(error.Message, recordErrors);
-                return;
+                return false;
             }
 
             Exception applyError = null;
@@ -673,9 +708,10 @@ namespace MotionControl.Framework.Wpf.Variables
                 DefinitionApplyWarningText.Text = applyDetail;
                 DefinitionApplyWarningScroll.Visibility = Visibility.Visible;
                 ShowDefinitionFailure(applyDetail, recordErrors);
-                return;
+                return false;
             }
             SetStatusResource(successResourceKey);
+            return true;
         }
 
         /// <summary>保留真实业务错误，并单独显示可能发生的记录故障。</summary>
@@ -684,6 +720,11 @@ namespace MotionControl.Framework.Wpf.Variables
             string message = detail + (recordErrors.Count == 0 ? string.Empty : "\n"
                 + GetLocalizedText("配置变更记录未保存") + string.Join("；", recordErrors));
             StatusText.Text = message;
+            if (_isAddingVariable)
+            {
+                NewDefinitionEditor.ShowError(message);
+                return;
+            }
             ShowOperationMessage(message, MessageBoxImage.Error);
         }
         /// <summary>仅持久记录源方法返回的阶段结果，不推定操作者和运行版本。</summary>

@@ -597,9 +597,9 @@ namespace MotionControl.TaskEngine.Wpf.Editing
             _enabled = TaskEditingUi.Choices(this, new object[] { true, false }, new[] { "参与", "工位已停用" }, station.Enabled);
             StationDetails.Children.Add(StationFieldPair("运行方式", _mode, "参与运行", _enabled));
             var variables = _catalog.Variables.Where(item => item.Value == DeviceVariableType.Boolean).Select(item => item.Key).ToList();
-            _request = TaskEditingUi.Names(variables, station.RequestVariable); _complete = TaskEditingUi.Names(variables, station.CompletedVariable);
+            _request = HandshakeVariableChoices(variables, station.RequestVariable); _complete = HandshakeVariableChoices(variables, station.CompletedVariable);
             _signals = new StackPanel();
-            _signals.Children.Add(StationFieldPair("请求变量(bool)", _request, "完成变量(bool)", _complete));
+            _signals.Children.Add(StationFieldPair("请求变量", _request, "完成变量", _complete));
             if (variables.Count == 0)
                 _signals.Children.Add(new TextBlock { Text = T("请求变量为空配置指引"), Foreground = Brushes.DarkGoldenrod,
                     TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) });
@@ -620,6 +620,25 @@ namespace MotionControl.TaskEngine.Wpf.Editing
             UpdateModeFields(station.Mode);
             UpdateStationIdentity();
             _loading = false;
+        }
+        /// <summary>握手变量只调整显示名称；空值、旧引用拼写和失效引用仍按原稳定名称保存。</summary>
+        private ComboBox HandshakeVariableChoices(IReadOnlyCollection<string> names, string value)
+        {
+            var box = new ComboBox { MinHeight = 30, Padding = new Thickness(5), SelectedValuePath = "Tag" };
+            box.Items.Add(new ComboBoxItem { Content = T("未配置"), Tag = string.Empty });
+            foreach (string name in names)
+            {
+                TaskVariableInfo variable;
+                string displayName = _catalog.VariableDefinitions.TryGetValue(name, out variable) ? variable.DisplayName : null;
+                string label = !string.IsNullOrWhiteSpace(displayName) && !string.Equals(displayName, name, StringComparison.Ordinal)
+                    ? displayName + "（" + name + "）" : name;
+                string storedName = string.Equals(name, value, StringComparison.OrdinalIgnoreCase) ? value : name;
+                box.Items.Add(new ComboBoxItem { Content = label, Tag = storedName });
+            }
+            if (!string.IsNullOrEmpty(value) && !names.Contains(value, StringComparer.OrdinalIgnoreCase))
+                box.Items.Add(new ComboBoxItem { Content = value, Tag = value });
+            box.SelectedValue = value ?? string.Empty;
+            return box;
         }
         /// <summary>窄屏固定显示当前真实工位的名称与稳定标识，随表单输入同步。</summary>
         private void UpdateStationIdentity()
@@ -688,8 +707,8 @@ namespace MotionControl.TaskEngine.Wpf.Editing
                 {
                     _station.Name = _stationName.Text; _station.TaskId = _stationTask.SelectedValue as string ?? ""; _station.Mode = mode;
                     _station.Enabled = Equals(_enabled.SelectedValue, true); _station.CycleIntervalMs = interval;
-                    _station.RequestVariable = _station.Mode == StationTaskMode.OnRequest ? _request.SelectedItem as string : null;
-                    _station.CompletedVariable = _station.Mode == StationTaskMode.OnRequest ? _complete.SelectedItem as string : null;
+                    _station.RequestVariable = _station.Mode == StationTaskMode.OnRequest ? _request.SelectedValue as string : null;
+                    _station.CompletedVariable = _station.Mode == StationTaskMode.OnRequest ? _complete.SelectedValue as string : null;
                 }
                 return true;
             }
@@ -705,7 +724,8 @@ namespace MotionControl.TaskEngine.Wpf.Editing
         private void NewTask_Click(object sender, RoutedEventArgs e)
         {
             if (_workspace == null || !ReadSettings()) return; string id = "Task_" + Guid.NewGuid().ToString("N").Substring(0, 8);
-            var root = (SequenceNode)TaskEditorNodes.New("Sequence"); root.Children.Add(TaskEditorNodes.New("Delay"));
+            var root = (SequenceNode)TaskEditorNodes.New("Sequence");
+            var initialStep = TaskEditorNodes.New("Delay"); initialStep.Name = T("延时"); root.Children.Add(initialStep);
             var entry = new TaskWorkspaceTask { FileName = id + ".json", Definition = new TaskDefinition { TaskId = id, Name = T("新任务"), Root = root } };
             _workspace.Tasks.Add(entry);
             _librarySelectionId = id;

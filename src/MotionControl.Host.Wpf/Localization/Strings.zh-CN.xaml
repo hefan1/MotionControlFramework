@@ -649,6 +649,16 @@
     <sys:String x:Key="最后更新时间">最后更新时间</sys:String>
     <sys:String x:Key="变量说明">说明</sys:String>
     <sys:String x:Key="变量定义窗口标题">设备变量定义</sys:String>
+    <sys:String x:Key="变量新增定义标题">新增变量定义</sys:String>
+    <sys:String x:Key="变量稳定名称">稳定名称</sys:String>
+    <sys:String x:Key="变量内联初始值">初始值</sys:String>
+    <sys:String x:Key="变量用途说明">用途说明</sys:String>
+    <sys:String x:Key="变量允许人工写当前值">允许人工写当前值</sys:String>
+    <sys:String x:Key="变量不允许">不允许</sys:String>
+    <sys:String x:Key="变量允许">允许</sys:String>
+    <sys:String x:Key="变量内联元数据标题">显示元数据与数值范围</sys:String>
+    <sys:String x:Key="变量保存定义">保存定义</sys:String>
+    <sys:String x:Key="变量内联值说明">初始值与运行当前值分别保存。类型、单位、量纲或来源变化后，不沿用旧含义的运行值。</sys:String>
     <sys:String x:Key="变量定义窗口说明">名称是设备流程引用的稳定键，既有名称不能直接改名；可在元数据中编辑显示名称。类型、单位和范围共同决定值的校验。</sys:String>
     <sys:String x:Key="变量元数据标题">显示、数值与来源元数据（可选）</sys:String>
     <sys:String x:Key="变量元数据说明">空白表示未定义。数值单位与量纲必须相符，例如 mm / Length、deg / Angle。单位、量纲或来源标识改变后不沿用旧值；显示名称和说明变化不改变引用。</sys:String>

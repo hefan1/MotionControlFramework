@@ -207,6 +207,8 @@
  <sys:String x:Key="任务编辑.期望状态">期望状态</sys:String>
  <sys:String x:Key="任务编辑.启用本组联锁">启用本组联锁</sys:String>
  <sys:String x:Key="任务编辑.请求变量(bool)">请求变量(bool)</sys:String>
+ <sys:String x:Key="任务编辑.请求变量">请求变量</sys:String>
+ <sys:String x:Key="任务编辑.未配置">未配置</sys:String>
  <sys:String x:Key="任务编辑.请求触发">请求触发</sys:String>
  <sys:String x:Key="任务编辑.请先保存并返回任务配置">请先保存并返回任务配置</sys:String>
  <sys:String x:Key="任务编辑.请先选择顺序段或分支内部步骤">请先选择顺序段或分支内部步骤</sys:String>
@@ -259,6 +261,7 @@
  <sys:String x:Key="任务编辑.停轴">停轴</sys:String>
  <sys:String x:Key="任务编辑.退出联锁">退出联锁</sys:String>
  <sys:String x:Key="任务编辑.完成变量(bool)">完成变量(bool)</sys:String>
+ <sys:String x:Key="任务编辑.完成变量">完成变量</sys:String>
  <sys:String x:Key="任务编辑.未保存修改">未保存修改</sys:String>
  <sys:String x:Key="任务编辑.未提供运行会话状态，暂不能应用。">未提供运行会话状态，暂不能应用。</sys:String>
  <sys:String x:Key="任务编辑.未选择或引用失效">未选择或引用失效</sys:String>
@@ -284,6 +287,7 @@
  <sys:String x:Key="任务编辑.选中成立或不成立分支的顺序段后添加动作">选中成立或不成立分支的顺序段后添加动作</sys:String>
  <sys:String x:Key="任务编辑.选中顺序段后新增步骤，子步骤按列表顺序执行">选中顺序段后新增步骤，子步骤按列表顺序执行</sys:String>
  <sys:String x:Key="任务编辑.延时">延时</sys:String>
+ <sys:String x:Key="任务编辑.工艺延时">工艺延时</sys:String>
  <sys:String x:Key="任务编辑.延时(ms)">延时(ms)</sys:String>
  <sys:String x:Key="任务编辑.要求回零">要求回零</sys:String>
  <sys:String x:Key="任务编辑.移除此条件">移除此条件</sys:String>

@@ -30,7 +30,7 @@ namespace MotionControl.TaskEngine.Wpf.Editing
                 case "WaitExclusiveInputs": node = new WaitExclusiveInputsNode { FirstInputName = "", SecondInputName = "", FirstVariableName = "", SecondVariableName = "" }; break;
                 case "SetOutput": node = new SetOutputNode { OutputName = "", Value = false }; break;
                 case "SetVariable": node = new SetVariableNode { VariableName = "", Value = Value() }; break;
-                case "Delay": node = new DelayNode { Milliseconds = 1000 }; break;
+                case "Delay": node = new DelayNode { Milliseconds = 100 }; break;
                 case "Sequence": node = new SequenceNode(); break;
                 case "ParallelGroup": node = new ParallelGroupNode { Branches = new List<TaskNode> { New("Sequence"), New("Sequence") } }; break;
                 case "ConditionBranch": node = new ConditionBranchNode { Condition = Condition(), WhenTrue = New("Sequence"), WhenFalse = New("Sequence") }; break;
@@ -39,7 +39,7 @@ namespace MotionControl.TaskEngine.Wpf.Editing
                 case "ResourceScope": node = new ResourceScopeNode { Body = New("Sequence") }; break;
                 default: throw new InvalidOperationException("当前编辑器不支持新增步骤：" + kind);
             }
-            node.Id = Guid.NewGuid().ToString("N"); node.Name = KindName(kind); return node;
+            node.Id = Guid.NewGuid().ToString("N"); node.Name = NewName(kind); return node;
         }
         /// <summary>供运动目标使用的明确 double 常量。</summary>
         private static TaskValueBinding Value()
@@ -55,6 +55,9 @@ namespace MotionControl.TaskEngine.Wpf.Editing
         { return new TaskCondition { Kind = TaskConditionKind.Compare, Comparison = TaskComparison.Equal,
             Left = new TaskValueBinding { Source = TaskValueSource.Variable, VariableName = "" },
             Right = new TaskValueBinding { Source = TaskValueSource.Constant, DataType = DeviceVariableType.Boolean, Constant = "true" } }; }
+        /// <summary>目录新增节点的初始名称与类型名称分开；不用于改写已保存的步骤。</summary>
+        internal static string NewName(string kind)
+        { return kind == "Delay" ? "工艺延时" : KindName(kind); }
         /// <summary>为操作者提供固定且可搜索的步骤类型文字。</summary>
         internal static string KindName(string kind)
         {

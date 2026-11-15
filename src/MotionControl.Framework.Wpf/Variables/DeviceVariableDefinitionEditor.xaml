@@ -1,0 +1,109 @@
+<UserControl x:Class="MotionControl.Framework.Wpf.Variables.DeviceVariableDefinitionEditor" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="../Styles/PrototypeStyles.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </UserControl.Resources>
+    <StackPanel>
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="12" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <StackPanel Grid.Row="0" Grid.Column="0" Margin="0,0,0,12">
+                <TextBlock Text="{DynamicResource 变量稳定名称}" Margin="0,0,0,4" TextWrapping="Wrap" />
+                <TextBox x:Name="NameTextBox" />
+            </StackPanel>
+            <StackPanel Grid.Row="0" Grid.Column="2" Margin="0,0,0,12">
+                <TextBlock Text="{DynamicResource 变量类型}" Margin="0,0,0,4" TextWrapping="Wrap" />
+                <ComboBox x:Name="DataTypeComboBox" SelectedIndex="0">
+                    <ComboBoxItem Tag="" Content="{DynamicResource 变量请选择类型}" />
+                    <ComboBoxItem Tag="Boolean" Content="{DynamicResource 变量类型布尔}" />
+                    <ComboBoxItem Tag="Integer" Content="{DynamicResource 变量类型整数}" />
+                    <ComboBoxItem Tag="Number" Content="{DynamicResource 变量类型小数}" />
+                    <ComboBoxItem Tag="String" Content="{DynamicResource 变量类型字符串}" />
+                    <ComboBoxItem Tag="Byte" Content="{DynamicResource 变量类型字节}" />
+                    <ComboBoxItem Tag="Character" Content="{DynamicResource 变量类型字符}" />
+                    <ComboBoxItem Tag="DateTime" Content="{DynamicResource 变量类型日期时间}" />
+                    <ComboBoxItem Tag="UInt32" Content="{DynamicResource 变量类型无符号32位整数}" />
+                </ComboBox>
+            </StackPanel>
+            <StackPanel Grid.Row="1" Grid.Column="0" Margin="0,0,0,12">
+                <TextBlock Text="{DynamicResource 变量内联初始值}" Margin="0,0,0,4" TextWrapping="Wrap" />
+                <TextBox x:Name="InitialValueTextBox" />
+            </StackPanel>
+            <StackPanel Grid.Row="1" Grid.Column="2" Margin="0,0,0,12">
+                <TextBlock Text="{DynamicResource 变量用途说明}" Margin="0,0,0,4" TextWrapping="Wrap" />
+                <TextBox x:Name="DescriptionTextBox" />
+            </StackPanel>
+            <StackPanel Grid.Row="2" Grid.Column="0" Margin="0,0,0,12">
+                <TextBlock Text="{DynamicResource 变量允许人工写当前值}" Margin="0,0,0,4" TextWrapping="Wrap" />
+                <ComboBox x:Name="AllowOperatorWriteComboBox" SelectedIndex="0">
+                    <ComboBoxItem Tag="False" Content="{DynamicResource 变量不允许}" />
+                    <ComboBoxItem Tag="True" Content="{DynamicResource 变量允许}" />
+                </ComboBox>
+            </StackPanel>
+        </Grid>
+        <Expander x:Name="MetadataExpander" Header="{DynamicResource 变量内联元数据标题}" IsExpanded="False" Padding="0,5" Margin="0,0,0,10">
+            <Grid Margin="0,8,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="12" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <StackPanel Grid.Row="0" Grid.Column="0" Margin="0,0,0,12">
+                    <TextBlock Text="{DynamicResource 变量显示名称}" Margin="0,0,0,4" TextWrapping="Wrap" />
+                    <TextBox x:Name="DisplayNameTextBox" />
+                </StackPanel>
+                <StackPanel Grid.Row="0" Grid.Column="2" Margin="0,0,0,12">
+                    <TextBlock Text="{DynamicResource 变量工程单位}" Margin="0,0,0,4" TextWrapping="Wrap" />
+                    <TextBox x:Name="EngineeringUnitTextBox" />
+                </StackPanel>
+                <StackPanel Grid.Row="1" Grid.Column="0" Margin="0,0,0,12">
+                    <TextBlock Text="{DynamicResource 变量量纲}" Margin="0,0,0,4" TextWrapping="Wrap" />
+                    <TextBox x:Name="DimensionTextBox" />
+                </StackPanel>
+                <StackPanel Grid.Row="1" Grid.Column="2" Margin="0,0,0,12">
+                    <TextBlock Text="{DynamicResource 变量数值下限}" Margin="0,0,0,4" TextWrapping="Wrap" />
+                    <TextBox x:Name="MinimumValueTextBox" />
+                </StackPanel>
+                <StackPanel Grid.Row="2" Grid.Column="0" Margin="0,0,0,12">
+                    <TextBlock Text="{DynamicResource 变量数值上限}" Margin="0,0,0,4" TextWrapping="Wrap" />
+                    <TextBox x:Name="MaximumValueTextBox" />
+                </StackPanel>
+                <StackPanel Grid.Row="2" Grid.Column="2" Margin="0,0,0,12">
+                    <TextBlock Text="{DynamicResource 变量显示小数位}" Margin="0,0,0,4" TextWrapping="Wrap" />
+                    <TextBox x:Name="DecimalPlacesTextBox" />
+                </StackPanel>
+                <StackPanel Grid.Row="3" Grid.Column="0" Margin="0,0,0,12">
+                    <TextBlock Text="{DynamicResource 变量来源标识}" Margin="0,0,0,4" TextWrapping="Wrap" />
+                    <TextBox x:Name="SourceIdTextBox" />
+                </StackPanel>
+                <StackPanel Grid.Row="3" Grid.Column="2" Margin="0,0,0,12">
+                    <TextBlock Text="{DynamicResource 变量来源说明}" Margin="0,0,0,4" TextWrapping="Wrap" />
+                    <TextBox x:Name="SourceDescriptionTextBox" />
+                </StackPanel>
+            </Grid>
+        </Expander>
+        <TextBlock Text="{DynamicResource 变量内联值说明}" Foreground="#596B7D" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,10" />
+        <TextBlock x:Name="ErrorText" Foreground="#B42318" TextWrapping="Wrap" Margin="0,0,0,8" />
+        <WrapPanel>
+            <Button x:Name="SaveDefinitionButton" Content="{DynamicResource 变量保存定义}" Background="#2375D1" Foreground="White" Margin="0,0,6,0" Click="SaveButton_Click" />
+            <Button x:Name="CancelDefinitionButton" Content="{DynamicResource 取消}" Margin="0" Click="CancelButton_Click" />
+        </WrapPanel>
+    </StackPanel>
+</UserControl>

@@ -63,7 +63,9 @@ namespace MotionControl.TaskEngine.Machine
                 if (!ValidName(station.StationId) || station.StationId.StartsWith("__", StringComparison.Ordinal)
                     || !ids.Add(station.StationId) || !ValidName(station.Name)) errors.Add(prefix + "工位标识/名称无效或重复，__ 为保留前缀。");
                 if (!ValidName(station.TaskId) || !library.ContainsKey(station.TaskId)) errors.Add(prefix + "任务未加载：" + station.TaskId);
-                if (string.Equals(station.TaskId, configuration.InitializationTaskId, StringComparison.OrdinalIgnoreCase))
+                // 未配置初始化任务时，两个 null 不能被视为同一有效任务引用。
+                if (!string.IsNullOrWhiteSpace(configuration.InitializationTaskId)
+                    && string.Equals(station.TaskId, configuration.InitializationTaskId, StringComparison.OrdinalIgnoreCase))
                     errors.Add(prefix + "不能把初始化任务同时作为自动工位任务。");
                 if (!Enum.IsDefined(typeof(StationTaskMode), station.Mode)) errors.Add(prefix + "运行方式无效。");
                 if (station.CycleIntervalMs < 1 || station.CycleIntervalMs > 60000) errors.Add(prefix + "周期间隔必须为 1–60000 ms。");

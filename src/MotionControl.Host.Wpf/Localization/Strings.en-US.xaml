@@ -639,6 +639,16 @@
     <sys:String x:Key="最后更新时间">Last Updated</sys:String>
     <sys:String x:Key="变量说明">Description</sys:String>
     <sys:String x:Key="变量定义窗口标题">Device Variable Definition</sys:String>
+    <sys:String x:Key="变量新增定义标题">Add variable definition</sys:String>
+    <sys:String x:Key="变量稳定名称">Stable name</sys:String>
+    <sys:String x:Key="变量内联初始值">Initial value</sys:String>
+    <sys:String x:Key="变量用途说明">Purpose</sys:String>
+    <sys:String x:Key="变量允许人工写当前值">Allow manual writes</sys:String>
+    <sys:String x:Key="变量不允许">Not allowed</sys:String>
+    <sys:String x:Key="变量允许">Allowed</sys:String>
+    <sys:String x:Key="变量内联元数据标题">Display metadata and numeric range</sys:String>
+    <sys:String x:Key="变量保存定义">Save definition</sys:String>
+    <sys:String x:Key="变量内联值说明">Initial and current values are stored separately. Changes to type, unit, dimension or source do not retain values with the previous meaning.</sys:String>
     <sys:String x:Key="变量定义窗口说明">Name is a stable flow reference and cannot be renamed here. Edit its display name in metadata. Type, unit and range validate values together.</sys:String>
     <sys:String x:Key="变量元数据标题">Display, numeric and source metadata (optional)</sys:String>
     <sys:String x:Key="变量元数据说明">Blank means undefined. Units and dimensions must agree, for example mm / Length or deg / Angle. Unit, dimension or source ID changes invalidate old values. Display names and descriptions do not change references.</sys:String>

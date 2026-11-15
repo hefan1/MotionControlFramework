@@ -207,6 +207,8 @@
  <sys:String x:Key="任务编辑.期望状态">Expected state</sys:String>
  <sys:String x:Key="任务编辑.启用本组联锁">Enable this interlock</sys:String>
  <sys:String x:Key="任务编辑.请求变量(bool)">Request variable (bool)</sys:String>
+ <sys:String x:Key="任务编辑.请求变量">Request variable</sys:String>
+ <sys:String x:Key="任务编辑.未配置">Not configured</sys:String>
  <sys:String x:Key="任务编辑.请求触发">On request</sys:String>
  <sys:String x:Key="任务编辑.请先保存并返回任务配置">Save and return to task configuration first.</sys:String>
  <sys:String x:Key="任务编辑.请先选择顺序段或分支内部步骤">Select a sequence or a step inside a branch first.</sys:String>
@@ -259,6 +261,7 @@
  <sys:String x:Key="任务编辑.停轴">Stop axis</sys:String>
  <sys:String x:Key="任务编辑.退出联锁">Exit interlock</sys:String>
  <sys:String x:Key="任务编辑.完成变量(bool)">Completed variable (bool)</sys:String>
+ <sys:String x:Key="任务编辑.完成变量">Completed variable</sys:String>
  <sys:String x:Key="任务编辑.未保存修改">Unsaved changes</sys:String>
  <sys:String x:Key="任务编辑.未提供运行会话状态，暂不能应用。">未提供运行会话状态，暂不能应用。</sys:String>
  <sys:String x:Key="任务编辑.未选择或引用失效">Not selected or missing reference</sys:String>
@@ -284,6 +287,7 @@
  <sys:String x:Key="任务编辑.选中成立或不成立分支的顺序段后添加动作">Select the true or false sequence to add steps.</sys:String>
  <sys:String x:Key="任务编辑.选中顺序段后新增步骤，子步骤按列表顺序执行">Add steps inside this sequence. Children execute in list order.</sys:String>
  <sys:String x:Key="任务编辑.延时">Delay</sys:String>
+ <sys:String x:Key="任务编辑.工艺延时">Process delay</sys:String>
  <sys:String x:Key="任务编辑.延时(ms)">Delay (ms)</sys:String>
  <sys:String x:Key="任务编辑.要求回零">Require homed</sys:String>
  <sys:String x:Key="任务编辑.移除此条件">Remove this condition</sys:String>

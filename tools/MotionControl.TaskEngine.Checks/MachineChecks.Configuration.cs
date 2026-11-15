@@ -22,6 +22,17 @@ namespace MotionControl.TaskEngine.Checks
                 NamedResources = new List<string> { "Zone:Camera" },
                 Stations = new List<StationTaskConfiguration> { Station("work", "Work", StationTaskMode.Once) } };
             CheckAssert.True(TaskMachineConfigurationValidator.Validate(configuration, definitions, device.Catalog).Count == 0, "合法清单被拒绝。");
+            // 预留停用工位仍需配置完整，但两个空引用不能被误认成初始化任务重复绑定。
+            var reserved = Station("reserved", null, StationTaskMode.OnRequest); reserved.Enabled = false;
+            configuration.Stations.Add(reserved);
+            var reservedErrors = TaskMachineConfigurationValidator.Validate(configuration, definitions, device.Catalog);
+            CheckAssert.True(reservedErrors.Any(error => error.Contains("reserved") && error.Contains("任务未加载"))
+                && reservedErrors.Any(error => error.Contains("reserved") && error.Contains("bool")), "停用空工位绕过了任务或握手完整性检查。");
+            CheckAssert.True(!reservedErrors.Any(error => error.Contains("不能把初始化任务")), "无初始化任务时将空任务引用误报为重复绑定。");
+            configuration.InitializationTaskId = "work";
+            CheckAssert.True(TaskMachineConfigurationValidator.Validate(configuration, definitions, device.Catalog)
+                .Any(error => error.Contains("不能把初始化任务")), "实际初始化与工位引用相同任务时未拒绝。");
+            configuration.InitializationTaskId = null; configuration.Stations.Remove(reserved);
             configuration.Stations.Add(Station("WORK", "Work", StationTaskMode.Once));
             CheckAssert.True(TaskMachineConfigurationValidator.Validate(configuration, definitions, device.Catalog).Any(error => error.Contains("重复")), "工位重复未拒绝。");
             configuration.Stations.RemoveAt(1);

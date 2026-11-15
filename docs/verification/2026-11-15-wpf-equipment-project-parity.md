@@ -65,3 +65,25 @@ WPF 按标识在本机 `%LOCALAPPDATA%\MotionControlFramework\EquipmentProjects`
 本轮新增截图在同一证据目录，分别为 `wpf-new-equipment-modal.png`、`wpf-task-library-new.png`、`browser-task-library-new.jpg`、`wpf-task-step-order.png`、`browser-task-step-order.jpg`。
 
 已核实原型的“导入设备配置”会登记并切换到另一设备。“载入配置到此设备”仅向未修改的新设备载入同标识配置，执行时还要求控制器已断开。现行 WPF 导入属于当前工程预览和应用。这两个操作仍待分别对齐。继续核对任务配置时还需覆盖设备准备配置、步骤目录与默认值、工位任务绑定，随后验证准备和初次运行。
+
+## 第三轮逐操作核对
+
+### 新设备与配置载入
+
+从上一轮工程的设备工程页新建 `PAIRLOAD261115`。WPF 正常退出并重开后直接停在设备工程，确认初始 2 轴、1 DI、0 DO、1 工位。原型和 WPF 都在该页的导入与保存之间显示“载入配置到此设备”。已编辑过的 `PAIR261115` 无此入口。
+
+两端分别使用各自的 JSON 包格式，均通过“粘贴设备配置 → 检查配置 → 载入配置”实测。两份候选同为 `PAIRLOAD261115`，确认均显示 1 轴、1 DI、0 DO、1 工位、1 任务，任务均为一个 100 ms 延时步骤。浏览器应用后留在未连接状态并隐藏入口。WPF 显示备份路径并锁定旧进程配置，按正常流程关闭后重开，显示单轴规模及一个已载入的任务文件，工位任务列为“测试任务”，初始空草稿未遮住已载入任务。已关闭测试 WPF 窗口，本轮无实际设备连接或运动。
+
+工程实现位于 `MachineProjectPackageService.InitialLoad.cs`、`MachineProjectCreationService.InitialLoad.cs` 和 `EquipmentProjectView.InitialLoad.cs`。创建时保存配置与草稿初始指纹。检查与应用均比较真实设备标识，应用继续走原 Host 断连、恢复和排他门。原草稿与配置同一事务备份并替换，草稿编辑锁覆盖写入及恢复。旧工程无初始指纹时不显示入口。工程检查覆盖不同标识、损坏文件与粘贴内容、锁冲突、完整回滚重试及中断恢复。
+
+仍有差异。原型和 WPF 使用不同包结构，WPF 载入后需要重开。原型“导入设备配置”另外登记并打开新设备，现有 WPF 导入仍预检当前目标，此入口待单独对齐。WPF 测试完成粘贴方式，原生文件选择方式由工程服务检查覆盖。
+
+### 设备变量与请求触发
+
+浏览器在 `PAIR261115` 新增并保存两个布尔变量 `Station.Request` 和 `Station.Done`，初始值都为 false，然后在工位 1 选择“新任务”和两个信号并保存。WPF 原先另开变量定义窗口。现保留左侧列表，把新增表单放到右栏，实际用正式 Host 保存同名、同类型和同初值的两个变量。保存仍复用原定义校验和维护门禁；编辑既有变量继续走原窗口。
+
+WPF 工位 1 已实测绑定同名四步任务、请求变量及完成变量，启用参与并保存草稿。已在磁盘草稿核对 `mode=OnRequest`、`enabled=true`、`requestVariable=Station.Request`、`completedVariable=Station.Done`。WPF 目前因变量文件改变而需显式同步草稿来源，未绑定的工位 2 也仍会报任务及握手变量完整性问题。该未配置工位的完整性规则和原型一致。本轮修复 WPF 另一个“初始化任务冲突”的误报，原因为未配置初始化任务与未绑定工位的两个空标识被判定相等。回归验证真正相同的已配置任务仍会被拒绝。两端尚未发布此请求触发流程。实测还发现新建工位复归间隔的默认值不同，WPF 为 20 ms，原型为 1000 ms。
+
+已将新任务种子延时及目录新建的工艺延时都改为 100 ms。原有 1000 ms 草稿保持，创建与旧版兼容已由任务编辑检查验证。准备配置页仍有落差，原型有“设备准备配置”内的左右栏，能增改准备项、选择任务并添加轴/输入验收与可选前置依赖。WPF 当前仅实现运行页与配置文件的读取、引用校验和来源签名，编辑页仍待移植。
+
+对照截图保留在同一 evidence 目录。主要证据为 `browser-initial-load-confirm.jpg`、`wpf-initial-load-confirm.png`、`wpf-initial-load-after-reopen.png`、`wpf-add-variable-inline.png`、`browser-request-station.jpg` 和 `browser-preparation-config-empty.jpg`。两份 WPF 隔离工程均在 `%LOCALAPPDATA%\MotionControlFramework\EquipmentProjects\`。

@@ -68,6 +68,9 @@ namespace MotionControl.TaskEditing.Checks
                     .SequenceEqual(common.OrderBy(value => value)), "默认常用目录没有对应原型的八类已支持步骤。");
                 Assert(dialog.FindName("InsertButton") == null && types.Items.Cast<ListBoxItem>().All(item => item.Content is Button),
                     "目录仍需多点一次插入或类型卡片不能直接点击。");
+                search.Text = "工艺延时";
+                Assert(types.Items.Count == 1 && (string)((ListBoxItem)types.Items[0]).Tag == "Delay",
+                    "目录未以原型的工艺延时名称展示和搜索新增类型。");
                 var selectedKind = dialogType.GetProperty("SelectedKind", BindingFlags.Instance | BindingFlags.NonPublic);
                 search.Text = "点位";
                 Assert(types.Items.Count == 1 && (string)((ListBoxItem)types.Items[0]).Tag == "MoveAxis", "步骤用途搜索未定位单轴定位。");
@@ -82,12 +85,31 @@ namespace MotionControl.TaskEditing.Checks
                     .GetMethod("New", BindingFlags.Static | BindingFlags.NonPublic);
                 foreach (ListBoxItem item in types.Items)
                     Assert(factory.Invoke(null, new object[] { item.Tag }) is TaskNode, "目录提供了正式工厂不支持的步骤。");
+                CheckDelayCreationDefaults(test, factory);
                 Assert(types.Items.Count == 20, "全部目录丢失现有支持类型。");
                 category.SelectedValue = "常用";
                 Render((FrameworkElement)dialog.Content, "step-catalog-flow-zh", 580, 500);
                 dialog.Close();
                 CheckAppendStepPlacement(test);
             }
+        }
+
+        /// <summary>新目录步骤使用原型默认值，既有草稿的名称和时长经读取与编辑器复制后仍保持原值。</summary>
+        private static void CheckDelayCreationDefaults(Workspace test, MethodInfo factory)
+        {
+            var created = (DelayNode)factory.Invoke(null, new object[] { "Delay" });
+            Assert(created.Milliseconds == 100 && created.Name == "工艺延时", "目录新增延时没有使用工艺延时名称和 100 ms 默认值。");
+            var draft = test.Store.Load(Workspace.Id);
+            var task = draft.Tasks.First();
+            task.Definition.Root = new SequenceNode { Id = "legacy-delay-root", Name = "原顺序",
+                Children = { new DelayNode { Id = "legacy-delay", Name = "原有等待动作", Milliseconds = 1000 } } };
+            test.Store.SaveDraft(draft);
+            var loaded = test.Store.Load(Workspace.Id);
+            var existing = loaded.Tasks.Single(item => item.Definition.TaskId == task.Definition.TaskId);
+            var editor = new TaskEditorView(existing.Definition, test.Store.LoadCatalog(loaded), () => test.Store.LoadCatalog(loaded),
+                loaded.Tasks.Where(item => item != existing).Select(item => item.Definition));
+            var preserved = (DelayNode)((SequenceNode)editor.Definition.Root).Children.Single();
+            Assert(preserved.Milliseconds == 1000 && preserved.Name == "原有等待动作", "新建默认值改写了已有任务草稿。");
         }
 
         /// <summary>目录确认后的实际追加落在当前顺序末尾；嵌套容器和结构根保护保持有效。</summary>
