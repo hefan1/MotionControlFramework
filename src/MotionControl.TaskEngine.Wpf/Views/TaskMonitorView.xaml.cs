@@ -200,8 +200,10 @@ namespace MotionControl.TaskEngine.Wpf.Views
                 foreach (var station in stations)
                 {
                     var row = _stations.FirstOrDefault(item => item.Id == station.StationId);
-                    if (row == null) { row = new TaskStationRow(station.StationId); row.Update(station, _snapshot.State, T); _stations.Add(row); }
-                    else row.Update(station, _snapshot.State, T);
+                    string taskName = station.TaskId != null && _session.Library.TryGetValue(station.TaskId, out var task)
+                        && !string.IsNullOrWhiteSpace(task.Name) ? task.Name : station.TaskId;
+                    if (row == null) { row = new TaskStationRow(station.StationId) { TaskName = taskName }; row.Update(station, _snapshot.State, T); _stations.Add(row); }
+                    else { row.TaskName = taskName; row.Update(station, _snapshot.State, T); }
                 }
                 if (_viewedStation == null && _stations.Count > 0) StationsGrid.SelectedIndex = 0;
                 var source = _session.IsExample ? T("内置示例来源") : _session.Source;

@@ -61,17 +61,25 @@ namespace MotionControl.TaskMonitor.Checks
                 Assert(view.FocusStationByName("clamp"), "未选中指定工位。");
                 var tree = (TreeView)view.FindName("StepsTree");
                 var previous = (Button)view.FindName("PreviousDebugViewButton");
+                var current = (Button)view.FindName("CurrentDebugViewButton");
                 var next = (Button)view.FindName("NextDebugViewButton");
                 var execute = (Button)view.FindName("ExecuteDebugStepButton");
                 var search = (TextBox)view.FindName("StationSearchBox");
                 var hint = (TextBlock)view.FindName("StepDebugHint");
                 var stationGrid = (DataGrid)view.FindName("StationsGrid");
+                Assert(stationGrid.Items.Cast<TaskStationRow>().Any(row => row.Id == "clamp" && row.TaskName == clamp.Name)
+                    && stationGrid.Items.Cast<TaskStationRow>().Any(row => row.Id == "blow" && row.TaskName == blow.Name),
+                    "调试工位列表未保持各自的已加载任务名称。");
                 string firstId = session.Machine.GetSnapshot().Stations.Single(station => station.StationId == "clamp").PendingDebugStepId;
                 view.UpdateLayout();
                 Assert((tree.SelectedItem as TaskStepRow)?.Node.Id == "close", "自动跟随没有定位实际等待的第一步。");
                 ClickButton(next);
                 Assert((tree.SelectedItem as TaskStepRow)?.Node.Id == "open" && hint.Text.Contains("夹紧"),
                     "浏览下一步时没有区分查看步骤和实际待执行步骤。");
+                ClickButton(current);
+                Assert((tree.SelectedItem as TaskStepRow)?.Node.Id == "close" && submissions == 0 && device.ReadOutput("Clamp") == false,
+                    "回到当前没有定位实际待执行工步，或错误执行了设备动作。");
+                ClickButton(next);
                 ClickButton(previous);
                 Assert((tree.SelectedItem as TaskStepRow)?.Node.Id == "close" && submissions == 0 && device.ReadOutput("Clamp") == false,
                     "浏览上一步意外授权了设备动作。");
@@ -79,10 +87,16 @@ namespace MotionControl.TaskMonitor.Checks
 
                 search.Text = "吹气工位";
                 Assert(stationGrid.SelectedItem == null && hint.Text.Contains("筛除"), "筛选后没有提示原目标不可执行。");
+                ClickButton(current);
+                Assert((tree.SelectedItem as TaskStepRow)?.Node.Id == "open" && hint.Text.Contains("筛除") && submissions == 0,
+                    "筛选隐藏工位后仍定位旧工位，或浏览提交了执行请求。");
                 ClickButton(execute);
                 Assert(submissions == 0 && device.ReadOutput("Clamp") == false && device.ReadOutput("Blow") == false,
                     "筛选隐藏了选中工位仍提交了执行请求，或自动改为执行其他工位。");
                 search.Clear();
+                ClickButton(current);
+                Assert((tree.SelectedItem as TaskStepRow)?.Node.Id == "close" && submissions == 0 && device.ReadOutput("Clamp") == false,
+                    "恢复可见工位后未能只读定位当前步骤，或定位错误执行了设备动作。");
                 // 从 Dispatcher 输入队列触发，和实际点击一样捕获 WPF 的同步上下文。仅在 STA 直接 RaiseEvent 不保证 await 回到界面。
                 DispatcherOperation click = application.Dispatcher.InvokeAsync(() => ClickButton(execute), DispatcherPriority.Input);
                 WaitWithDispatcher(() => click.Task.IsCompleted, 5000, "执行按钮未进入 WPF 消息队列。");
@@ -100,7 +114,7 @@ namespace MotionControl.TaskMonitor.Checks
                 Assert(submissions == 1 && device.ReadOutput("Clamp") == true && hint.Text.Contains("未确认"),
                     "刷新确认会话失效后仍允许提交调试请求。");
                 view.SetStepDebugPage(false, null);
-                Assert(!previous.IsVisible && !next.IsVisible
+                Assert(!previous.IsVisible && !current.IsVisible && !next.IsVisible
                     && ((Border)view.FindName("StepDebugCard")).Visibility == Visibility.Collapsed,
                     "工位运行视图仍显示调试控件。");
                 Console.WriteLine("[通过] 流程调试：浏览、实际许可、筛选和失效会话。");

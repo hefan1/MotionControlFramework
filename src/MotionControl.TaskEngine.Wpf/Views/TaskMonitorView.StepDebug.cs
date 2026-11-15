@@ -25,6 +25,7 @@ namespace MotionControl.TaskEngine.Wpf.Views
             if (_showStepDebug != show) TaskFlowExpander.IsExpanded = show;
             _showStepDebug = show;
             _executeDebugStep = execute;
+            StationsGrid.Tag = show;
             StepDebugCard.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
             UpdateStepDebugControls();
         }
@@ -34,8 +35,10 @@ namespace MotionControl.TaskEngine.Wpf.Views
         {
             if (!_showStepDebug) return;
             PreviousDebugViewButton.Content = DebugText("上一步", "Previous step");
+            CurrentDebugViewButton.Content = DebugText("回到当前", "View current");
             NextDebugViewButton.Content = DebugText("下一步", "Next step");
             PreviousDebugViewButton.ToolTip = NextDebugViewButton.ToolTip = DebugText("只切换查看位置", "Browse only");
+            CurrentDebugViewButton.ToolTip = DebugText("只查看当前节点，不执行工步", "View the current node without executing a step");
             ExecuteDebugStepButton.Content = DebugText("执行一步", "Execute one step");
             ExecuteDebugStepButton.ToolTip = DebugText("执行待授权的顶层工步。复合步骤按其完整结构执行。",
                 "Execute the pending top-level step. A compound step runs its full structure.");
@@ -107,6 +110,18 @@ namespace MotionControl.TaskEngine.Wpf.Views
             SetFollowExecution(false);
             SelectFollowing(siblings[next]);
             UpdateStepDebugControls();
+        }
+
+        /// <summary>仅在所查看工位仍被列表选中时定位当前节点；浏览不发执行许可。</summary>
+        private void ViewDebugCurrentNode_Click(object sender, RoutedEventArgs e)
+        {
+            if (!_showStepDebug) return;
+            if (_viewedStation == null || !ReferenceEquals(StationsGrid.SelectedItem, _viewedStation))
+            {
+                StepDebugHint.Text = GetDebugStepHint();
+                return;
+            }
+            ViewCurrentNode_Click(sender, e);
         }
 
         /// <summary>调试区少量专用文字随监控页语言切换。</summary>

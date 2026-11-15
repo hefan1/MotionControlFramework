@@ -116,8 +116,14 @@
       <DataGrid x:Name="StationsGrid" SelectionChanged="Station_Selected" IsReadOnly="True" AutoGenerateColumns="False" HeadersVisibility="Column" CanUserAddRows="False" CanUserDeleteRows="False" SelectionMode="Single" RowHeight="{x:Static sys:Double.NaN}" MinRowHeight="43" MaxHeight="316" ColumnHeaderStyle="{StaticResource StationListHeader}" RowStyle="{StaticResource StationListRow}" CellStyle="{StaticResource StationListCell}" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto">
        <DataGrid.Columns>
         <DataGridTemplateColumn x:Name="StationNameColumn" Width="*" MinWidth="97"><DataGridTemplateColumn.CellTemplate><DataTemplate>
-         <TextBlock Text="{Binding Name}" ToolTip="{Binding Name}" FontWeight="SemiBold" Foreground="#245982"
-                    TextTrimming="CharacterEllipsis" Margin="8,0,4,0" VerticalAlignment="Center"/>
+         <StackPanel Margin="8,3,4,3" VerticalAlignment="Center">
+          <TextBlock Text="{Binding Name}" ToolTip="{Binding Name}" FontWeight="SemiBold" Foreground="#245982" TextTrimming="CharacterEllipsis"/>
+          <TextBlock Text="{Binding TaskName}" ToolTip="{Binding TaskName}" Foreground="#5A728E" FontSize="11" TextTrimming="CharacterEllipsis" Margin="0,3,0,0">
+           <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers>
+            <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType={x:Type DataGrid}}}" Value="True"><Setter Property="Visibility" Value="Visible"/></DataTrigger>
+           </Style.Triggers></Style></TextBlock.Style>
+          </TextBlock>
+         </StackPanel>
         </DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
         <DataGridTemplateColumn x:Name="StationStateColumn" Width="0.8*" MinWidth="85"><DataGridTemplateColumn.CellTemplate><DataTemplate>
          <Border Background="#EDF2F8" CornerRadius="3" Padding="5,3" Margin="5" VerticalAlignment="Center" HorizontalAlignment="Left">
@@ -163,17 +169,22 @@
       </DockPanel>
       <TextBlock x:Name="StationFilterNotice" Text="{DynamicResource 任务监控.所选工位不符合筛选条件}"
                  Visibility="Collapsed" TextWrapping="Wrap" Foreground="#596B7D" Margin="0,0,0,10"/>
-      <Border x:Name="StepDebugCard" Visibility="Collapsed" Background="#EEF5FF" BorderBrush="#C5D9F3"
-              BorderThickness="1" CornerRadius="4" Padding="9" Margin="0,0,0,10">
+       <Border x:Name="StepDebugCard" Visibility="Collapsed" Margin="0,0,0,10">
        <StackPanel>
-        <TextBlock x:Name="StepDebugHint" TextWrapping="Wrap" Margin="0,0,0,6"/>
-        <TextBlock x:Name="StepDebugBrowsePosition" TextWrapping="Wrap" Foreground="#596B7D" Margin="0,0,0,6"/>
-        <WrapPanel>
-         <Button x:Name="PreviousDebugViewButton" Click="BrowseDebugStep_Click" Tag="-1"/>
-         <Button x:Name="NextDebugViewButton" Click="BrowseDebugStep_Click" Tag="1"/>
-         <Button x:Name="ExecuteDebugStepButton" Click="ExecuteDebugStep_Click" Margin="10,0,0,0"
-                 Background="#2375D1" Foreground="White"/>
-        </WrapPanel>
+         <Border Background="#F1F7FF" BorderBrush="#C9DDF2" BorderThickness="1" CornerRadius="4" Padding="9" Margin="0,0,0,8">
+          <DockPanel><Button x:Name="ExecuteDebugStepButton" DockPanel.Dock="Right" Click="ExecuteDebugStep_Click" Margin="10,0,0,0" Background="#2375D1" Foreground="White"/>
+           <TextBlock x:Name="StepDebugHint" TextWrapping="Wrap" VerticalAlignment="Center"/>
+          </DockPanel>
+         </Border>
+         <Border Background="#F7F9FC" BorderBrush="#D9E3EE" BorderThickness="1" CornerRadius="4" Padding="9">
+          <StackPanel><TextBlock x:Name="StepDebugBrowsePosition" TextWrapping="Wrap" Foreground="#596B7D" Margin="0,0,0,6"/>
+           <WrapPanel>
+            <Button x:Name="PreviousDebugViewButton" Click="BrowseDebugStep_Click" Tag="-1"/>
+            <Button x:Name="CurrentDebugViewButton" Click="ViewDebugCurrentNode_Click"/>
+            <Button x:Name="NextDebugViewButton" Click="BrowseDebugStep_Click" Tag="1"/>
+           </WrapPanel>
+          </StackPanel>
+         </Border>
        </StackPanel>
       </Border>
       <Border x:Name="HandshakeCard" Visibility="Collapsed" Background="#F0F5FB" BorderBrush="#D8E2EE"

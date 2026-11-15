@@ -18,6 +18,8 @@ namespace MotionControl.TaskEngine.Wpf.Monitoring
         public StationTaskSnapshot Snapshot { get; private set; }
         /// <summary>工位中文名。</summary>
         public string Name => Snapshot.Name;
+        /// <summary>已加载任务的可读名称；缺少名称时显示任务标识。</summary>
+        public string TaskName { get; set; }
         /// <summary>单次、循环或信号触发。</summary>
         public string Mode { get; private set; }
         /// <summary>工位状态按工位阶段显示；复位后保留故障步骤但提示等待启动。</summary>
