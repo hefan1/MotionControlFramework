@@ -435,13 +435,17 @@ namespace MotionControl.TaskEngine.Wpf.Editing
             if (!TryRead()) return; var list = TaskEditorNodes.ParentList(Definition.Root, _selected); if (list == null) return;
             TaskNode copy = TaskEditorNodes.CopyNode(_selected); list.Insert(list.IndexOf(_selected) + 1, copy); IsDirty = true; RebuildTree(copy.Id);
         }
-        /// <summary>删除需要明确确认；结构根不允许当作普通步骤移除。</summary>
+        /// <summary>删除所选草稿节点需要确认，不要求将该节点尚未填完的参数解析成功；结构根仍不可移除。</summary>
         private void Delete_Click(object sender, RoutedEventArgs e)
         {
-            if (!TryRead()) return; var list = TaskEditorNodes.ParentList(Definition.Root, _selected); if (list == null) { StatusText.Text = T("结构根不能删除"); return; }
-            if (MessageBox.Show(T("删除此步骤及全部子步骤") + "：" + _selected.Name, T("删除"), MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
-            int index = list.IndexOf(_selected);
+            TaskNode selected = _selected;
+            var list = TaskEditorNodes.ParentList(Definition.Root, selected);
+            if (list == null) { StatusText.Text = T("结构根不能删除"); return; }
+            if (MessageBox.Show(T("删除此步骤及全部子步骤") + "：" + selected.Name, T("删除"), MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+            int index = list.IndexOf(selected);
+            if (index < 0 || !ReferenceEquals(_selected, selected)) return;
             list.RemoveAt(index);
+            Definition.Name = TaskNameBox.Text;
             IsDirty = true;
             RebuildTree(list.Count == 0 ? Definition.Root.Id : list[Math.Min(index, list.Count - 1)].Id);
         }

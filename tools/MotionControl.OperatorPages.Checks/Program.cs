@@ -36,6 +36,19 @@ namespace MotionControl.OperatorPages.Checks
             var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
             app.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("/MotionControl.Host.Wpf;component/Localization/Strings.zh-CN.xaml", UriKind.Relative) });
             int failures = 0;
+            if (args.Length == 1 && args[0] == "--connection-synchronization")
+            {
+                Check("重复连接通知与过期通知不替换运行时", HostConnectionSynchronizationChecks.Run, ref failures);
+                app.Shutdown();
+                return failures == 0 ? 0 : 1;
+            }
+            if (args.Length == 1 && args[0] == "--equipment-project-creation")
+            {
+                Check("空白工程创建窗口与入口", EquipmentProjectCreationUiChecks.Run, ref failures);
+                Check("设备工程页面与控制器模式", EquipmentProjectPageChecks.Run, ref failures);
+                app.Shutdown();
+                return failures == 0 ? 0 : 1;
+            }
             if (args.Length == 1 && args[0] == "--failed-connection-cleanup")
             {
                 Check("连接失败后保留待清理会话", HostFailedConnectionCleanupChecks.Run, ref failures);
@@ -98,6 +111,7 @@ namespace MotionControl.OperatorPages.Checks
             Check("IO 反馈关联持久化与无效配置", IoFeedbackAssociationChecks.Run, ref failures);
             Check("IO 关联反馈显示与独立读取", IoFeedbackMonitorChecks.Run, ref failures);
             Check("控制器后端选择与设备映射保护", HostBackendSelectionChecks.Run, ref failures);
+            Check("重复连接通知与过期通知不替换运行时", HostConnectionSynchronizationChecks.Run, ref failures);
             Check("Host导航和返回原页面", HostNavigation, ref failures);
             Check("运动控制集中导航及关联返回", MotionControlNavigationChecks.Run, ref failures);
             Check("轴手动断开时保留原页面并闭锁动作", DisconnectedManualMotionChecks.Run, ref failures);
@@ -107,6 +121,7 @@ namespace MotionControl.OperatorPages.Checks
             Check("V1.4 引用详情有界与缓存", V14ProjectionDetailCacheChecks.Run, ref failures);
             Check("变量及报警库配置变更记录", ConfigurationChangeEntryChecks.Run, ref failures);
             Check("设备工程页面和应用后重启保护", EquipmentProjectPageChecks.Run, ref failures);
+            Check("空白工程创建窗口与入口", EquipmentProjectCreationUiChecks.Run, ref failures);
             Check("工程导入等待映射回滚续体", ProjectGateContinuationChecks.Run, ref failures);
             Check("工程应用后退出保留原恢复记录", ShutdownEvidenceChecks.Run, ref failures);
             Check("暂停和停止的现场恢复提示", MachineCommandGuidance, ref failures);
@@ -128,7 +143,7 @@ namespace MotionControl.OperatorPages.Checks
             Check("产品记录只读显示两种来源及错误", ProductRecordChecks.Run, ref failures);
             Check("工位版本、草稿与多轴参数独立保存", EditorIntegration, ref failures);
             Check("四页中英文和两种尺寸离屏布局", RenderWorkspaces, ref failures);
-            Console.WriteLine("操作页面内部检查：67 组，失败 " + failures + "。未连接控制器，不代表屏幕验收。");
+            Console.WriteLine("操作页面内部检查：69 组，失败 " + failures + "。未连接控制器，不代表屏幕验收。");
             app.Shutdown();
             return failures == 0 ? 0 : 1;
         }

@@ -77,7 +77,8 @@ namespace MotionControl.TaskEditing.Checks
                 // 直接修改隔离集合不发送通知，实际改变查询以走真实列表刷新入口。
                 search.Text = "empty-library-probe";
                 search.Clear();
-                if (grid.Items.Count != 0 || empty.Text != "Task library is empty") throw new InvalidOperationException("空库与无匹配混淆");
+                if (grid.Items.Count != 0 || empty.Text.IndexOf("task library is empty", StringComparison.OrdinalIgnoreCase) < 0)
+                    throw new InvalidOperationException("空库与无匹配混淆");
             }
         }
     }

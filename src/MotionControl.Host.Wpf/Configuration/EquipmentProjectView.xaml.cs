@@ -11,7 +11,7 @@ using MotionControl.Framework.Runtime.Configuration;
 
 namespace MotionControl.Host.Wpf.Configuration
 {
-    /// <summary>当前单机工程的导出、导入预览和备份查看页面。</summary>
+    /// <summary>当前设备的工程创建、控制器连接、配置导入导出及备份查看页面。</summary>
     public partial class EquipmentProjectView : UserControl
     {
         /// <summary>负责导入导出及文件一致性校验的单机工程服务。</summary>
@@ -87,17 +87,21 @@ namespace MotionControl.Host.Wpf.Configuration
             string unknown = T("未提供", "Not provided");
             CurrentContextHeading.Text = T("当前设备", "Current equipment");
             CurrentContextBadge.Text = _restartRequired ? T("当前上下文已锁定", "Current context locked") : T("工程信息", "Project context");
-            CurrentNameLabel.Text = T("设备定义", "Equipment definition");
+            CurrentNameLabel.Text = T("设备名称", "Equipment name");
             CurrentIdLabel.Text = T("设备标识", "Equipment ID");
             CurrentOwnerLabel.Text = T("工程执行入口", "Configured execution entry");
-            CurrentBackendLabel.Text = T("控制器类型", "Controller type");
+            CurrentBackendLabel.Text = string.Equals(_currentControllerBackend, "Virtual", StringComparison.OrdinalIgnoreCase)
+                ? T("无需外部硬件，验证设备流程", "Validate the process without external hardware")
+                : T("通过已安装适配器连接实物控制器", "Connect through an installed hardware adapter");
             CurrentNameText.Text = string.IsNullOrWhiteSpace(_currentEquipmentName) ? unknown : _currentEquipmentName;
             CurrentIdText.Text = _currentMachineId ?? _journal?.MachineId ?? unknown;
             CurrentOwnerText.Text = string.IsNullOrWhiteSpace(_currentExecutionOwner) ? unknown : ExecutionName(_currentExecutionOwner);
             CurrentBackendText.Text = string.IsNullOrWhiteSpace(_currentControllerBackend) ? unknown : ControllerName(_currentControllerBackend);
+            RefreshControllerChoices();
             CurrentContextNote.Text = _currentContextError == null
-                ? T("工程定义与当前 Host 控制器类型；控制器连接和运行状态请查看顶部状态与设备总览。", "Configured definition and current Host controller type. See the top status and equipment overview for connection and running state.")
+                ? string.Empty
                 : T("当前工程摘要读取失败：", "Could not read the project context: ") + _currentContextError;
+            CurrentContextNote.Visibility = _currentContextError == null ? Visibility.Collapsed : Visibility.Visible;
         }
 
         /// <summary>创建页面；文件操作不连接控制器、不发送运动命令。</summary>
@@ -118,15 +122,36 @@ namespace MotionControl.Host.Wpf.Configuration
             Loaded += HistoryPage_Loaded;
             Unloaded += HistoryPage_Unloaded;
             SetLanguage("zh-CN");
-            ShowStatus(T("请选择工程文件查看内容，导入不会自动启动设备。", "Select a project to review. Import does not start the equipment."), false);
         }
 
         /// <summary>切换页面主要文字，不更改已选择的预览或工程文件。</summary>
         internal void SetLanguage(string language)
         {
             _english = string.Equals(language, "en-US", StringComparison.OrdinalIgnoreCase);
-            ExportButton.Content = T("导出当前工程", "Export current project");
-            ImportButton.Content = T("选择工程并预览", "Select and review project");
+            OpenProjectButton.Content = T("打开设备", "Open equipment");
+            NewProjectButton.Content = T("新建设备", "New equipment");
+            OpenCreatedProjectButton.Content = T("打开新工程", "Open new project");
+            CurrentSizeLabel.Text = T("轴 / DI / DO / 工位", "Axes / DI / DO / stations");
+            ConnectionHeading.Text = T("控制器连接", "Controller connection");
+            ConnectionSessionLabel.Text = T("当前会话", "Current session");
+            HardwareVendorLabel.Text = T("控制卡厂商", "Controller brand");
+            CardTypeLabel.Text = T("控制卡类型", "Controller type");
+            HardwareAxisCountLabel.Text = T("预期轴通道数", "Expected axis channels");
+            SoftwareControllerTitle.Text = T("软件控制器", "Software controller");
+            SoftwareControllerHint.Text = T("无需外部硬件，配置并验证设备流程", "Configure and validate the process without external hardware");
+            HardwareControllerTitle.Text = T("实物控制器", "Hardware controller");
+            HardwareControllerHint.Text = T("选择品牌与卡型，连接实际设备", "Select the brand and card type for the physical equipment");
+            ControllerTypeLabel.Text = T("当前控制器", "Current controller");
+            CapacityLabel.Text = T("控制器轴通道", "Controller axis channels");
+            UsedAxesLabel.Text = T("设备轴", "Equipment axes");
+            ConnectControllerButton.Content = T("连接控制器", "Connect controller");
+            DisconnectControllerButton.Content = T("断开当前连接", "Disconnect controller");
+            AxisMappingButton.Content = T("配置轴映射", "Configure axis mapping");
+            AdvancedProjectExpander.Header = T("工程文件、备份与变更记录", "Project files, backups and change history");
+            ExportButton.Content = T("导出设备配置", "Export equipment configuration");
+            ImportButton.Content = T("导入设备配置", "Import equipment configuration");
+            SaveProjectButton.Content = T("保存设备配置", "Save equipment configuration");
+            SaveProjectButton.ToolTip = T("保存已提交的设备配置快照；各配置页尚未保存的编辑不会提交。", "Save a snapshot of committed settings; unsaved edits on configuration pages are not submitted.");
             ControllerButton.Content = T("配置控制器", "Configure controller");
             BackupsButton.Content = T("查看备份", "View backups");
             CloseButton.Content = T("关闭软件", "Close application");
@@ -208,6 +233,8 @@ namespace MotionControl.Host.Wpf.Configuration
         private void RenderPreview()
         {
             if (_preview == null) return;
+            AdvancedProjectExpander.Visibility = Visibility.Visible;
+            AdvancedProjectExpander.IsExpanded = true;
             CandidateFilePanel.Visibility = Visibility.Visible;
             EmptyPreviewHint.Visibility = Visibility.Collapsed;
             IncomingFileLabel.Text = _preview.IsControllerChange ? T("候选配置（只读）", "Candidate configuration (read only)")
@@ -367,8 +394,16 @@ namespace MotionControl.Host.Wpf.Configuration
         {
             if (ApplyButton == null) return;
             ExportButton.IsEnabled = !_busy && !_restartRequired;
+            SaveProjectButton.IsEnabled = _saveProject != null && !_busy && !_restartRequired;
+            ConnectControllerButton.IsEnabled = !_busy && !_restartRequired;
+            DisconnectControllerButton.IsEnabled = !_busy && !_restartRequired;
+            AxisMappingButton.IsEnabled = !_busy && !_restartRequired;
+            NewProjectButton.IsEnabled = _openProject != null && !_busy && !_restartRequired;
+            OpenProjectButton.IsEnabled = _openProject != null && !_busy && !_restartRequired;
+            OpenCreatedProjectButton.IsEnabled = _openProject != null && !_busy && !_restartRequired;
             ImportButton.IsEnabled = !_busy && !_restartRequired;
             ControllerButton.IsEnabled = _controllerDialogFactory != null && !_busy && !_restartRequired;
+            SoftwareControllerChoice.IsEnabled = HardwareControllerChoice.IsEnabled = ControllerButton.IsEnabled;
             BackupsButton.IsEnabled = !_busy && !_restartRequired;
             ApplyButton.IsEnabled = !_busy && !_restartRequired && _preview != null;
             ApplyButton.Content = _preview?.IsControllerChange == true ? T("应用控制器配置", "Apply controller configuration")
@@ -383,6 +418,7 @@ namespace MotionControl.Host.Wpf.Configuration
         /// <summary>显示成功信息或带原因的失败信息。</summary>
         private void ShowStatus(string text, bool error)
         {
+            StatusPanel.Visibility = Visibility.Visible;
             bool hasDetails = error && (text.Length > 220 || text.IndexOf('\n') >= 0);
             int firstLine = text.IndexOf('\n');
             int summaryLength = firstLine >= 0 ? Math.Min(firstLine, 220) : Math.Min(text.Length, 220);

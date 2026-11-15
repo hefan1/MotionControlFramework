@@ -517,7 +517,7 @@ namespace MotionControl.TaskEngine.Wpf.Editing
             _librarySelectionId = id;
             TaskCountText.Text = string.Format(T("任务数量格式"), _workspace.Tasks.Count);
             LibraryMatchText.Text = query.Length == 0 ? string.Empty : string.Format(T("任务筛选数量格式"), rows.Count, _workspace.Tasks.Count);
-            LibraryEmptyText.Text = _workspace.Tasks.Count == 0 ? T("任务库为空") : rows.Count == 0 ? T("没有匹配任务") : string.Empty;
+            LibraryEmptyText.Text = _workspace.Tasks.Count == 0 ? T("空任务库配置指引") : rows.Count == 0 ? T("没有匹配任务") : string.Empty;
             LibraryEmptyText.Visibility = LibraryEmptyText.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
             ClearLibrarySearchButton.IsEnabled = LibrarySearchBox.Text.Length > 0;
             RefreshLibraryActionAvailability();
@@ -600,6 +600,9 @@ namespace MotionControl.TaskEngine.Wpf.Editing
             _request = TaskEditingUi.Names(variables, station.RequestVariable); _complete = TaskEditingUi.Names(variables, station.CompletedVariable);
             _signals = new StackPanel();
             _signals.Children.Add(StationFieldPair("请求变量(bool)", _request, "完成变量(bool)", _complete));
+            if (variables.Count == 0)
+                _signals.Children.Add(new TextBlock { Text = T("请求变量为空配置指引"), Foreground = Brushes.DarkGoldenrod,
+                    TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) });
             StationDetails.Children.Add(_signals);
             _intervalLabel = TaskEditingUi.Label(this, "周期间隔(ms)");
             _interval = TaskEditingUi.Text(station.CycleIntervalMs.ToString());
@@ -692,9 +695,9 @@ namespace MotionControl.TaskEngine.Wpf.Editing
             }
             catch (Exception error) { ShowError(error); return false; }
         }
-        /// <summary>新增稳定标识工位，默认不参与运行，避免误加后自动开工。</summary>
+        /// <summary>新增稳定标识的请求触发工位；任务和握手变量留待配置，默认不参与运行。</summary>
         private void AddStation_Click(object sender, RoutedEventArgs e)
-        { if (!ReadSettings() || _workspace == null) return; _workspace.Machine.Stations.Add(new StationTaskConfiguration { StationId = "Station_" + Guid.NewGuid().ToString("N").Substring(0, 8), Name = T("新工位"), TaskId = "", Enabled = false, Mode = StationTaskMode.Once }); _dirty = true; Rebuild(); StationsGrid.SelectedIndex = StationsGrid.Items.Count - 1; }
+        { if (!ReadSettings() || _workspace == null) return; _workspace.Machine.Stations.Add(new StationTaskConfiguration { StationId = "Station_" + Guid.NewGuid().ToString("N").Substring(0, 8), Name = T("新工位"), TaskId = "", Enabled = false, Mode = StationTaskMode.OnRequest }); _dirty = true; Rebuild(); StationsGrid.SelectedIndex = StationsGrid.Items.Count - 1; }
         /// <summary>移除仅改变草稿清单，需要明确确认。</summary>
         private void RemoveStation_Click(object sender, RoutedEventArgs e)
         { if (_station == null || MessageBox.Show(T("确认移除工位") + "：" + _station.Name, T("移除工位"), MessageBoxButton.YesNo) != MessageBoxResult.Yes) return; _workspace.Machine.Stations.Remove(_station); _dirty = true; Rebuild(); }
@@ -1008,11 +1011,15 @@ namespace MotionControl.TaskEngine.Wpf.Editing
                 string preparationSignature;
                 string before = ComputeSourceSignatureForAction(out preparationSignature);
                 var issues = _store.Check(_workspace);
+                var catalog = _store.LoadCatalog(_workspace);
                 string after = ComputeSourceSignatureForAction(out preparationSignature);
                 _observedPreparationSignature = preparationSignature;
                 _sourceReadFailed = false;
                 _sourceReadError = null;
                 _sourceChanged = after != _workspace.BaseSignature;
+                // 已先读取当前工位输入；刷新目录只更新可选项，来源变化仍须显式同步。
+                _catalog = catalog;
+                BuildStation(_station);
                 _lastCheckIssues = before == after ? issues : null;
                 ShowIssues(_lastCheckIssues ?? new TaskValidationIssue[0]);
                 RefreshLibraryRows();

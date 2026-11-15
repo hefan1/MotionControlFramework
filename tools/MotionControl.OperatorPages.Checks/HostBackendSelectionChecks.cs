@@ -1,10 +1,15 @@
 using System;
 using System.IO;
 using System.Reflection;
+using System.Runtime.Serialization;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows.Controls;
 using MotionControl.Adapter.MotionCard.Virtual;
+using MotionControl.EquipmentProjects;
 using MotionControl.Framework.Contracts.Configuration;
+using MotionControl.Framework.Contracts.Equipment;
+using MotionControl.Framework.Contracts.Flow;
 using MotionControl.Framework.Runtime.Configuration;
 using MotionControl.Framework.Wpf.Configuration;
 using MotionControl.Host.Wpf;
@@ -24,6 +29,8 @@ namespace MotionControl.OperatorPages.Checks
             try
             {
                 var store = new MachineConfigurationStore(root);
+                CheckConfiguredTaskMachine(store);
+                CheckProjectControllerCommands(Path.Combine(root, "IndependentProject"));
                 Type selector = typeof(MainWindow).Assembly.GetType("MotionControl.Host.Wpf.HostMotionCardBackendSelection", true);
                 MethodInfo create = selector.GetMethod("Create", BindingFlags.Static | BindingFlags.NonPublic);
                 if (create == null) throw new InvalidOperationException("找不到后端选择入口。");
@@ -92,6 +99,121 @@ namespace MotionControl.OperatorPages.Checks
                 }
             }
             finally { Directory.Delete(root, true); }
+        }
+
+        /// <summary>空白工程不继承示例工艺、报警或缺失参数；保存的空变量只按自身文件加载。</summary>
+        private static void CheckConfiguredTaskMachine(MachineConfigurationStore store)
+        {
+            const string machineId = "Machine01";
+            string root = store.GetMachineDirectory(machineId);
+            string parameters = Path.Combine(root, "Parameters");
+            Directory.CreateDirectory(parameters);
+            string equipmentPath = Path.Combine(parameters, "Equipment.json");
+            string variablePath = Path.Combine(parameters, "DeviceVariables.json");
+            File.WriteAllText(equipmentPath, "{\"schemaVersion\":1,\"definition\":\"ConfiguredTaskMachine\",\"name\":\"空白装配设备\",\"executionOwner\":\"TaskEngine\"}");
+            Type selection = typeof(MainWindow).Assembly.GetType("MotionControl.Host.Wpf.HostEquipmentSelection", true);
+            var resolve = selection.GetMethod("ResolveEquipmentDefinition", BindingFlags.Static | BindingFlags.NonPublic);
+            var definition = (IEquipmentDefinition)resolve.Invoke(null, new object[] { store, machineId });
+            if (definition.CreateDefaultAlarms().Count != 0 || definition.CreateStationFlows(null).Count != 0)
+                throw new InvalidOperationException("空白任务工程错误继承了示例报警或 C# 工艺。");
+            var owner = selection.GetMethod("ResolveExecutionOwner", BindingFlags.Static | BindingFlags.NonPublic);
+            if ((MachineControlOwner)owner.Invoke(null, new object[] { store, machineId }) != MachineControlOwner.TaskEngine)
+                throw new InvalidOperationException("空白任务工程未保持显式的任务列表入口。");
+
+            var app = (App)FormatterServices.GetUninitializedObject(typeof(App));
+            typeof(App).GetField("_configurationStore", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(app, store);
+            MethodInfo loadVariables = typeof(App).GetMethod("CreateDeviceVariableStore", BindingFlags.Instance | BindingFlags.NonPublic);
+            int filesBefore = Directory.GetFiles(root, "*", SearchOption.AllDirectories).Length;
+            try
+            {
+                loadVariables.Invoke(app, null);
+                throw new InvalidOperationException("空白工程缺少变量文件时错误使用了默认变量。");
+            }
+            catch (TargetInvocationException error) when (error.InnerException is FileNotFoundException) { }
+            if (Directory.GetFiles(root, "*", SearchOption.AllDirectories).Length != filesBefore)
+                throw new InvalidOperationException("读取空白工程时自动补入了模板文件。");
+            File.WriteAllText(variablePath, "{\"schemaVersion\":1,\"variables\":[]}");
+            loadVariables.Invoke(app, null);
+            if (Directory.GetFiles(root, "*", SearchOption.AllDirectories).Length != filesBefore + 1
+                || Directory.Exists(Path.Combine(root, "Tasks")))
+                throw new InvalidOperationException("空白工程启动时生成了示例配置或任务。");
+
+            // 使用正式页面但不提供可连接的卡声明，验证 Host 的初开路径连页面连接入口都不调用。
+            var connection = new VirtualAxisMappingCardConnection(store, machineId, 18520);
+            var page = new AxisMappingConfigurationView(store, machineId, connection);
+            int connectionUpdates = 0;
+            page.CardConnectionChanged += (sender, args) => connectionUpdates++;
+            typeof(App).GetField("_axisMappingPage", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(app, page);
+            typeof(App).GetField("_configuredTaskMachine", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(app, true);
+            var initialize = typeof(App).GetMethod("InitializeProjectControllerAsync", BindingFlags.Instance | BindingFlags.NonPublic);
+            ((Task)initialize.Invoke(app, null)).GetAwaiter().GetResult();
+            if (connectionUpdates != 0 || connection.IsConnected)
+                throw new InvalidOperationException("空白工程初开错误调用了自动连接。");
+            typeof(App).GetField("_cardConnection", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(app, connection);
+            var updateAccess = typeof(App).GetMethod("UpdateHardwareConfigurationAccess", BindingFlags.Instance | BindingFlags.NonPublic);
+            updateAccess.Invoke(app, null);
+            if (((DataGrid)page.FindName("AxisMappingGrid")).IsReadOnly)
+                throw new InvalidOperationException("通用任务工程不能在已有轴映射页补齐参数。");
+
+            string marker = Path.Combine(Path.GetDirectoryName(root), "EquipmentProject.json");
+            File.WriteAllText(marker, "{\"schemaVersion\":1,\"format\":\"MotionControlEquipmentProject\",\"machineId\":\"Machine01\",\"name\":\"空白装配设备\"}");
+            File.WriteAllText(Path.Combine(parameters, "ControllerBackend.json"), "{\"backend\":\"Virtual\",\"port\":18520}");
+            File.Delete(equipmentPath);
+            try
+            {
+                resolve.Invoke(null, new object[] { store, machineId });
+                throw new InvalidOperationException("独立工程缺少设备定义时错误回退到 Demo。");
+            }
+            catch (TargetInvocationException error) when (error.InnerException is IOException) { }
+            if (File.Exists(equipmentPath))
+                throw new InvalidOperationException("独立工程缺少设备定义时自动补入了 Demo 配置。");
+            File.Delete(marker);
+            File.Delete(Path.Combine(parameters, "ControllerBackend.json"));
+        }
+
+        /// <summary>真实新工程保持软件控制器身份隔离，后端或端口变化须拒绝，忙碌时不发出连接命令。</summary>
+        private static void CheckProjectControllerCommands(string projectRoot)
+        {
+            new MachineProjectCreationService().Create(projectRoot, new MachineProjectCreationSettings
+            {
+                MachineName = "控制器连接检查", PhysicalAxisCount = 8, UsedAxisCount = 0,
+                DigitalInputCount = 0, DigitalOutputCount = 0, StationCount = 0, SoftwarePort = 18521
+            });
+            var store = new MachineConfigurationStore(projectRoot);
+            var connection = new VirtualAxisMappingCardConnection(store, "Machine01", 18521);
+            var app = (App)FormatterServices.GetUninitializedObject(typeof(App));
+            const BindingFlags instance = BindingFlags.Instance | BindingFlags.NonPublic;
+            typeof(App).GetField("_configurationStore", instance).SetValue(app, store);
+            typeof(App).GetField("_cardConnection", instance).SetValue(app, connection);
+            typeof(App).GetField("_configuredTaskMachine", instance).SetValue(app, true);
+            typeof(App).GetMethod("BindConfiguredProjectSoftwareController", instance).Invoke(app, new object[] { connection });
+            string session = (string)typeof(VirtualAxisMappingCardConnection).GetProperty("VerifiedProjectSession", instance).GetValue(connection);
+            string program = (string)typeof(VirtualAxisMappingCardConnection).GetProperty("VerifiedControllerPath", instance).GetValue(connection);
+            if (session == null || session.Length != 64 || Path.GetFileName(program) != "MotionControl.VirtualController.exe")
+                throw new InvalidOperationException("独立工程没有绑定本程序的软件控制器和工程会话。");
+            var beforeConnect = (Action)typeof(VirtualAxisMappingCardConnection).GetProperty("BeforeConnect", instance).GetValue(connection);
+            try { beforeConnect(); throw new InvalidOperationException("身份尚未核对便允许其他页面连接软件控制器。"); }
+            catch (InvalidOperationException error) when (error.Message.Contains("先在设备工程页")) { }
+            var readSettings = typeof(App).GetMethod("ReadEquipmentProjectControllerSettings", instance);
+            readSettings.Invoke(app, null);
+            string backendPath = Path.Combine(store.GetMachineDirectory("Machine01"), "Parameters", "ControllerBackend.json");
+            foreach (string json in new[] { "{\"backend\":\"ZMotion\"}", "{\"backend\":\"Virtual\",\"port\":18522}" })
+            {
+                File.WriteAllText(backendPath, json);
+                try { readSettings.Invoke(app, null); throw new InvalidOperationException("控制器后端或端口改变后仍使用旧连接器。"); }
+                catch (TargetInvocationException error) when (error.InnerException is InvalidOperationException) { }
+            }
+            typeof(App).GetField("_equipmentProjectConnectionBusy", instance).SetValue(app, true);
+            foreach (string method in new[] { "ConnectEquipmentProjectControllerAsync", "DisconnectEquipmentProjectControllerAsync" })
+            {
+                try
+                {
+                    ((Task)typeof(App).GetMethod(method, instance).Invoke(app, null)).GetAwaiter().GetResult();
+                    throw new InvalidOperationException("控制器操作忙碌时仍接受重复操作。");
+                }
+                catch (InvalidOperationException error) when (error.Message.Contains("操作尚未完成")) { }
+            }
+            if (connection.IsConnected) throw new InvalidOperationException("离线配置检查意外连接了控制器。");
         }
     }
 }

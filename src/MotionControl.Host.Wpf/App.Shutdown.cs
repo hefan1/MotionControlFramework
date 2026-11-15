@@ -29,6 +29,13 @@ namespace MotionControl.Host.Wpf
         /// <summary>关闭前自动等待任务和工位受控停止、保存现场记录并安全断卡。</summary>
         private async void MainWindow_Closing(object sender, CancelEventArgs e)
         {
+            if (_equipmentProjectConnectionBusy)
+            {
+                e.Cancel = true;
+                CancelEquipmentProjectOpen();
+                MessageBox.Show("控制器连接或断开尚未完成，请等待结果后再关闭软件。", "暂不能关闭软件", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
             if (_shutdownDisconnectInProgress)
             {
                 e.Cancel = true;
@@ -46,14 +53,15 @@ namespace MotionControl.Host.Wpf
                 e.Cancel = true;
                 if (_machineRuntime == null)
                 {
+                    CancelEquipmentProjectOpen();
                     MessageBox.Show("设备运行时尚未就绪，无法确认安全断卡。请在轴映射页检查连接状态后重试。",
                         "暂不能关闭软件", MessageBoxButton.OK, MessageBoxImage.Warning);
                     return;
                 }
                 if (!_taskEditsCloseConfirmed)
                 {
-                    if (_taskConfigurationPage != null && !_taskConfigurationPage.ConfirmClose()) return;
-                    if (_alarmCatalogPage != null && !_alarmCatalogPage.ConfirmClose()) return;
+                    if (_taskConfigurationPage != null && !_taskConfigurationPage.ConfirmClose()) { CancelEquipmentProjectOpen(); return; }
+                    if (_alarmCatalogPage != null && !_alarmCatalogPage.ConfirmClose()) { CancelEquipmentProjectOpen(); return; }
                     _taskEditsCloseConfirmed = true;
                 }
 
@@ -93,6 +101,7 @@ namespace MotionControl.Host.Wpf
                         catch (Exception syncError) { Trace.TraceError("关窗断卡后同步失败：" + syncError); }
                     }
                     _taskEditsCloseConfirmed = false;
+                    CancelEquipmentProjectOpen();
                     ReleaseShutdownProjectGate();
                     bool released = false;
                     Exception reportedError = error;
@@ -135,6 +144,7 @@ namespace MotionControl.Host.Wpf
                     try { await waitForProject; }
                     catch (Exception error)
                     {
+                        CancelEquipmentProjectOpen();
                         MessageBox.Show("工程配置仍在保存或恢复，软件暂不关闭。\n" + error.Message,
                             "暂不能关闭软件", MessageBoxButton.OK, MessageBoxImage.Warning);
                         return;
@@ -147,6 +157,7 @@ namespace MotionControl.Host.Wpf
                 catch (Exception error)
                 {
                     e.Cancel = true;
+                    CancelEquipmentProjectOpen();
                     MessageBox.Show("工程配置仍在保存或恢复，软件暂不关闭。\n" + error.Message,
                         "暂不能关闭软件", MessageBoxButton.OK, MessageBoxImage.Warning);
                     return;
@@ -155,8 +166,8 @@ namespace MotionControl.Host.Wpf
 
             if (!_taskEditsCloseConfirmed)
             {
-                if (_taskConfigurationPage != null && !_taskConfigurationPage.ConfirmClose()) { ReleaseShutdownProjectGate(); e.Cancel = true; return; }
-                if (_alarmCatalogPage != null && !_alarmCatalogPage.ConfirmClose()) { ReleaseShutdownProjectGate(); e.Cancel = true; return; }
+                if (_taskConfigurationPage != null && !_taskConfigurationPage.ConfirmClose()) { CancelEquipmentProjectOpen(); ReleaseShutdownProjectGate(); e.Cancel = true; return; }
+                if (_alarmCatalogPage != null && !_alarmCatalogPage.ConfirmClose()) { CancelEquipmentProjectOpen(); ReleaseShutdownProjectGate(); e.Cancel = true; return; }
                 _taskEditsCloseConfirmed = true;
             }
             try
@@ -169,6 +180,7 @@ namespace MotionControl.Host.Wpf
             {
                 e.Cancel = true;
                 _taskEditsCloseConfirmed = false;
+                CancelEquipmentProjectOpen();
                 ReleaseShutdownProjectGate();
                 MessageBox.Show(
                     "设备恢复状态保存失败，软件暂不关闭。请处理存储问题后重试。\n" + error.Message,
@@ -178,6 +190,7 @@ namespace MotionControl.Host.Wpf
                 return;
             }
             ReleaseShutdownProjectGate();
+            _equipmentProjectOpenApproved = _pendingEquipmentProjectRoot != null;
         }
 
         /// <summary>等待工程与配置回滚完成；超时不关闭或断卡。</summary>
@@ -250,7 +263,7 @@ namespace MotionControl.Host.Wpf
             bool alarmHandoffComplete = _alarmHandoffSettled && !_shutdownRetainedBlockedEvidence
                 && (_taskMonitorLauncher == null || (!_taskMonitorLauncher.HasUnsettledTaskSession && !_taskMonitorLauncher.IsCommandInProgress))
                 && (_cardConnection == null || (!_cardConnection.IsConnected && _cardConnection.ConnectedMotionCard == null && !HasPendingMotionCardCleanup()));
-            bool defaultProjectNeverConnected = _usingSavedSimulationProject && !_savedControllerConnectionAttempted
+            bool defaultProjectNeverConnected = (_usingSavedSimulationProject || _configuredTaskMachine) && !_savedControllerConnectionAttempted
                 && (_taskMonitorLauncher == null || (!_taskMonitorLauncher.HasUnsettledTaskSession && !_taskMonitorLauncher.IsCommandInProgress))
                 && _machineRuntime == null && (_cardConnection == null
                     || (!_cardConnection.IsConnected && _cardConnection.ConnectedMotionCard == null && !HasPendingMotionCardCleanup()));
@@ -258,6 +271,7 @@ namespace MotionControl.Host.Wpf
             ReleaseSingleInstanceMutex();
 
             base.OnExit(e);
+            OpenEquipmentProjectAfterExit();
         }
     }
 }

@@ -1,0 +1,110 @@
+using System;
+using System.Threading.Tasks;
+using System.Windows;
+using Microsoft.Win32;
+using MotionControl.EquipmentProjects;
+
+namespace MotionControl.Host.Wpf.Configuration
+{
+    public partial class EquipmentProjectView
+    {
+        /// <summary>Host 负责核对旧工程状态并经正常退出打开新工程；页面不能自行换运行对象。</summary>
+        private Action<string> _openProject;
+        /// <summary>Host 按实际启动参数和当前工程目录检查独立目标，创建服务写盘前必须通过。</summary>
+        private Action<string> _validateProjectDestination;
+        /// <summary>最近创建成功的工程入口文件；失败不会覆盖这份结果。</summary>
+        private string _createdProjectFile;
+        /// <summary>保存当前已提交配置的工程快照，不替各配置页提交尚未保存的编辑。</summary>
+        private Func<Task<string>> _saveProject;
+
+        /// <summary>接入 Host 的当前工程保存路径，页面不自行猜测设备配置目录。</summary>
+        internal void SetProjectSaveHandler(Func<Task<string>> saveProject)
+        {
+            _saveProject = saveProject;
+            SaveProjectButton.Visibility = saveProject == null ? Visibility.Collapsed : Visibility.Visible;
+            UpdateButtons();
+        }
+
+        /// <summary>保存已提交设备快照并报告真实结果，不改变运行配置或启动设备。</summary>
+        private async void SaveProject_Click(object sender, RoutedEventArgs e)
+        {
+            if (_busy || _restartRequired || _saveProject == null) return;
+            _busy = true;
+            UpdateButtons();
+            var host = Window.GetWindow(this) as MainWindow;
+            host?.SetEquipmentProjectNavigationBusy(true);
+            try
+            {
+                string path = await _saveProject();
+                ShowStatus(T("设备配置快照已保存：", "Equipment configuration snapshot saved: ") + path, false);
+            }
+            catch (Exception error) { ShowStatus(T("保存设备配置失败：", "Could not save equipment configuration: ") + error.Message, true); }
+            finally { host?.SetEquipmentProjectNavigationBusy(false); _busy = false; UpdateButtons(); }
+        }
+
+        /// <summary>由 Host 接入独立工程创建和安全打开能力。</summary>
+        internal void SetProjectOpenHandler(Action<string> openProject, Action<string> validateDestination)
+        {
+            if (openProject != null && validateDestination == null) throw new ArgumentNullException(nameof(validateDestination));
+            _openProject = openProject;
+            _validateProjectDestination = validateDestination;
+            OpenProjectButton.Visibility = NewProjectButton.Visibility = openProject == null ? Visibility.Collapsed : Visibility.Visible;
+            UpdateButtons();
+        }
+
+        /// <summary>创建独立工程并显示可核对的保存结果，不写当前工程或自动打开控制器。</summary>
+        private async void NewProject_Click(object sender, RoutedEventArgs e)
+        {
+            if (_busy || _restartRequired || _openProject == null) return;
+            var dialog = new NewEquipmentProjectDialog(_english ? "en-US" : "zh-CN", _validateProjectDestination) { Owner = Window.GetWindow(this) };
+            if (dialog.ShowDialog() != true) return;
+            _busy = true;
+            UpdateButtons();
+            IDisposable gate = null;
+            try
+            {
+                string destinationRoot = dialog.DestinationRoot;
+                MachineProjectCreationSettings settings = dialog.Settings;
+                _validateProjectDestination(destinationRoot);
+                // 持有与正常关窗相同的工程门，确保创建与失败清理结束前进程不会退出。
+                gate = await _acquireApplyGate();
+                if (_restartRequired) throw new InvalidOperationException(T("当前工程已变更，请先重新打开软件。", "The current project changed. Reopen the application first."));
+                _validateProjectDestination(destinationRoot);
+                var result = await Task.Run(() => new MachineProjectCreationService().Create(destinationRoot, settings));
+                _createdProjectFile = result.ProjectFilePath;
+                CreatedProjectPanel.Visibility = Visibility.Visible;
+                CreatedProjectSummary.Text = T("设备工程已创建：", "Equipment project created: ") + result.MachineName;
+                CreatedProjectPath.Text = result.ProjectFilePath;
+                ShowStatus(T("新工程已保存。打开前请安全断开当前控制器；打开后从轴、IO、安全条件及工位任务开始配置。", "The project is saved. Safely disconnect the current controller before opening it, then configure axes, IO, safety conditions and station tasks."), false);
+            }
+            catch (Exception error) { ShowStatus(T("创建设备工程失败：", "Could not create equipment project: ") + error.Message, true); }
+            finally
+            {
+                gate?.Dispose();
+                _busy = false;
+                UpdateButtons();
+            }
+        }
+
+        /// <summary>选取本程序工程入口文件，旧配置、草稿和现场记录由原目录保留。</summary>
+        private void OpenProject_Click(object sender, RoutedEventArgs e)
+        {
+            if (_busy || _restartRequired || _openProject == null) return;
+            var picker = new OpenFileDialog { Title = T("打开设备工程", "Open equipment project"), Filter = "EquipmentProject.json|EquipmentProject.json", CheckFileExists = true };
+            if (picker.ShowDialog(Window.GetWindow(this)) == true) OpenProjectFile(picker.FileName);
+        }
+
+        /// <summary>打开本页刚创建的工程，同样经过 Host 的当前状态检查。</summary>
+        private void OpenCreatedProject_Click(object sender, RoutedEventArgs e)
+        {
+            if (!_busy && !_restartRequired && _createdProjectFile != null) OpenProjectFile(_createdProjectFile);
+        }
+
+        /// <summary>把打开请求交给 Host，并就地呈现拒绝原因。</summary>
+        private void OpenProjectFile(string file)
+        {
+            try { _openProject?.Invoke(file); }
+            catch (Exception error) { ShowStatus(T("暂不能打开设备工程：", "Cannot open equipment project: ") + error.Message, true); }
+        }
+    }
+}

@@ -25,13 +25,16 @@ namespace MotionControl.OperatorPages.Checks
             int gateCalls = 0, restartCalls = 0;
             var page = new EquipmentProjectView(service, applying => null,
                 () => { gateCalls++; return Task.FromResult<IDisposable>(null); }, () => restartCalls++);
-            Assert(((Button)page.FindName("ExportButton")).Content.ToString() == "导出当前工程", "导出入口未显示。");
-            Assert(((Button)page.FindName("ImportButton")).Content.ToString() == "选择工程并预览", "导入预览入口未显示。");
+            Assert(((Button)page.FindName("ExportButton")).Content.ToString() == "导出设备配置", "导出入口未显示。");
+            Assert(((Button)page.FindName("ImportButton")).Content.ToString() == "导入设备配置", "导入预览入口未显示。");
             Assert(((Button)page.FindName("BackupsButton")).Content.ToString() == "查看备份", "备份入口未显示。");
             Assert(!((Button)page.FindName("ApplyButton")).IsEnabled, "没有预览时不应允许应用。");
             Assert(((StackPanel)page.FindName("CandidateFilePanel")).Visibility == Visibility.Collapsed
                 && !((Expander)page.FindName("FileContentsExpander")).IsExpanded,
                 "未选工程时不应铺开文件内容；原始文件应按需展开。");
+            var advanced = (Expander)page.FindName("AdvancedProjectExpander");
+            Assert(advanced != null && !advanced.IsExpanded, "高级工程详情未保持默认收起。");
+            advanced.IsExpanded = true;
             // 摘要重新进入页面时刷新；读取异常清除旧值，不能保留旧设备身份冒充成功。
             string definition = "设备定义一";
             bool readFailure = false;
@@ -99,7 +102,7 @@ namespace MotionControl.OperatorPages.Checks
                 && ((TextBox)page.FindName("StatusDetailsText")).Text.Contains("参数末尾.json"), "长错误没有显示完整文件列表。");
             var language = typeof(EquipmentProjectView).GetMethod("SetLanguage", BindingFlags.Instance | BindingFlags.NonPublic);
             language.Invoke(page, new object[] { "en-US" });
-            Assert(((Button)page.FindName("ImportButton")).Content.ToString() == "Select and review project", "英文入口未更新。");
+            Assert(((Button)page.FindName("ImportButton")).Content.ToString() == "Import equipment configuration", "英文入口未更新。");
             Assert(((TextBox)page.FindName("IncomingFileText")).Text.Contains("The package does not supply this file")
                 && ((TextBox)page.FindName("CurrentFileText")).Text == "保留的报警目录", "保留文件说明未切换为英文或改变了原配置内容。");
             Assert(((TextBlock)page.FindName("ChangeHistoryMessage")).Text.Contains("not connected")
@@ -198,7 +201,57 @@ namespace MotionControl.OperatorPages.Checks
                     "跨厂商缺少连接配置时没有阻止提交预览。");
             }
             finally { dialog.Close(); }
+            ValidateInlineControllerChoices(root, dialog, backendSettings);
             Assert(!Directory.Exists(root), "控制器对话框或能力读取意外创建了工程。");
+        }
+
+        /// <summary>双卡只切换本页字段；用已关闭的对话框快照提供能力，任何意外弹窗都会失败。</summary>
+        private static void ValidateInlineControllerChoices(string root, Window snapshot, object backendSettings)
+        {
+            var service = new MachineProjectPackageService(new MachineConfigurationStore(root), "Machine01", new[] { "Demo" }, new[] { "Virtual" });
+            var page = new EquipmentProjectView(service, applying => null, () => Task.FromResult<IDisposable>(null), () => { });
+            MethodInfo setFactory = typeof(EquipmentProjectView).GetMethod("SetControllerDialogFactory", BindingFlags.Instance | BindingFlags.NonPublic);
+            Type factoryType = setFactory.GetParameters()[0].ParameterType;
+            Delegate factory = System.Linq.Expressions.Expression.Lambda(factoryType,
+                System.Linq.Expressions.Expression.Constant(snapshot, snapshot.GetType())).Compile();
+            setFactory.Invoke(page, new object[] { factory });
+            int connectCalls = 0;
+            Func<Task> connect = () => { connectCalls++; return Task.CompletedTask; };
+            typeof(EquipmentProjectView).GetField("_connectController", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(page, connect);
+            var softwareFields = (FrameworkElement)page.FindName("SoftwareControllerDetails");
+            var hardwareFields = (FrameworkElement)page.FindName("HardwareControllerFields");
+            var hardware = (Button)page.FindName("HardwareControllerChoice");
+            var software = (Button)page.FindName("SoftwareControllerChoice");
+            var connectButton = (Button)page.FindName("ConnectControllerButton");
+            hardware.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert(hardwareFields.Visibility == Visibility.Visible && softwareFields.Visibility == Visibility.Collapsed
+                && hardware.BorderThickness.Left == 3 && connectButton.Content.ToString() == "连接实物控制器" && connectCalls == 0,
+                "选择实物卡片未切换本页字段，或错误连接、弹窗。");
+            var vendors = (ComboBox)page.FindName("HardwareVendorBox");
+            var cards = (ComboBox)page.FindName("HardwareCardTypeBox");
+            Assert(vendors.Items.Count == 4 && cards.Items.Count == 1 && cards.SelectedIndex == 0,
+                "厂商未来自三种已安装适配器，或未选择厂商就猜了卡型。");
+            vendors.SelectedItem = vendors.Items.OfType<ComboBoxItem>().Single(item =>
+                item.Tag is MachineProjectCardSelection selection && selection.Backend == "ZMotion");
+            Assert(cards.Items.Count > 1 && cards.SelectedIndex == 0, "选厂商后没有提供真实卡型，或自动替人员选卡型。");
+            cards.SelectedIndex = 1;
+            var capacity = (TextBox)page.FindName("HardwareAxisCountBox"); capacity.Text = "32";
+            MethodInfo matches = typeof(EquipmentProjectView).GetMethod("SelectedControllerMatchesCurrent", BindingFlags.Instance | BindingFlags.NonPublic);
+            Assert(!(bool)matches.Invoke(page, new object[] { null }), "实物候选被错误视为已保存的软件控制器配置。");
+            backendSettings.GetType().GetProperty("Backend").SetValue(backendSettings, "ZMotion");
+            Assert((bool)matches.Invoke(page, new object[] { null }), "与保存配置完全相同的实物选择被错误拒绝。");
+            connectButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert(connectCalls == 1, "保存配置匹配时未调用正式连接入口。");
+            capacity.Text = "13";
+            try { matches.Invoke(page, new object[] { null }); throw new InvalidOperationException("不支持的实物轴容量被放行。"); }
+            catch (TargetInvocationException error) when (error.InnerException is InvalidOperationException && error.InnerException.Message.Contains("支持范围")) { }
+            software.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert(softwareFields.Visibility == Visibility.Visible && hardwareFields.Visibility == Visibility.Collapsed
+                && software.BorderThickness.Left == 3 && connectButton.Content.ToString() == "连接软件控制器" && connectCalls == 1,
+                "切回软件模式未恢复只读三项，或切换时意外连接。");
+            Assert(!(bool)matches.Invoke(page, new object[] { null }), "软件选择与当前实物配置不同却被放行。");
+            backendSettings.GetType().GetProperty("Backend").SetValue(backendSettings, "Virtual");
+            Assert((bool)matches.Invoke(page, new object[] { null }), "已保存的软件模式被错误视为配置差异。");
         }
     }
 }

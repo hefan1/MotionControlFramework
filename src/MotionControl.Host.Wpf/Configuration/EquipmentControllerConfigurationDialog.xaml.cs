@@ -60,6 +60,54 @@ namespace MotionControl.Host.Wpf.Configuration
         /// <summary>从选择项读取后端 ID，不使用本地化文字做配置键。</summary>
         private string ChosenBackend => (BackendBox.SelectedItem as ComboBoxItem)?.Tag as string;
 
+        /// <summary>返回 Host 明确提供的后端及卡型能力；工程页不从对话框控件猜配置。</summary>
+        internal IReadOnlyDictionary<string, IReadOnlyList<MotionCardSelectionOption>> GetAvailableControllerOptions()
+        { return _options; }
+
+        /// <summary>返回工厂本次读取的已保存单卡快照，供连接前检查选择是否已经生效。</summary>
+        internal MachineProjectCardSelection GetCurrentCardSelection()
+        {
+            if (_currentCard?.MotionCards == null || _currentCard.MotionCards.Count != 1 || _currentCard.MotionCards[0] == null)
+                throw new InvalidOperationException(Text("当前工程没有有效的单卡配置。", "The current project does not contain a valid single-card configuration."));
+            return new MachineProjectCardSelection(_currentBackend.Backend, _currentCard.MotionCardVendor,
+                _currentCard.MotionCardType, _currentCard.MotionCards[0].AdapterType, _currentCard.AxisCount);
+        }
+
+        /// <summary>把工程页选择的品牌、卡型及容量带入现有预检对话框，不保存配置或连接设备。</summary>
+        internal void SelectControllerSelection(MachineProjectCardSelection selection)
+        {
+            if (selection == null) throw new ArgumentNullException(nameof(selection));
+            var backend = BackendBox.Items.OfType<ComboBoxItem>().FirstOrDefault(item =>
+                string.Equals(item.Tag as string, selection.Backend, StringComparison.OrdinalIgnoreCase));
+            if (backend == null) throw new InvalidOperationException(Text("所选控制器后端未接入。", "The selected controller backend is unavailable."));
+            BackendBox.SelectedItem = backend;
+            var card = CardBox.Items.OfType<ComboBoxItem>().FirstOrDefault(item =>
+            {
+                var option = (MotionCardSelectionOption)item.Tag;
+                return option.VendorCode == selection.Vendor && option.CardTypeCode == selection.CardType && option.AdapterType == selection.AdapterType;
+            });
+            if (card == null) throw new InvalidOperationException(Text("所选厂商或卡型不在当前 Host 能力中。", "The selected vendor or card type is unsupported by this host."));
+            CardBox.SelectedItem = card;
+            if (selection.Backend == "Virtual") SoftwareAxisCountBox.Text = selection.AxisCount.ToString(CultureInfo.InvariantCulture);
+            else
+            {
+                var option = (MotionCardSelectionOption)card.Tag;
+                if (option.SupportedAxisCounts == null || !option.SupportedAxisCounts.Contains(selection.AxisCount))
+                    throw new InvalidOperationException(Text("所选轴通道数不属于该卡型支持范围。", "The selected axis capacity is not supported by this card."));
+                AxisCountSelector.SelectedItem = selection.AxisCount;
+            }
+        }
+
+        /// <summary>从工程页卡片进入对应类型的候选设置；只改对话框选项，不连接控制器。</summary>
+        internal void SelectControllerKind(bool software)
+        {
+            if ((ChosenBackend == "Virtual") == software) return;
+            var item = BackendBox.Items.OfType<ComboBoxItem>().FirstOrDefault(option =>
+                (string.Equals(option.Tag as string, "Virtual", StringComparison.OrdinalIgnoreCase)) == software);
+            if (item == null) throw new InvalidOperationException(Text("当前程序未接入所选类型的控制器。", "The selected controller type is unavailable in this host."));
+            BackendBox.SelectedItem = item;
+        }
+
         /// <summary>根据当前后端筛选真实卡型及适用参数；旧文件不会带到其他后端。</summary>
         private void Backend_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {

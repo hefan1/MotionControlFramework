@@ -26,3 +26,13 @@ var projects = new MachineProjectPackageService(store, machineId,
 每次写文件前再次对比预览时原始字节，提交前复核工程包中的所有目标文件；如果有未参与工程门禁的其他进程同时改写，保留当前文件、备份和未完成标记，不自动覆盖第三方修改。系统不能阻止外部程序在检查与文件替换之间竞争写入；设备交付时仍应禁止其他程序同时修改现场配置。
 
 回归入口：`tools/MotionControl.MachineProject.Checks`；传入已有隔离配置根目录作为第一个参数，可额外只读导出并在临时目录验证现有设备工程。该检查不等于正式 Host 屏幕验收或实体设备验证。
+
+## 从零创建独立设备工程
+
+`MachineProjectCreationService.Create(destinationRoot, settings)` 接受不存在的绝对目标目录及 `MachineProjectCreationSettings`。父目录必须已经存在，已有目标目录（包括空目录）一律拒绝。服务在同一父目录暂存全部文件后整体发布，不读取、备份、覆盖或切换当前工程。结果的 `ConfigurationRootDirectory` 供 Host 重新打开时使用，`ProjectFilePath` 是根目录的 `EquipmentProject.json` 入口；`ReadProjectRoot(projectFilePath)` 只校验入口及基础配置，不连接设备。每个新工程的 `ProjectSession.id` 使用独立 GUID，供 Host 将控制器会话绑定最终工程路径。
+
+规模字段分别是物理轴容量（1–64）、使用轴数量（0–容量）、数字输入和输出数量（各 0–4096）、初始工位数量（0–128）及本机软件控制器端口（1–65535）。`MotionCards.json` 只保存容量，`AxisParameters.json` 仅生成使用轴行；单位、脉冲当量、限位、手动速度和回零参数留空待调试人员配置。IO 名称使用 DI1、DO1 等通用名称，急停输入不自动指派。控制器明确选择 Virtual；其现有卡型映射仍按 Host 登记的正运动总线映射结构保存，不表示已配置或连接实物卡。
+
+`Parameters/Equipment.json` 使用 `ConfiguredTaskMachine` 和 `TaskEngine`。工位只通过 `TaskWorkspaceStore.SaveDraft` 保存到 `Drafts/TaskWorkspace.json`，均为禁用、未绑定任务的请求触发工位；任务库为空，不创建 `Tasks`、运行 `TaskMachine.json`、准备动作、示例变量或 `Runtime`。空工程可以编辑，但仍被正式任务和安全配置校验拒绝运行。Host 必须识别此设备定义，跳过样例模板补齐，且打开工程不自动连接或启动。
+
+`BlankProjectCreationChecks` 覆盖零使用轴、常规与最大规模、容量和使用数量分离、未完成草稿的运行拒绝、独立会话编号、目录防覆盖、旧工程证据保持、入口格式与缺失配置。现有工程包的严格预检、备份、应用和回滚不因空白工程编辑需求放宽。

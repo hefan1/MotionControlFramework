@@ -3,6 +3,7 @@ using System.IO;
 using MotionControl.Equipment.Demo;
 using MotionControl.Equipment.Demo.WeldingExample;
 using MotionControl.Equipment.Demo.RotaryWelding;
+using MotionControl.EquipmentProjects;
 using MotionControl.Framework.Contracts.Equipment;
 using MotionControl.Framework.Contracts.Flow;
 using MotionControl.Framework.Runtime.Configuration;
@@ -20,8 +21,10 @@ namespace MotionControl.Host.Wpf
         private const string RotaryDefinition = "RotaryWelding";
         /// <summary>纯运动双夹位示例设备配置名称。</summary>
         private const string RotaryMotionDefinition = "RotaryMotionValidation";
+        /// <summary>从空白配置创建、由任务列表定义工艺的通用设备。</summary>
+        private const string ConfiguredTaskDefinition = "ConfiguredTaskMachine";
         /// <summary>当前程序显式支持的设备定义名称，供工程导入校验使用。</summary>
-        internal static readonly string[] SupportedDefinitions = { DemoDefinition, WeldingDefinition, RotaryDefinition, RotaryMotionDefinition };
+        internal static readonly string[] SupportedDefinitions = { DemoDefinition, WeldingDefinition, RotaryDefinition, RotaryMotionDefinition, ConfiguredTaskDefinition };
 
         /// <summary>已安装设备项目的专用参数文件，启动恢复前可直接读取此清单。</summary>
         internal static readonly string[] EquipmentProjectParameterPaths =
@@ -43,6 +46,11 @@ namespace MotionControl.Host.Wpf
             if (name.Length == 0)
             {
                 name = DemoDefinition;
+            }
+
+            if (string.Equals(name, ConfiguredTaskDefinition, StringComparison.OrdinalIgnoreCase))
+            {
+                return new ConfiguredTaskEquipmentDefinition();
             }
 
             if (string.Equals(name, DemoDefinition, StringComparison.OrdinalIgnoreCase))
@@ -67,7 +75,14 @@ namespace MotionControl.Host.Wpf
 
             throw new InvalidOperationException(
                 "设备定义配置 '" + EquipmentSelectionPath + "' 指定了未登记的设备定义：" + name
-                + "。当前版本支持：Demo、WeldingExample、RotaryWelding、RotaryMotionValidation。");
+                + "。当前版本支持：Demo、WeldingExample、RotaryWelding、RotaryMotionValidation、ConfiguredTaskMachine。");
+        }
+
+        /// <summary>区分新建通用任务工程与兼容的历史工程，决定是否允许自动补入旧模板和启动连接。</summary>
+        internal static bool IsConfiguredTaskMachine(MachineConfigurationStore store, string machineId)
+        {
+            EquipmentSelectionSettings settings = LoadEquipmentSelection(store, machineId);
+            return string.Equals(settings.Definition?.Trim(), ConfiguredTaskDefinition, StringComparison.OrdinalIgnoreCase);
         }
 
         /// <summary>解析 C# 工位、任务列表或手动入口；留空交由 Runtime 按工位配置判断。</summary>
@@ -105,6 +120,7 @@ namespace MotionControl.Host.Wpf
         /// <summary>读取设备选择文件；缺少文件时写入与现有 Host 一致的默认配置。</summary>
         private static EquipmentSelectionSettings LoadEquipmentSelection(MachineConfigurationStore store, string machineId)
         {
+            RequireStandaloneProjectIdentity(store, machineId);
             string fullPath = Path.Combine(
                 store.GetMachineDirectory(machineId),
                 EquipmentSelectionPath.Replace('/', Path.DirectorySeparatorChar));
@@ -114,6 +130,17 @@ namespace MotionControl.Host.Wpf
             }
 
             return store.LoadJson<EquipmentSelectionSettings>(machineId, EquipmentSelectionPath);
+        }
+
+        /// <summary>独立工程缺文件时拒绝回退到旧模板；无入口标记的历史设备继续保持兼容。</summary>
+        private static void RequireStandaloneProjectIdentity(MachineConfigurationStore store, string machineId)
+        {
+            string projectRoot = Path.GetDirectoryName(store.GetMachineDirectory(machineId));
+            string marker = Path.Combine(projectRoot, MachineProjectCreationService.ProjectFileName);
+            try { File.GetAttributes(marker); }
+            catch (FileNotFoundException) { return; }
+            catch (DirectoryNotFoundException) { return; }
+            MachineProjectCreationService.ReadProjectRoot(marker);
         }
     }
 }

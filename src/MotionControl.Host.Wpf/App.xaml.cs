@@ -50,6 +50,8 @@ namespace MotionControl.Host.Wpf
 
         /// <summary>由 Host 创建并在应用退出时释放的运动卡连接服务。</summary>
         private IMotionCardHostConnection _cardConnection;
+        /// <summary>本次打开的是独立配置的通用任务工程；首次只编辑配置，不自动连接控制卡。</summary>
+        private bool _configuredTaskMachine;
         /// <summary>本次无参数启动使用了本机保存的仿真项目，只允许软件控制器。</summary>
         private bool _usingSavedSimulationProject;
         /// <summary>绑定默认项目目录和独有编号的软件控制器会话标识。</summary>
@@ -203,6 +205,17 @@ namespace MotionControl.Host.Wpf
             _configurationStore = new MachineConfigurationStore(configurationRoot);
             // 加载任何设备配置前先完成中断的工程导入恢复，避免使用混合版本。
             if (!RecoverEquipmentProjectAtStartup()) { Shutdown(); return; }
+            try
+            {
+                _configuredTaskMachine = HostEquipmentSelection.IsConfiguredTaskMachine(_configurationStore, MachineId);
+            }
+            catch (Exception error)
+            {
+                MessageBox.Show("设备工程定义无法读取，未连接控制器。\n" + error.Message,
+                    "设备工程配置错误", MessageBoxButton.OK, MessageBoxImage.Error);
+                Shutdown();
+                return;
+            }
             _alarmContinuity = new AlarmContinuityStore(_configurationStore, MachineId);
             // 控制卡页面会先连接并可能应用参数，再通知 Host 创建 Runtime；记录必须先于页面和控制卡创建。
             _alarmContinuity.Open();
@@ -221,7 +234,14 @@ namespace MotionControl.Host.Wpf
                     MessageBoxButton.OK,
                     MessageBoxImage.Warning);
             }
-            _deviceVariableStore = CreateDeviceVariableStore();
+            try { _deviceVariableStore = CreateDeviceVariableStore(); }
+            catch (Exception error)
+            {
+                MessageBox.Show("设备变量配置无法读取，未补入示例变量或连接控制器。\n" + error.Message,
+                    "设备变量配置错误", MessageBoxButton.OK, MessageBoxImage.Error);
+                Shutdown();
+                return;
+            }
             var recoveryStore = new MachineRecoveryStore(_configurationStore, MachineId);
             _machineRecoveryCoordinator = new MachineRecoveryCoordinator(
                 recoveryStore,
@@ -238,6 +258,10 @@ namespace MotionControl.Host.Wpf
                     connection.VerifiedControllerPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "MotionControl.VirtualController.exe");
                     connection.VerifiedProjectSession = _savedControllerSession;
                 }
+                else if (_configuredTaskMachine && _cardConnection is VirtualAxisMappingCardConnection configuredSoftware)
+                {
+                    BindConfiguredProjectSoftwareController(configuredSoftware);
+                }
             }
             catch (Exception error)
             {
@@ -249,7 +273,7 @@ namespace MotionControl.Host.Wpf
                 _configurationStore,
                 MachineId,
                 _cardConnection);
-            _axisMappingPage.SetHardwareConfigurationReadOnly(_cardConnection is VirtualAxisMappingCardConnection);
+            _axisMappingPage.SetHardwareConfigurationReadOnly(_cardConnection is VirtualAxisMappingCardConnection && !_configuredTaskMachine);
             _axisMappingPage.PrepareCardDisconnectAsync = DisconnectMachineBeforeCardAsync;
             _axisMappingPage.ApplyConnectedConfigurationAsync = ApplyConnectedConfigurationAsync;
             _axisMappingPage.RequiresDisconnectedForAxisReconnect = true;
@@ -386,13 +410,16 @@ namespace MotionControl.Host.Wpf
                 : HostMotionCardBackendSelection.Create(_configurationStore, MachineId);
         }
 
-        /// <summary>复制首次部署的变量模板，并加载校验后的单机变量定义。</summary>
+        /// <summary>加载设备自己的变量；仅历史工程继续复制首次部署模板，通用任务工程缺文件时明确拒绝。</summary>
         private DeviceVariableStore CreateDeviceVariableStore()
         {
-            string templateDirectory = Path.Combine(
-                AppDomain.CurrentDomain.BaseDirectory,
-                "EquipmentTemplates");
-            _configurationStore.CopyMissingJsonFilesFromTemplate(MachineId, templateDirectory);
+            if (!HostEquipmentSelection.IsConfiguredTaskMachine(_configurationStore, MachineId))
+            {
+                string templateDirectory = Path.Combine(
+                    AppDomain.CurrentDomain.BaseDirectory,
+                    "EquipmentTemplates");
+                _configurationStore.CopyMissingJsonFilesFromTemplate(MachineId, templateDirectory);
+            }
 
             DeviceVariableConfigurationDocument document = _configurationStore.LoadJson<DeviceVariableConfigurationDocument>(
                 MachineId,
@@ -417,7 +444,7 @@ namespace MotionControl.Host.Wpf
             _recoveryWarningMessage = null;
         }
 
-        /// <summary>主窗口显示后按已保存的控制卡配置自动连接，不阻塞窗口创建。</summary>
+        /// <summary>主窗口显示后同步状态；通用任务工程保持离线，历史工程沿用保存的启动连接行为。</summary>
         private async void MainWindow_Loaded(object sender, RoutedEventArgs e)
         {
             if (_cardConnection is VirtualAxisMappingCardConnection)
@@ -428,6 +455,13 @@ namespace MotionControl.Host.Wpf
                 _softwareConnectionTimer.Tick += SoftwareConnectionTimer_Tick;
                 _softwareConnectionTimer.Start();
             }
+            await InitializeProjectControllerAsync();
+        }
+
+        /// <summary>只对历史工程执行启动连接；新建通用任务工程等待人员配置后主动连接。</summary>
+        private async Task InitializeProjectControllerAsync()
+        {
+            if (_configuredTaskMachine) return;
             if (_usingSavedSimulationProject)
             {
                 try
@@ -451,7 +485,9 @@ namespace MotionControl.Host.Wpf
         /// <summary>只有确认本程序的软件控制器后才允许默认仿真项目发起连接。</summary>
         private void BeforeSavedSimulationConnect()
         {
-            if (!_savedControllerReady) throw new InvalidOperationException("软件控制器身份尚未确认，请处理端口或程序后重新打开上位机。");
+            if (!_savedControllerReady) throw new InvalidOperationException(_configuredTaskMachine
+                ? "请先在设备工程页连接软件控制器，核对当前工程和控制器身份。"
+                : "软件控制器身份尚未确认，请处理端口或程序后重新打开上位机。");
             _savedControllerConnectionAttempted = true;
         }
 
@@ -607,13 +643,14 @@ namespace MotionControl.Host.Wpf
         {
             bool pendingCleanup = HasPendingMotionCardCleanup();
             if (_axisMappingPage != null)
-                _axisMappingPage.SetHardwareConfigurationReadOnly(_cardConnection is VirtualAxisMappingCardConnection || pendingCleanup);
+                _axisMappingPage.SetHardwareConfigurationReadOnly(
+                    _cardConnection is VirtualAxisMappingCardConnection && !_configuredTaskMachine || pendingCleanup);
             if (_ioMappingPage != null)
                 _ioMappingPage.IsEnabled = !pendingCleanup;
         }
 
-        /// <summary>同步连接状态；关窗断卡也须等待页面与运行时完成清理。</summary>
-        private async Task SynchronizeCardConnectionAsync()
+        /// <summary>在 Host 同步门内装配或清理运行时；关窗断卡也须等待本次清理完成。</summary>
+        private async Task SynchronizeCardConnectionCoreAsync()
         {
             if (_mainWindow == null)
             {
@@ -630,10 +667,13 @@ namespace MotionControl.Host.Wpf
             if (softwareController) _lastSoftwareConnectionStatus = _cardConnection.IsConnected;
             _mainWindow.SetMotionCardConnectionStatus(
                 _cardConnection.IsConnected,
-                _axisMappingPage.CardConnectionStatusMessage,
+                _equipmentProjectConnectionBusy
+                    ? (_cardConnection.IsConnected ? ProjectText("控制器已连接", "Controller connected") : ProjectText("未连接", "Disconnected"))
+                    : _axisMappingPage.CardConnectionStatusMessage,
                 softwareController);
             if (!_cardConnection.IsConnected)
             {
+                ClearSynchronizedRuntimeConnection();
                 _taskMonitorLauncher?.MarkControllerConnectionLost();
                 if (_taskMonitorLauncher != null)
                 {
@@ -685,6 +725,7 @@ namespace MotionControl.Host.Wpf
             MachineRuntime createdRuntime = null;
             try
             {
+                IMotionCardHostConnection connection = _cardConnection;
                 IMotionCard connectedCard = _cardConnection.ConnectedMotionCard;
                 if (connectedCard == null)
                 {
@@ -760,6 +801,8 @@ namespace MotionControl.Host.Wpf
                 createdRuntime.ConfigurePreparations(preparations);
                 AttachMachineStateLog(createdRuntime);
                 await createdRuntime.ConnectAsync(CancellationToken.None);
+                if (!IsCurrentConnectionNotification(connection, true, connectedCard, connectedLogicalIo))
+                    throw new InvalidOperationException("运行时装配期间控制器连接已变化，本次运行时未发布。");
 
                 _machineRuntime = createdRuntime;
                 if (!string.IsNullOrWhiteSpace(_alarmContinuity.BlockReason))
@@ -771,11 +814,15 @@ namespace MotionControl.Host.Wpf
                 RefreshManualDebugPages(createdRuntime, motionCards, connectedLogicalIo);
                 await _taskMonitorLauncher.SetMachineContextAsync(
                     createdRuntime, motionCards, connectedLogicalIo, _deviceVariableStore, preparations);
+                if (!IsCurrentConnectionNotification(connection, true, connectedCard, connectedLogicalIo))
+                    throw new InvalidOperationException("任务上下文装配期间控制器连接已变化，本次运行时未确认。");
                 // 任务上下文先就位，再让可见的设备准备页读取对应入口，避免误用上一会话。
                 _mainWindow.SetMachineRuntime(createdRuntime);
+                RememberSynchronizedRuntimeConnection(connection, connectedCard, connectedLogicalIo, createdRuntime);
             }
             catch (Exception error)
             {
+                ClearSynchronizedRuntimeConnection();
                 _alarmContinuity?.MarkUnconfirmed("运行时初始化未完成：" + error.Message);
                 if (createdRuntime != null)
                 {

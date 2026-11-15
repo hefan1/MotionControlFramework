@@ -19,6 +19,9 @@ namespace MotionControl.Host.Wpf
         /// <summary>设备定义名称，必须在 Host 已登记的定义中选择；例如 "Demo"。</summary>
         public string Definition { get; set; }
 
+        /// <summary>设备工程的显示名称，与选择已安装代码的 Definition 分开；旧工程可以不填写。</summary>
+        public string Name { get; set; }
+
         /// <summary>
         /// 本设备的执行入口："StationFlows" 表示 C# 工位流程，"TaskEngine" 表示图形化任务定义，
         /// "None" 表示只能手动调试。留空时按是否配置工位流程自动判断。

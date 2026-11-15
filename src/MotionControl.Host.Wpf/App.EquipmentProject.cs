@@ -65,8 +65,26 @@ namespace MotionControl.Host.Wpf
             page.SetLanguage(_mainWindow.CurrentLanguage);
             page.SetCurrentContextProvider(ReadEquipmentProjectContext);
             page.SetControllerDialogFactory(CreateControllerConfigurationDialog);
+            page.SetProjectOpenHandler(RequestOpenEquipmentProject, ValidateEquipmentProjectDestination);
+            page.SetProjectSaveHandler(SaveEquipmentProjectSnapshotAsync);
+            page.SetControllerOperations(ConnectEquipmentProjectControllerAsync, DisconnectEquipmentProjectControllerAsync,
+                ReadEquipmentProjectConnectionState, ReadEquipmentProjectResources, () => _mainWindow.ShowConfigurationPage("轴映射配置"));
             _mainWindow.LanguageChanged += (sender, args) => page.SetLanguage(_mainWindow.CurrentLanguage);
             return page;
+        }
+
+        /// <summary>将已提交配置保存为工程根目录下的快照；保留任务草稿和现场记录，不替页面提交编辑。</summary>
+        private async Task<string> SaveEquipmentProjectSnapshotAsync()
+        {
+            using (await AcquireEquipmentProjectApplyGateAsync())
+            {
+                if (_equipmentProjectRestartRequired) throw new InvalidOperationException(ProjectText("工程已变更，请重新打开后保存。", "Reopen the changed project before saving."));
+                string root = Directory.GetParent(_configurationStore.GetMachineDirectory(MachineId)).FullName;
+                string path = Path.Combine(root, MachineId + ".mcpkg.json");
+                MachineProjectPackageService service = GetEquipmentProjectService();
+                await Task.Run(() => service.Export(path));
+                return path;
+            }
         }
 
         /// <summary>同样限制导入包及就地候选，免得默认软件项目应用后无法正常启动。</summary>
@@ -109,7 +127,7 @@ namespace MotionControl.Host.Wpf
             else if (_cardConnection is ZMotionAxisMappingCardConnection) backend = "ZMotion";
             else if (_cardConnection is LeadshineAxisMappingCardConnection) backend = "Leadshine";
             else if (_cardConnection is GenAxisMappingCardConnection) backend = "GoogolGen";
-            return (MachineId, selection?.Definition,
+            return (MachineId, string.IsNullOrWhiteSpace(selection?.Name) ? selection?.Definition : selection.Name,
                 string.IsNullOrWhiteSpace(selection?.ExecutionOwner) ? "Automatic" : selection.ExecutionOwner, backend);
         }
 
@@ -137,6 +155,7 @@ namespace MotionControl.Host.Wpf
         /// <summary>读取当前门禁；调用方将任何未预期的读取异常转换为禁止应用。</summary>
         private string ReadEquipmentProjectApplyBlockedReason(bool applying)
         {
+            if (_equipmentProjectConnectionBusy) return ProjectText("控制器连接操作尚未完成。", "A controller connection operation is still in progress.");
             if (HasPendingMotionCardCleanup()) return ProjectText("控制卡原连接的清理尚未确认，请核查并重试断开。", "The previous controller session is not confirmed closed. Inspect it and retry disconnection.");
             if (_equipmentProjectRestartRequired) return ProjectText("设备工程已经变更，请先关闭并重新打开软件。", "Equipment project changed. Close and reopen the application.");
             if (_cardConnection == null || _mainWindow == null || _machineRecoveryCoordinator == null)
@@ -176,6 +195,24 @@ namespace MotionControl.Host.Wpf
         /// <summary>按主窗口语言显示工程应用的阻断原因。</summary>
         private string ProjectText(string chinese, string english)
         { return _mainWindow != null && string.Equals(_mainWindow.CurrentLanguage, "en-US", StringComparison.OrdinalIgnoreCase) ? english : chinese; }
+
+        /// <summary>从当前工程读取规模；工位包含尚未参与运行的草稿，轴只计算已命名映射。</summary>
+        private EquipmentProjectResources ReadEquipmentProjectResources()
+        {
+            var card = _configurationStore.LoadJson<MotionCardSettingsDocument>(MachineId, "HardwareConfig/MotionCards.json");
+            var axes = _configurationStore.LoadJson<AxisMappingConfigurationDocument>(MachineId, "HardwareConfig/AxisParameters.json");
+            var io = _configurationStore.LoadJson<IoMappingConfigurationDocument>(MachineId, "HardwareConfig/IoMapping.json");
+            var workspace = new MotionControl.TaskEngine.Editing.TaskWorkspaceStore(_configurationStore).Load(MachineId, true);
+            if (card == null || axes?.Axes == null || io?.DigitalInputs == null || io.DigitalOutputs == null || workspace?.Machine?.Stations == null)
+                throw new InvalidDataException("工程映射或工位配置不完整。");
+            return new EquipmentProjectResources
+            {
+                Capacity = card.AxisCount,
+                Axes = axes.Axes.Count(axis => axis != null && !string.IsNullOrWhiteSpace(axis.Name)),
+                Inputs = io.DigitalInputs.Count, Outputs = io.DigitalOutputs.Count,
+                Stations = workspace.Machine.Stations.Count
+            };
+        }
 
         /// <summary>与控制卡连接使用同一排他门，取得许可后页面再次检查设备状态。</summary>
         private Task<IDisposable> AcquireEquipmentProjectApplyGateAsync()
