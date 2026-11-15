@@ -14,36 +14,40 @@
    <TextBlock x:Name="StatusText" Foreground="#176BD0" TextWrapping="Wrap"/>
    <ScrollViewer x:Name="ChangeHistoryWarningScroll" Visibility="Collapsed" MaxHeight="80" VerticalScrollBarVisibility="Auto"><DockPanel><Button DockPanel.Dock="Right" Content="{DynamicResource 配置变更提示关闭}" Click="DismissHistoryWarning_Click"/><TextBlock x:Name="ChangeHistoryWarningText" TextWrapping="Wrap" Foreground="#A35D08"/></DockPanel></ScrollViewer>
   </StackPanel>
-  <Grid Grid.Row="2" Margin="0,10,0,0"><Grid.ColumnDefinitions><ColumnDefinition Width="0.9*" MinWidth="300"/><ColumnDefinition Width="12"/><ColumnDefinition Width="1.1*" MinWidth="340"/></Grid.ColumnDefinitions>
-   <Border Style="{StaticResource 内容边框}" Padding="12"><DockPanel>
+  <ScrollViewer Grid.Row="2" Margin="0,10,0,0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" SizeChanged="AlarmLayout_SizeChanged">
+  <Grid x:Name="AlarmLayout"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions><Grid.ColumnDefinitions><ColumnDefinition Width="0.9*" MinWidth="300"/><ColumnDefinition Width="12"/><ColumnDefinition Width="1.1*" MinWidth="340"/></Grid.ColumnDefinitions>
+   <Border Style="{StaticResource 内容边框}" Padding="12" VerticalAlignment="Top"><DockPanel>
     <TextBlock DockPanel.Dock="Top" Text="{DynamicResource 报警库列表标题}" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,12"/>
     <Border DockPanel.Dock="Top" Background="#F7F9FC" BorderBrush="#D8E2EE" BorderThickness="1" CornerRadius="5" Padding="8" Margin="0,0,0,10"><DockPanel>
+     <TextBlock x:Name="CatalogFilterStatus" DockPanel.Dock="Right" Margin="8,0,0,0" Foreground="#596B7D" TextWrapping="Wrap" VerticalAlignment="Center" FontSize="11" MaxWidth="220"/>
      <Button x:Name="ClearCatalogFilterButton" DockPanel.Dock="Right" Content="{DynamicResource 报警库列表清除}" Click="ClearCatalogFilter_Click" Margin="6,0,0,0"/>
      <TextBox x:Name="CatalogFilterBox" Tag="{DynamicResource 报警库列表搜索}" TextChanged="CatalogFilter_TextChanged"/>
     </DockPanel></Border>
-    <TextBlock x:Name="CatalogFilterStatus" DockPanel.Dock="Top" Margin="0,0,0,8" Foreground="#596B7D" TextWrapping="Wrap" FontSize="11"/>
-    <TextBlock x:Name="CatalogEmptyText" DockPanel.Dock="Top" Foreground="#596B7D" TextWrapping="Wrap"/>
-    <DataGrid x:Name="AlarmGrid" ItemsSource="{Binding Alarms}" SelectionChanged="AlarmGrid_SelectionChanged" AutoGenerateColumns="False" IsReadOnly="True" BorderThickness="0">
+    <TextBlock x:Name="CatalogEmptyText" DockPanel.Dock="Top" Foreground="#728399" TextAlignment="Center" TextWrapping="Wrap" Padding="16,28" Visibility="Collapsed"/>
+    <DataGrid x:Name="AlarmGrid" ItemsSource="{Binding Alarms}" SelectionChanged="AlarmGrid_SelectionChanged" AutoGenerateColumns="False" IsReadOnly="True" BorderThickness="0" MaxHeight="500" ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.HorizontalScrollBarVisibility="Auto">
      <DataGrid.Columns>
       <DataGridTextColumn Header="{DynamicResource 报警库代码}" Binding="{Binding Code}" Width="1.1*" ElementStyle="{StaticResource AlarmCatalogCode}"/>
       <DataGridTextColumn Header="{DynamicResource 报警库说明}" Binding="{Binding Message}" Width="1.7*" ElementStyle="{StaticResource AlarmCatalogCell}"/>
       <DataGridTemplateColumn Header="{DynamicResource 报警库类型}" Width="100"><DataGridTemplateColumn.CellTemplate><DataTemplate>
-       <Border Padding="5,3" CornerRadius="3" Background="#FFF0C7" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="6,0"><TextBlock FontSize="11" Foreground="#966823"><TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Text" Value="{DynamicResource 停机报警}"/><Style.Triggers><DataTrigger Binding="{Binding Kind}" Value="{x:Static alarms:MachineAlarmKind.NonStop}"><Setter Property="Text" Value="{DynamicResource 非停机报警}"/></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock></Border>
+       <Border Padding="5,3" CornerRadius="3" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="6,0"><Border.Style><Style TargetType="Border"><Setter Property="Background" Value="#FFF0C7"/><Style.Triggers><DataTrigger Binding="{Binding Kind}" Value="{x:Static alarms:MachineAlarmKind.NonStop}"><Setter Property="Background" Value="#E6F0FB"/></DataTrigger></Style.Triggers></Style></Border.Style><TextBlock FontSize="11"><TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Text" Value="{DynamicResource 停机报警}"/><Setter Property="Foreground" Value="#966823"/><Style.Triggers><DataTrigger Binding="{Binding Kind}" Value="{x:Static alarms:MachineAlarmKind.NonStop}"><Setter Property="Text" Value="{DynamicResource 非停机报警}"/><Setter Property="Foreground" Value="#2867A6"/></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock></Border>
       </DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
      </DataGrid.Columns>
     </DataGrid>
    </DockPanel></Border>
-   <Border Grid.Column="2" Style="{StaticResource 内容边框}" Padding="12"><DockPanel>
+   <Border x:Name="AlarmSettingsCard" Grid.Column="2" Style="{StaticResource 内容边框}" Padding="12" VerticalAlignment="Top"><DockPanel>
     <TextBlock DockPanel.Dock="Top" Text="{DynamicResource 报警库设置标题}" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,12"/>
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel>
-     <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="14"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-      <StackPanel><TextBlock Text="{DynamicResource 报警库代码}" Margin="0,0,0,4"/><TextBox x:Name="CodeBox" TextChanged="AlarmField_TextChanged"/></StackPanel>
-      <StackPanel Grid.Column="2"><TextBlock Text="{DynamicResource 报警库类型}" Margin="0,0,0,4"/><ComboBox x:Name="KindBox" SelectedValuePath="Tag" SelectionChanged="KindBox_SelectionChanged"><ComboBoxItem Tag="StopMachine" Content="{DynamicResource 停机报警}"/><ComboBoxItem Tag="NonStop" Content="{DynamicResource 非停机报警}"/></ComboBox></StackPanel>
-     </Grid>
-     <TextBlock Text="{DynamicResource 报警库说明}" Margin="0,12,0,4"/><TextBox x:Name="MessageTextBox" TextChanged="AlarmField_TextChanged"/>
-     <TextBlock Text="{DynamicResource 报警库代码提示}" Margin="0,8,0,8" Foreground="#596B7D" TextWrapping="Wrap" FontSize="11"/>
-     <TextBlock Text="{DynamicResource 报警库先检查}" Margin="0,8,0,4"/><TextBox x:Name="CheckGuidanceBox" TextChanged="AlarmField_TextChanged" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" MinHeight="76" VerticalContentAlignment="Top"/>
-     <TextBlock Text="{DynamicResource 报警库恢复步骤}" Margin="0,12,0,4"/><TextBox x:Name="RecoveryGuidanceBox" TextChanged="AlarmField_TextChanged" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" MinHeight="76" VerticalContentAlignment="Top"/>
+     <TextBlock x:Name="AlarmEditorEmpty" Text="{DynamicResource 报警库选择定义}" TextAlignment="Center" TextWrapping="Wrap" Foreground="#728399" Padding="16,28"/>
+     <StackPanel x:Name="AlarmEditorFields" Visibility="Collapsed">
+      <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="14"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+       <StackPanel><TextBlock Text="{DynamicResource 报警库代码}" Margin="0,0,0,4"/><TextBox x:Name="CodeBox" TextChanged="AlarmField_TextChanged"/></StackPanel>
+       <StackPanel Grid.Column="2"><TextBlock Text="{DynamicResource 报警库简短说明}" Margin="0,0,0,4"/><TextBox x:Name="MessageTextBox" TextChanged="AlarmField_TextChanged"/></StackPanel>
+       <StackPanel Grid.Row="1" Margin="0,12,0,0"><TextBlock Text="{DynamicResource 报警库类型}" Margin="0,0,0,4"/><ComboBox x:Name="KindBox" SelectedValuePath="Tag" SelectionChanged="KindBox_SelectionChanged"><ComboBoxItem Tag="StopMachine" Content="{DynamicResource 停机报警}"/><ComboBoxItem Tag="NonStop" Content="{DynamicResource 非停机报警}"/></ComboBox></StackPanel>
+       <TextBlock Grid.Row="1" Grid.Column="2" Text="{DynamicResource 报警库代码提示}" Margin="0,12,0,0" Foreground="#596B7D" TextWrapping="Wrap" FontSize="11"/>
+      </Grid>
+      <TextBlock Text="{DynamicResource 报警库先检查}" Margin="0,12,0,4"/><TextBox x:Name="CheckGuidanceBox" TextChanged="AlarmField_TextChanged" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" MinHeight="76" VerticalContentAlignment="Top"/>
+      <TextBlock Text="{DynamicResource 报警库恢复步骤}" Margin="0,12,0,4"/><TextBox x:Name="RecoveryGuidanceBox" TextChanged="AlarmField_TextChanged" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" MinHeight="76" VerticalContentAlignment="Top"/>
+     </StackPanel>
      <Expander Header="{DynamicResource 报警库搜索指导}" Margin="0,12,0,0"><StackPanel>
       <TextBlock Text="{DynamicResource 报警库搜索标签}"/>
       <DockPanel Margin="0,6"><Button DockPanel.Dock="Right" Content="{DynamicResource 报警库清除搜索}" Click="ClearSearch_Click"/><TextBox x:Name="SearchBox" TextChanged="Search_TextChanged"/></DockPanel>
@@ -55,7 +59,7 @@
      <TextBlock x:Name="SourceText" Foreground="#596B7D" TextWrapping="Wrap" Margin="0,12,0,0" FontSize="11"/>
     </StackPanel></ScrollViewer>
    </DockPanel></Border>
-  </Grid>
+  </Grid></ScrollViewer>
   <StackPanel Grid.Row="3" Margin="2,10,2,0"><TextBlock x:Name="SummaryText" Text="{DynamicResource 报警库运行语义}" Foreground="#596B7D" TextWrapping="Wrap" FontSize="11"/><TextBlock Text="{DynamicResource 报警库加载待核对}" Foreground="#596B7D" TextWrapping="Wrap" FontSize="11"/></StackPanel>
  </Grid>
 </UserControl>

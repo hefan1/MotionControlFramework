@@ -891,6 +891,10 @@ Current memory value: {4}. Saving definitions and writing runtime values are sep
     <sys:String x:Key="变量定义来源范围">Definition, source and range</sys:String>
     <sys:String x:Key="报警库列表标题">Alarm list</sys:String>
     <sys:String x:Key="报警库设置标题">Alarm settings</sys:String>
+    <sys:String x:Key="报警库选择定义">Select an alarm definition to edit.</sys:String>
+    <sys:String x:Key="报警库简短说明">Short description</sys:String>
+    <sys:String x:Key="报警库列表空目录">The alarm catalog is empty. Alarms from other equipment are not added automatically.</sys:String>
+    <sys:String x:Key="报警库列表无匹配">No matching alarms.</sys:String>
     <sys:String x:Key="报警库列表搜索">Search code or description</sys:String>
     <sys:String x:Key="报警库列表清除">Clear filter</sys:String>
     <sys:String x:Key="报警库隐藏草稿格式"> · Editing: {0} (hidden by filter)</sys:String>

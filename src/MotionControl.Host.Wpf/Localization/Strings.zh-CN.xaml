@@ -901,6 +901,10 @@
     <sys:String x:Key="变量定义来源范围">定义、来源与范围</sys:String>
     <sys:String x:Key="报警库列表标题">报警列表</sys:String>
     <sys:String x:Key="报警库设置标题">报警设置</sys:String>
+    <sys:String x:Key="报警库选择定义">选择报警定义进行编辑。</sys:String>
+    <sys:String x:Key="报警库简短说明">简短说明</sys:String>
+    <sys:String x:Key="报警库列表空目录">当前报警库为空；不会自动填入其他设备的报警。</sys:String>
+    <sys:String x:Key="报警库列表无匹配">没有匹配的报警。</sys:String>
     <sys:String x:Key="报警库列表搜索">搜索报警代码或说明</sys:String>
     <sys:String x:Key="报警库列表清除">清除筛选</sys:String>
     <sys:String x:Key="报警库隐藏草稿格式"> · 当前编辑：{0}（已被筛选隐藏）</sys:String>

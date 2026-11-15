@@ -261,6 +261,8 @@ namespace MotionControl.Host.Wpf.Configuration
             try
             {
                 bool hasAlarm = SelectedAlarm != null;
+                AlarmEditorFields.Visibility = hasAlarm ? Visibility.Visible : Visibility.Collapsed;
+                AlarmEditorEmpty.Visibility = hasAlarm ? Visibility.Collapsed : Visibility.Visible;
                 CodeBox.IsEnabled = MessageTextBox.IsEnabled = KindBox.IsEnabled = hasAlarm;
                 CheckGuidanceBox.IsEnabled = RecoveryGuidanceBox.IsEnabled = hasAlarm;
                 CodeBox.Text = SelectedAlarm?.Code ?? string.Empty;
@@ -375,6 +377,10 @@ namespace MotionControl.Host.Wpf.Configuration
                 int count = Alarms.Count(alarm => matches(alarm));
                 CatalogFilterStatus.Text = count + " / " + Alarms.Count
                     + (SelectedAlarm != null && !matches(SelectedAlarm) ? string.Format(T("报警库隐藏草稿格式"), CodeBox.Text) : string.Empty);
+                AlarmGrid.Visibility = count == 0 ? Visibility.Collapsed : Visibility.Visible;
+                CatalogEmptyText.Visibility = count == 0 ? Visibility.Visible : Visibility.Collapsed;
+                CatalogEmptyText.SetResourceReference(TextBlock.TextProperty, !_catalogLoaded ? "报警库目录未知"
+                    : Alarms.Count == 0 ? "报警库列表空目录" : "报警库列表无匹配");
             }
             finally { _filteringCatalog = false; }
         }
@@ -412,9 +418,22 @@ namespace MotionControl.Host.Wpf.Configuration
             if (SearchResults == null || Alarms == null) return;
             SearchCountText.Text = string.Format(T("报警库搜索数量"), SearchResults.Items.Count, Alarms.Count);
             RefreshSearchGuidance();
-            CatalogEmptyText.Text = !_catalogLoaded ? T("报警库目录未知") : Alarms.Count == 0 ? T("报警库空目录") : string.Empty;
             SearchEmptyText.Text = _catalogLoaded && Alarms.Count > 0 && SearchResults.Items.Count == 0 ? T("报警库搜索无匹配") : string.Empty;
             RefreshCatalogFilter();
+        }
+
+        /// <summary>内容区较窄时将设置卡移至列表下方，宽屏保持左右排列。</summary>
+        private void AlarmLayout_SizeChanged(object sender, SizeChangedEventArgs e)
+        {
+            if (AlarmLayout == null || AlarmSettingsCard == null) return;
+            bool narrow = e.NewSize.Width < 720;
+            AlarmLayout.ColumnDefinitions[0].MinWidth = narrow ? 0 : 300;
+            AlarmLayout.ColumnDefinitions[1].Width = new GridLength(narrow ? 0 : 12);
+            AlarmLayout.ColumnDefinitions[2].MinWidth = narrow ? 0 : 340;
+            AlarmLayout.ColumnDefinitions[2].Width = narrow ? new GridLength(0) : new GridLength(1.1, GridUnitType.Star);
+            Grid.SetColumn(AlarmSettingsCard, narrow ? 0 : 2);
+            Grid.SetRow(AlarmSettingsCard, narrow ? 1 : 0);
+            AlarmSettingsCard.Margin = narrow ? new Thickness(0, 12, 0, 0) : new Thickness(0);
         }
 
         /// <summary>只展示选中搜索副本包含的实际指导，缺少时明确未配置。</summary>
