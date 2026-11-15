@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using Microsoft.Win32;
 using MotionControl.EquipmentProjects;
+using MotionControl.Framework.Runtime.Configuration;
 
 namespace MotionControl.Host.Wpf.Configuration
 {
@@ -17,6 +18,14 @@ namespace MotionControl.Host.Wpf.Configuration
         private string _createdProjectFile;
         /// <summary>保存当前已提交配置的工程快照，不替各配置页提交尚未保存的编辑。</summary>
         private Func<Task<string>> _saveProject;
+        /// <summary>创建绑定到独立目标目录的正式工程包校验服务。</summary>
+        private Func<MachineConfigurationStore, MachineProjectPackageService> _createImportedProjectService;
+
+        /// <summary>由 Host 提供已安装设备和控制卡能力，不读取当前工程配置作为新工程候选。</summary>
+        internal void SetImportedProjectServiceFactory(Func<MachineConfigurationStore, MachineProjectPackageService> factory)
+        {
+            _createImportedProjectService = factory;
+        }
 
         /// <summary>接入 Host 的当前工程保存路径，页面不自行猜测设备配置目录。</summary>
         internal void SetProjectSaveHandler(Func<Task<string>> saveProject)

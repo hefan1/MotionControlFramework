@@ -205,6 +205,7 @@ namespace MotionControl.MachineProject.Checks
                 CheckControllerCandidate(store, temporary);
                 CheckBlankProjectCreation(temporary);
                 CheckInitialProjectLoad(temporary);
+                CheckImportedProject(temporary);
                 if (args.Length == 1) CheckExistingSample(args[0], temporary);
                 Console.WriteLine("设备工程包：跨设备导入、引用、保护记录、回滚、变更及损坏检查通过。");
                 return 0;

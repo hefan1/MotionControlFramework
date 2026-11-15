@@ -66,11 +66,23 @@ namespace MotionControl.Host.Wpf
             page.SetCurrentContextProvider(ReadEquipmentProjectContext);
             page.SetControllerDialogFactory(CreateControllerConfigurationDialog);
             page.SetProjectOpenHandler(RequestOpenEquipmentProject, ValidateEquipmentProjectDestination);
+            page.SetImportedProjectServiceFactory(CreateImportedEquipmentProjectService);
             page.SetProjectSaveHandler(SaveEquipmentProjectSnapshotAsync);
             page.SetControllerOperations(ConnectEquipmentProjectControllerAsync, DisconnectEquipmentProjectControllerAsync,
                 ReadEquipmentProjectConnectionState, ReadEquipmentProjectResources, () => _mainWindow.ShowConfigurationPage("轴映射配置"));
             _mainWindow.LanguageChanged += (sender, args) => page.SetLanguage(_mainWindow.CurrentLanguage);
             return page;
+        }
+
+        /// <summary>按导入目标和已安装的设备与控制卡能力检查新工程，不复用当前工程的配置目录。</summary>
+        private MachineProjectPackageService CreateImportedEquipmentProjectService(MachineConfigurationStore store)
+        {
+            return new MachineProjectPackageService(store, MachineProjectCreationService.DefaultMachineId,
+                HostEquipmentSelection.SupportedDefinitions, HostMotionCardBackendSelection.SupportedBackends,
+                HostEquipmentSelection.EquipmentProjectParameterPaths,
+                selection => HostEquipmentProjectCardValidation.Validate(selection, store, MachineProjectCreationService.DefaultMachineId),
+                MotionControl.TaskEngine.MachineDevice.MachineTaskDevice.ExecutionCapabilities,
+                HostEquipmentProjectCardValidation.ValidateBackendConfiguration);
         }
 
         /// <summary>将已提交配置保存为工程根目录下的快照；保留任务草稿和现场记录，不替页面提交编辑。</summary>
@@ -142,6 +154,13 @@ namespace MotionControl.Host.Wpf
             }
         }
 
+        /// <summary>准备配置独立写入，沿用已断连、会话停止及恢复门禁，可保留其他任务草稿。</summary>
+        private string GetPreparationUpdateBlockedReason()
+        {
+            try { return ReadEquipmentProjectApplyBlockedReasonCore(false, true); }
+            catch (Exception error) { return ProjectText("无法确认准备配置更新条件：", "Cannot verify preparation update conditions: ") + error.Message; }
+        }
+
         /// <summary>原控制卡连接清理未确认时阻止工程、任务应用和关窗。</summary>
         private bool HasPendingMotionCardCleanup()
         {
@@ -155,6 +174,12 @@ namespace MotionControl.Host.Wpf
 
         /// <summary>读取当前门禁；调用方将任何未预期的读取异常转换为禁止应用。</summary>
         private string ReadEquipmentProjectApplyBlockedReason(bool applying)
+        {
+            return ReadEquipmentProjectApplyBlockedReasonCore(applying, false);
+        }
+
+        /// <summary>设备工程与准备配置共用状态门禁，并按调用方决定是否保留任务草稿。</summary>
+        private string ReadEquipmentProjectApplyBlockedReasonCore(bool applying, bool keepTaskDraft)
         {
             if (_equipmentProjectConnectionBusy) return ProjectText("控制器连接操作尚未完成。", "A controller connection operation is still in progress.");
             if (HasPendingMotionCardCleanup()) return ProjectText("控制卡原连接的清理尚未确认，请核查并重试断开。", "The previous controller session is not confirmed closed. Inspect it and retry disconnection.");
@@ -186,7 +211,7 @@ namespace MotionControl.Host.Wpf
                 return ProjectText("设备动作、清料或资源状态尚未确认，不能应用工程。", "Equipment motion, clearing or resources are not confirmed.");
             string recovery = _machineRecoveryCoordinator.GetAutomaticStartBlockReason(_machineRuntime);
             if (!string.IsNullOrWhiteSpace(recovery)) return ProjectText("设备恢复状态待确认，不能应用工程：", "Recovery status requires inspection: ") + recovery;
-            if (_taskConfigurationPage != null && _taskConfigurationPage.HasUnsavedChanges)
+            if (!keepTaskDraft && _taskConfigurationPage != null && _taskConfigurationPage.HasUnsavedChanges)
                 return ProjectText("任务配置有未保存的编辑，请先保存草稿。", "Task changes are not saved. Save the draft first.");
             if (_alarmCatalogPage != null && _alarmCatalogPage.HasUnsavedChanges)
                 return ProjectText("报警库有未保存的编辑，请先保存。", "Alarm changes are not saved. Save them first.");

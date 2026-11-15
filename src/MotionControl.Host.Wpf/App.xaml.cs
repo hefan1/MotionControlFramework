@@ -325,6 +325,7 @@ namespace MotionControl.Host.Wpf
                 IsTaskEngineOwner,
                 MotionControl.TaskEngine.MachineDevice.MachineTaskDevice.ExecutionCapabilities);
             _taskConfigurationPage.SetCurrentTaskSessionProvider(() => _taskMonitorLauncher.CurrentPublishedTaskSession);
+            _taskConfigurationPage.SetPreparationUpdateGuard(GetPreparationUpdateBlockedReason, AcquireEquipmentProjectApplyGateAsync);
             _taskConfigurationPage.ReferenceRequested += TaskEditorReferenceRequested;
             _taskConfigurationPage.CurrentFlowRequested += (sender, args) =>
             {

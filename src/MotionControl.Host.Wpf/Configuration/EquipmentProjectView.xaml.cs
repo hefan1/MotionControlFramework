@@ -102,6 +102,8 @@ namespace MotionControl.Host.Wpf.Configuration
                 ? string.Empty
                 : T("当前工程摘要读取失败：", "Could not read the project context: ") + _currentContextError;
             CurrentContextNote.Visibility = _currentContextError == null ? Visibility.Collapsed : Visibility.Visible;
+            // 标题只显示已读取的当前工程身份；读取失败时不沿用旧设备信息。
+            (Window.GetWindow(this) as MainWindow)?.UpdateEquipmentProjectHeader(this, _currentEquipmentName, _currentMachineId);
         }
 
         /// <summary>创建页面；文件操作不连接控制器、不发送运动命令。</summary>
@@ -206,28 +208,46 @@ namespace MotionControl.Host.Wpf.Configuration
             finally { host?.SetEquipmentProjectNavigationBusy(false); _busy = false; UpdateButtons(); }
         }
 
-        /// <summary>只读取并验证所选工程，预览阶段不覆盖当前配置。</summary>
+        /// <summary>将已导出的正式工程包登记为独立设备，再请求正常关闭并打开新工程。</summary>
         private async void Import_Click(object sender, RoutedEventArgs e)
         {
             if (_busy || _restartRequired) return;
+            if (_openProject == null || _createImportedProjectService == null)
+            {
+                ShowStatus(T("当前未接入独立设备导入入口。", "The independent equipment import service is unavailable."), true);
+                return;
+            }
+            string blocked = _getApplyBlockedReason(false);
+            if (!string.IsNullOrWhiteSpace(blocked)) { ShowStatus(blocked, true); return; }
             var picker = new OpenFileDialog { Filter = T("设备工程包|*.mcpkg.json|JSON 文件|*.json|所有文件|*.*", "Equipment project|*.mcpkg.json|JSON files|*.json|All files|*.*"), Multiselect = false };
             if (picker.ShowDialog(Window.GetWindow(this)) != true) return;
-            _preview = null; _busy = true; UpdateButtons();
-            PreviewSummary.Text = T("正在读取并检查工程文件…", "Reading and validating the project file…");
+            _busy = true; UpdateButtons();
+            MachineProjectCreationResult imported = null;
             try
             {
-                _preview = await Task.Run(() => _service.Preview(picker.FileName));
-                RenderPreview(); DetailsTabs.SelectedItem = PreviewTab;
-                ShowStatus(T("预览完成，请核对内容与差异后再应用。", "Review the content and differences before applying."), false);
+                using (await _acquireApplyGate())
+                {
+                    blocked = _getApplyBlockedReason(false);
+                    if (!string.IsNullOrWhiteSpace(blocked)) throw new InvalidOperationException(blocked);
+                    string projectsDirectory = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                        "MotionControlFramework", "EquipmentProjects");
+                    System.IO.Directory.CreateDirectory(projectsDirectory);
+                    imported = await Task.Run(() => new MachineProjectCreationService().Import(picker.FileName,
+                        projectsDirectory, _createImportedProjectService,
+                        destination => Dispatcher.Invoke(() => _validateProjectDestination(destination))));
+                    _createdProjectFile = imported.ProjectFilePath;
+                    CreatedProjectPanel.Visibility = Visibility.Visible;
+                    CreatedProjectSummary.Text = T("设备工程已导入：", "Equipment project imported: ") + imported.MachineName;
+                    CreatedProjectPath.Text = imported.ProjectFilePath;
+                    ShowStatus(T("设备配置已导入。", "Equipment configuration imported."), false);
+                }
             }
             catch (Exception error)
             {
-                PreviewText.Text = string.Empty;
-                PreviewFilePicker.ItemsSource = null; CurrentFileText.Text = string.Empty; IncomingFileText.Text = string.Empty;
-                PreviewSummary.Text = T("未取得有效预览。", "No valid preview available.");
-                ShowStatus(T("工程检查失败：", "Project validation failed: ") + error.Message, true);
+                ShowStatus(T("导入设备失败：", "Equipment import failed: ") + error.Message, true);
             }
             finally { _busy = false; UpdateButtons(); }
+            if (imported != null && IsVisible) OpenProjectFile(imported.ProjectFilePath, true);
         }
 
         /// <summary>显示服务返回的工程差异；选择未变化时也刷新文件说明语言，不向文件写入内容。</summary>
