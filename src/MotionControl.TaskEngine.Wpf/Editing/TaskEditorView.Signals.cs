@@ -99,7 +99,11 @@ namespace MotionControl.TaskEngine.Wpf.Editing
                 AddField("TypeNote", "变量类型", new TextBlock());
                 UpdateVariableType(false); choice.SelectionChanged += VariableChanged; AddReference("设备变量", "@Variable");
             }
-            else if (_selected is DelayNode delay) AddField("Milliseconds", "延时(ms)", TaskEditingUi.Text(delay.Milliseconds.ToString()));
+            else if (_selected is DelayNode delay)
+            {
+                AddField("Milliseconds", "延时(ms)", TaskEditingUi.Text(delay.Milliseconds.ToString()));
+                AddTimeoutAlarmField(delay.TimeoutAlarmCodes);
+            }
         }
 
         /// <summary>并排设置等待对象和期望状态，读取时沿用原字段键。</summary>
@@ -222,7 +226,11 @@ namespace MotionControl.TaskEngine.Wpf.Editing
                 variable.VariableName = ((ComboBox)_fields["Variable"]).SelectedItem as string ?? "";
                 variable.Value = value;
             }
-            else if (_selected is DelayNode delay) delay.Milliseconds = TaskEditingUi.Integer((TextBox)_fields["Milliseconds"], "延时(ms)");
+            else if (_selected is DelayNode delay)
+            {
+                delay.Milliseconds = TaskEditingUi.Integer((TextBox)_fields["Milliseconds"], "延时(ms)");
+                delay.TimeoutAlarmCodes = ((TaskAlarmSelector)_fields["TimeoutAlarms"]).SelectedCodes.ToList();
+            }
         }
     }
 }

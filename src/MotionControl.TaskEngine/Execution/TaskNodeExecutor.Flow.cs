@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using MotionControl.Framework.Contracts.Alarms;
@@ -77,23 +78,46 @@ namespace MotionControl.TaskEngine.Execution
         }
 
         /// <summary>延时使用活动时间，暂停期间不消耗等待时间。</summary>
-        private async Task DelayAsync(TaskExecutionScope scope, int milliseconds)
+        private async Task DelayAsync(TaskExecutionScope scope, DelayNode node)
         {
+            int milliseconds = node.Milliseconds;
             double end = _run.ActiveMilliseconds + milliseconds;
             bool complete = false;
+            bool timeoutReportedThisAttempt = false;
             while (!complete)
             {
-                await scope.StepAsync(() =>
+                try
                 {
-                    complete = _run.ActiveMilliseconds >= end;
-                    double remaining = Math.Max(0, end - _run.ActiveMilliseconds);
-                    RecordWait(scope, StationWaitKind.Delay, "delay.active_time", "工艺延时", new[] {
-                        new TaskObservedValue(scope.Node.Name, milliseconds.ToString(CultureInfo.InvariantCulture),
-                            Math.Max(0, milliseconds - remaining).ToString("0.###", CultureInfo.InvariantCulture), complete,
-                            StationObjectKind.Step, scope.Node.Id, StationValueQuality.Good, "ms") }, complete, remaining);
-                    _run.Report(scope, TaskNodeState.Waiting, "等待工艺延时 " + milliseconds + " ms。");
-                }).ConfigureAwait(false);
+                    await scope.StepAsync(() =>
+                    {
+                        complete = _run.ActiveMilliseconds >= end;
+                        double remaining = Math.Max(0, end - _run.ActiveMilliseconds);
+                        RecordWait(scope, StationWaitKind.Delay, "delay.active_time", "工艺延时", new[] {
+                            new TaskObservedValue(scope.Node.Name, milliseconds.ToString(CultureInfo.InvariantCulture),
+                                Math.Max(0, milliseconds - remaining).ToString("0.###", CultureInfo.InvariantCulture), complete,
+                                StationObjectKind.Step, scope.Node.Id, StationValueQuality.Good, "ms") }, complete, remaining);
+                        _run.Report(scope, TaskNodeState.Waiting, "等待工艺延时 " + milliseconds + " ms。");
+                    }).ConfigureAwait(false);
+                }
+                catch (TaskExecutionException error) when (!timeoutReportedThisAttempt
+                    && node.TimeoutAlarmCodes != null && node.TimeoutAlarmCodes.Any()
+                    && error.NodeId == scope.Node.Id && scope.IsOwnTimeoutOwnerExpired
+                    && error.InnerException is TimeoutException)
+                {
+                    string detail = "工艺延时达到超时时限 " + node.TimeoutMs + " ms。";
+                    bool stopRequired = ReportTimeoutAlarms(scope, node.TimeoutAlarmCodes, detail);
+                    timeoutReportedThisAttempt = true;
+                    scope.TimeoutAlarmsReported = true;
+                    if (stopRequired) throw;
+                    scope.IgnoreOwnTimeout();
+                    scope.CompleteFailureHandoff();
+                }
                 if (!complete) await scope.NextPollAsync().ConfigureAwait(false);
+            }
+            if (scope.TimeoutAlarmsReported)
+            {
+                ClearTimeoutAlarms(scope, node.TimeoutAlarmCodes, "工艺延时已完成。");
+                scope.TimeoutAlarmsReported = false;
             }
         }
 

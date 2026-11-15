@@ -13,6 +13,40 @@ namespace MotionControl.TaskEngine.Checks
     /// <summary>任务等待超时的多报警和工位并行处理检查。</summary>
     internal static partial class MachineChecks
     {
+        /// <summary>仅节点自身超时上报配置的报警；父级超时不得伪装为延时报警。</summary>
+        private static async Task DelayTimeoutAlarm()
+        {
+            var delay = new DelayNode { Id = "delay", Name = "工艺延时", Milliseconds = 100, TimeoutMs = 100,
+                TimeoutAlarmCodes = { "DEMO_SENSOR_TIMEOUT" } };
+            var task = TaskDefinition("DelayTimeout", delay);
+            task.Root.TimeoutMs = 2000;
+            var machine = Machine(Device(), new[] { task }, Station("delay-station", task.TaskId, StationTaskMode.Once));
+            machine.Reset(); machine.Start();
+            await Until(() => machine.GetSnapshot().State == TaskMachineState.Faulted, "延时超时没有锁存停机。");
+            CheckAssert.True(machine.AlarmService.Alarms.Any(alarm => alarm.Definition.Code == "DEMO_SENSOR_TIMEOUT"),
+                "延时自身超时没有上报指定报警。");
+
+            var child = new DelayNode { Id = "child", Name = "长延时", Milliseconds = 500, TimeoutMs = 1000,
+                TimeoutAlarmCodes = { "DEMO_SENSOR_TIMEOUT" } };
+            var parentTask = TaskDefinition("ParentDelayTimeout", child);
+            parentTask.Root.TimeoutMs = 100;
+            var parentMachine = Machine(Device(), new[] { parentTask }, Station("parent-station", parentTask.TaskId, StationTaskMode.Once));
+            parentMachine.Reset(); parentMachine.Start();
+            await Until(() => parentMachine.GetSnapshot().State == TaskMachineState.Faulted, "父节点超时没有报告故障。");
+            CheckAssert.True(parentMachine.AlarmService.Alarms.Count == 0, "父节点超时触发了子延时报警。");
+
+            var cancellable = new DelayNode { Id = "cancel-delay", Name = "待取消延时", Milliseconds = 2000,
+                TimeoutMs = 3000, TimeoutAlarmCodes = { "DEMO_SENSOR_TIMEOUT" } };
+            var cancelTask = TaskDefinition("CancelDelay", cancellable);
+            cancelTask.Root.TimeoutMs = 5000;
+            var cancelMachine = Machine(Device(), new[] { cancelTask }, Station("cancel-station", cancelTask.TaskId, StationTaskMode.Once));
+            cancelMachine.Reset(); cancelMachine.Start();
+            await Until(() => State(cancelMachine, "cancel-station").Run?.Nodes.Any(node => node.NodeId == "cancel-delay"
+                && node.State == TaskNodeState.Waiting) == true, "未进入待取消延时。");
+            await Wait(cancelMachine.CloseAsync());
+            CheckAssert.True(cancelMachine.AlarmService.Alarms.Count == 0, "取消延时错误触发了超时报警。");
+        }
+
         /// <summary>同一超时原子上报停机与非停机报警，复位后从等待节点继续。</summary>
         private static async Task LinkedTimeoutAlarms()
         {

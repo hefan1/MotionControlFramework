@@ -84,7 +84,10 @@ namespace MotionControl.TaskEngine.Projection
             {
                 case SequenceNode _:
                 case ParallelGroupNode _:
-                case DelayNode _: break;
+                    break;
+                case DelayNode delay:
+                    ListRefs("TimeoutAlarmCodes", "Alarm", delay.TimeoutAlarmCodes);
+                    break;
                 case ConditionBranchNode branch:
                     Condition("Condition", branch.Condition);
                     if (branch.WhenFalseAlarmCodes != null) ListRefs("WhenFalseAlarmCodes", "Alarm", branch.WhenFalseAlarmCodes);

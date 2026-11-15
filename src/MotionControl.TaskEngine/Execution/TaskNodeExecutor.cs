@@ -119,7 +119,7 @@ namespace MotionControl.TaskEngine.Execution
             else if (node is ResourceScopeNode resources) await ResourceScopeAsync(scope, resources).ConfigureAwait(false);
             else if (node is CallTaskNode call)
                 await ExecuteAsync(call.TaskId, _library[call.TaskId].Root, scope, scope.Token).ConfigureAwait(false);
-            else if (node is DelayNode delay) await DelayAsync(scope, delay.Milliseconds).ConfigureAwait(false);
+            else if (node is DelayNode delay) await DelayAsync(scope, delay).ConfigureAwait(false);
             else if (node is WaitInputNode input) await WaitInputAsync(scope, input).ConfigureAwait(false);
             else if (node is WaitOutputNode outputWait) await WaitOutputAsync(scope, outputWait).ConfigureAwait(false);
             else if (node is WaitAxisPositionNode axisWait) await WaitAxisPositionAsync(scope, axisWait).ConfigureAwait(false);

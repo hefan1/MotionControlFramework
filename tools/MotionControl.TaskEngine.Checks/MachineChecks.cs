@@ -36,6 +36,7 @@ namespace MotionControl.TaskEngine.Checks
                 { "输出等待超时复位后重新读回", OutputWaitTimeoutRecovery },
                 { "输出读回错误不放行", OutputWaitReadFailure },
                 { "混合级别超时报警批量上报并等待整机复位", LinkedTimeoutAlarms },
+                { "延时节点超时报警及父级超时隔离", DelayTimeoutAlarm },
                 { "非停机超时保留运行并允许其他工位生产", NonStopTimeoutContinuesProduction },
                 { "并行条件共享报警时分别恢复", ParallelConditionsShareAlarm },
                 { "上层超时可能先于等待步骤报警", ParentDeadlineCanPreemptWaitAlarm },

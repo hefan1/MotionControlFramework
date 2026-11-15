@@ -243,6 +243,13 @@ namespace MotionControl.TaskEngine.Checks
             sample.VariableName = "Missing";
             CheckAssert.HasError(Validate(sample), "目标设备变量不存在");
             CheckAssert.HasError(Validate(new DelayNode { Id = "delay", Name = "错误时间", Milliseconds = 101, TimeoutMs = 100 }), "延时须");
+            var delay = new DelayNode { Id = "delay", Name = "延时", Milliseconds = 50, TimeoutMs = 100,
+                TimeoutAlarmCodes = new List<string> { "DEMO_SENSOR_TIMEOUT" } };
+            CheckAssert.NoErrors(Validate(delay));
+            delay.TimeoutAlarmCodes = new List<string> { "UNKNOWN_DELAY_ALARM" };
+            CheckAssert.HasError(Validate(delay), "UNKNOWN_DELAY_ALARM");
+            delay.TimeoutAlarmCodes.Clear();
+            CheckAssert.NoErrors(Validate(delay));
             CheckAssert.HasError(Validate(new AxisCommandNode { Id = "stop", Name = "未指定停止方式", AxisName = "X", Command = TaskAxisCommand.Stop }), "停止方式");
         }
 

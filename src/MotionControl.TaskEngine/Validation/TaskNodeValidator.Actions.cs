@@ -140,6 +140,7 @@ namespace MotionControl.TaskEngine.Validation
             {
                 if (delay.Milliseconds <= 0 || delay.Milliseconds > delay.TimeoutMs)
                     Error(node, path + ".milliseconds", "延时须大于零且不超过节点总时限。");
+                CheckAlarmReferences(delay.TimeoutAlarmCodes, node, path + ".timeoutAlarmCodes");
             }
             else if (node is WaitConditionNode wait)
             {
