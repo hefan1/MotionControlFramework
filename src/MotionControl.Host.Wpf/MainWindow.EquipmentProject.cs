@@ -15,6 +15,13 @@ namespace MotionControl.Host.Wpf
         /// <summary>启动、暂停、停止或复位命令尚在执行时不能应用工程。</summary>
         internal bool HasMachineCommandInProgress { get { return _isMachineCommandRunning || _isResetting; } }
 
+        /// <summary>新建工程重开后从设备工程开始配置，不保留上一进程的返回入口。</summary>
+        internal void ShowEquipmentProject()
+        {
+            ClearOperationReturnTarget();
+            NavigateToRelatedPage("设备工程", "Settings");
+        }
+
         /// <summary>只在设置分区选择设备工程时创建并显示该页。</summary>
         private bool TryShowEquipmentProjectPage()
         {

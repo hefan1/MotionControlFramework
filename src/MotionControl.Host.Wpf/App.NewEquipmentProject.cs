@@ -8,13 +8,17 @@ namespace MotionControl.Host.Wpf
 {
     public partial class App
     {
+        /// <summary>新建或导入后重开时的单次导航参数；只选择设备工程页，不改变设备状态。</summary>
+        private const string EquipmentProjectPageOption = "--show-equipment-project";
         /// <summary>本次明确选择的新工程根目录；正常关闭成功前不能启动另一 Host。</summary>
         private string _pendingEquipmentProjectRoot;
+        /// <summary>本次正常重开后是否显示设备工程页；普通打开保留设备总览。</summary>
+        private bool _pendingShowEquipmentProject;
         /// <summary>主窗口所有正常退出检查已完成，允许在释放进程锁后打开新工程。</summary>
         private bool _equipmentProjectOpenApproved;
 
-        /// <summary>检查新工程入口及当前设备状态，再申请正常关闭；不修改全局默认工程。</summary>
-        private void RequestOpenEquipmentProject(string projectFile)
+        /// <summary>检查新工程入口及当前设备状态，再申请正常关闭；新建或导入可指定重开后进入设备工程，不修改全局默认工程。</summary>
+        private void RequestOpenEquipmentProject(string projectFile, bool showEquipmentProject)
         {
             string root = MachineProjectCreationService.ReadProjectRoot(projectFile);
             string currentRoot = Directory.GetParent(_configurationStore.GetMachineDirectory(MachineId)).FullName;
@@ -32,6 +36,7 @@ namespace MotionControl.Host.Wpf
             reason = GetEquipmentProjectApplyBlockedReason(false);
             if (!string.IsNullOrWhiteSpace(reason)) throw new InvalidOperationException(reason);
             _pendingEquipmentProjectRoot = root;
+            _pendingShowEquipmentProject = showEquipmentProject;
             _equipmentProjectOpenApproved = false;
             try { _mainWindow.Close(); }
             catch { CancelEquipmentProjectOpen(); throw; }
@@ -58,6 +63,7 @@ namespace MotionControl.Host.Wpf
         private void CancelEquipmentProjectOpen()
         {
             _pendingEquipmentProjectRoot = null;
+            _pendingShowEquipmentProject = false;
             _equipmentProjectOpenApproved = false;
         }
 
@@ -70,7 +76,8 @@ namespace MotionControl.Host.Wpf
                 Process.Start(new ProcessStartInfo
                 {
                     FileName = Process.GetCurrentProcess().MainModule.FileName,
-                    Arguments = "--simulation-config-root \"" + _pendingEquipmentProjectRoot + "\"",
+                    Arguments = "--simulation-config-root \"" + _pendingEquipmentProjectRoot + "\""
+                        + (_pendingShowEquipmentProject ? " " + EquipmentProjectPageOption : string.Empty),
                     UseShellExecute = false
                 });
             }

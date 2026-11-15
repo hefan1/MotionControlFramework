@@ -18,7 +18,7 @@ namespace MotionControl.Host.Wpf.Configuration
         private bool _historyDetached;
 
         /// <summary>在现有工程门内执行一次 Apply；原服务结果、重启锁和历史写入分别反馈。</summary>
-        private async Task ApplyAndReportAsync(MachineProjectPreview preview)
+        private async Task ApplyAndReportAsync(MachineProjectPreview preview, bool initialLoad)
         {
             string backup = null;
             Exception applyError = null;
@@ -28,11 +28,12 @@ namespace MotionControl.Host.Wpf.Configuration
             {
                 try
                 {
-                    backup = _service.Apply(preview, () => Dispatcher.Invoke(() =>
+                    Func<bool> canApply = () => Dispatcher.Invoke(() =>
                     {
                         gateReason = _getApplyBlockedReason(true);
                         return string.IsNullOrWhiteSpace(gateReason);
-                    }));
+                    });
+                    backup = initialLoad ? _service.ApplyInitialLoad(preview, canApply) : _service.Apply(preview, canApply);
                 }
                 catch (Exception error) { applyError = error; }
                 finally { completedUtc = DateTimeOffset.UtcNow; }
@@ -43,7 +44,8 @@ namespace MotionControl.Host.Wpf.Configuration
             string detail = applyError == null ? T("备份：", "Backup: ") + backup : ApplyFailureDetails(applyError);
             if (applyError != null && !string.IsNullOrWhiteSpace(gateReason)) detail += Environment.NewLine + gateReason;
             string status = applyError == null
-                ? T("工程已应用。", "Project applied. ") + detail + T("。请关闭软件后重新打开并准备设备。", ". Close and reopen, then prepare the equipment.")
+                ? (initialLoad ? T("设备配置已载入。", "Equipment configuration loaded. ") : T("工程已应用。", "Project applied. "))
+                    + detail + T("。请关闭软件后重新打开并准备设备。", ". Close and reopen, then prepare the equipment.")
                 : T("工程未能完成应用：", "Project application failed: ") + detail + T("。请关闭软件后重新打开并核查配置。", ". Close and reopen, then inspect the configuration.");
             if (restartError != null) status += Environment.NewLine + T("重启锁定通知异常：", "Restart notification failed: ") + restartError;
 
@@ -55,7 +57,8 @@ namespace MotionControl.Host.Wpf.Configuration
                         RecordId = Guid.NewGuid(), MachineId = _journal.MachineId, TimeUtc = completedUtc,
                         Stage = ConfigurationChangeStage.Apply,
                         Outcome = applyError == null ? ConfigurationChangeOutcome.Succeeded : ConfigurationChangeOutcome.Failed,
-                        ObjectType = "设备工程", ObjectId = _journal.MachineId, Source = "MachineProjectPackageService.Apply",
+                        ObjectType = "设备工程", ObjectId = _journal.MachineId,
+                        Source = initialLoad ? "MachineProjectPackageService.ApplyInitialLoad" : "MachineProjectPackageService.Apply",
                         Detail = detail
                     }));
             }
@@ -91,6 +94,7 @@ namespace MotionControl.Host.Wpf.Configuration
         {
             _historyDetached = false;
             ReadCurrentContext();
+            RefreshInitialLoadButton();
             if (_journal != null && DetailsTabs.SelectedItem == ChangeHistoryTab) await RefreshHistoryAsync();
         }
 

@@ -150,6 +150,7 @@ namespace MotionControl.Host.Wpf.Configuration
             AdvancedProjectExpander.Header = T("工程文件、备份与变更记录", "Project files, backups and change history");
             ExportButton.Content = T("导出设备配置", "Export equipment configuration");
             ImportButton.Content = T("导入设备配置", "Import equipment configuration");
+            LoadInitialConfigButton.Content = T("载入配置到此设备", "Load configuration into this equipment");
             SaveProjectButton.Content = T("保存设备配置", "Save equipment configuration");
             SaveProjectButton.ToolTip = T("保存已提交的设备配置快照；各配置页尚未保存的编辑不会提交。", "Save a snapshot of committed settings; unsaved edits on configuration pages are not submitted.");
             ControllerButton.Content = T("配置控制器", "Configure controller");
@@ -352,9 +353,13 @@ namespace MotionControl.Host.Wpf.Configuration
         }
 
         /// <summary>确认后获取同一工程排他门，再次核查许可，仅对真正执行的 Apply 记录结果。</summary>
-        private async Task ApplyConfirmedAsync()
+        private Task ApplyConfirmedAsync()
+        { return ApplyProjectCandidateAsync(_preview, false); }
+
+        /// <summary>应用已确认的候选，空白配置载入也走相同的 Host 排他门。</summary>
+        private async Task ApplyProjectCandidateAsync(MachineProjectPreview preview, bool initialLoad)
         {
-            if (_busy || _restartRequired || _preview == null) return;
+            if (_busy || _restartRequired || preview == null) return;
             Window owner = Window.GetWindow(this);
             _busy = true; UpdateButtons();
             IDisposable gate = null;
@@ -364,7 +369,7 @@ namespace MotionControl.Host.Wpf.Configuration
                 gate = await _acquireApplyGate();
                 string blocked = _getApplyBlockedReason(false);
                 if (!string.IsNullOrWhiteSpace(blocked)) throw new InvalidOperationException(blocked);
-                await ApplyAndReportAsync(_preview);
+                await ApplyAndReportAsync(preview, initialLoad);
             }
             catch (Exception error)
             {
@@ -402,6 +407,7 @@ namespace MotionControl.Host.Wpf.Configuration
             OpenProjectButton.IsEnabled = _openProject != null && !_busy && !_restartRequired;
             OpenCreatedProjectButton.IsEnabled = _openProject != null && !_busy && !_restartRequired;
             ImportButton.IsEnabled = !_busy && !_restartRequired;
+            RefreshInitialLoadButton();
             ControllerButton.IsEnabled = _controllerDialogFactory != null && !_busy && !_restartRequired;
             SoftwareControllerChoice.IsEnabled = HardwareControllerChoice.IsEnabled = ControllerButton.IsEnabled;
             BackupsButton.IsEnabled = !_busy && !_restartRequired;

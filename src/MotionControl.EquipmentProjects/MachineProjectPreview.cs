@@ -16,6 +16,8 @@ namespace MotionControl.EquipmentProjects
         public string ControllerBackend { get; internal set; }
         /// <summary>当前工程生成的控制器变更候选；只写入实际变化的配置文件。</summary>
         public bool IsControllerChange { get; internal set; }
+        /// <summary>只向仍保持原始内容的新建设备载入；应用时再次复核，并事务式替换初始空草稿。</summary>
+        public bool IsInitialLoad { get; internal set; }
         /// <summary>导出设备标识；导入时任务清单可绑定当前设备标识。</summary>
         public string SourceMachineId { get; internal set; }
         /// <summary>实际将接收导入的本机设备标识，与包的导出来源分别展示。</summary>
@@ -40,6 +42,10 @@ namespace MotionControl.EquipmentProjects
         internal Dictionary<string, byte[]> CurrentBytes { get; set; }
         /// <summary>预览时设备配置签名，用于拒绝覆盖期间的外部更改。</summary>
         internal string TargetSignature { get; set; }
+        /// <summary>首次载入时原始草稿的冻结字节，供同一事务备份与回滚。</summary>
+        internal byte[] InitialDraftBytes { get; set; }
+        /// <summary>从候选正式文件建立的新工作区，避免旧空草稿遮住载入任务。</summary>
+        internal string InitialDraftContent { get; set; }
 
         /// <summary>读取预览时包内配置原文；不读取其他路径或设备运行记录。</summary>
         public string GetFileContent(string relativePath)

@@ -104,31 +104,39 @@ namespace MotionControl.EquipmentProjects
                 RequireNoPending();
                 if (!File.Exists(filePath)) throw new FileNotFoundException("找不到设备工程包。", filePath);
                 if (new FileInfo(filePath).Length > MaximumBytes) throw new InvalidDataException("工程包超过大小限制。");
-                JObject package = ReadStrictObject(File.ReadAllText(filePath, new UTF8Encoding(false, true)), "工程包");
-                if ((string)package["format"] != "MotionControlDeviceProject" || package["version"]?.Type != JTokenType.Integer
-                    || (int)package["version"] != PackageVersion || package["sourceMachineId"]?.Type != JTokenType.String)
-                    throw new InvalidDataException("工程包格式或版本不受支持。");
-                string sourceId = (string)package["sourceMachineId"];
-                _store.GetMachineDirectory(sourceId);
-                JObject files = package["files"] as JObject ?? throw new InvalidDataException("工程包缺少配置文件。");
-                JObject hashes = package["hashes"] as JObject ?? throw new InvalidDataException("工程包缺少完整性校验。 ");
-                var contents = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-                foreach (JProperty property in files.Properties())
-                {
-                    string path = RequireAllowedPath(property.Name);
-                    if (property.Value.Type != JTokenType.String || contents.ContainsKey(path))
-                        throw new InvalidDataException("工程配置路径重复或内容无效：" + path);
-                    contents.Add(path, (string)property.Value);
-                    if (hashes[path]?.Type != JTokenType.String || !string.Equals((string)hashes[path], HashText((string)property.Value), StringComparison.Ordinal))
-                        throw new InvalidDataException("工程配置完整性检查失败：" + path);
-                }
-                if (hashes.Count != contents.Count || hashes.Properties().Any(item => !contents.ContainsKey(item.Name)))
-                    throw new InvalidDataException("工程配置和校验清单不一致。 ");
-                if (contents.Count == 0 || contents.Count > 512) throw new InvalidDataException("工程包文件数量无效。");
-                RebindTaskMachine(contents, sourceId);
-                Dictionary<string, string> current = ReadCurrentFiles(out Dictionary<string, byte[]> currentBytes, true);
-                return CreatePreview(contents, current, currentBytes, sourceId);
+                return PreviewPackageText(File.ReadAllText(filePath, new UTF8Encoding(false, true)));
             }
+        }
+
+        /// <summary>文件和粘贴共用严格 UTF-8 大小、格式、哈希及路径校验；调用方持有同一工程锁。</summary>
+        private MachineProjectPreview PreviewPackageText(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text)) throw new ArgumentException("工程包内容不能为空。", nameof(text));
+            if (new UTF8Encoding(false, true).GetByteCount(text) > MaximumBytes) throw new InvalidDataException("工程包超过大小限制。");
+            JObject package = ReadStrictObject(text, "工程包");
+            if ((string)package["format"] != "MotionControlDeviceProject" || package["version"]?.Type != JTokenType.Integer
+                || (int)package["version"] != PackageVersion || package["sourceMachineId"]?.Type != JTokenType.String)
+                throw new InvalidDataException("工程包格式或版本不受支持。");
+            string sourceId = (string)package["sourceMachineId"];
+            _store.GetMachineDirectory(sourceId);
+            JObject files = package["files"] as JObject ?? throw new InvalidDataException("工程包缺少配置文件。");
+            JObject hashes = package["hashes"] as JObject ?? throw new InvalidDataException("工程包缺少完整性校验。 ");
+            var contents = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (JProperty property in files.Properties())
+            {
+                string path = RequireAllowedPath(property.Name);
+                if (property.Value.Type != JTokenType.String || contents.ContainsKey(path))
+                    throw new InvalidDataException("工程配置路径重复或内容无效：" + path);
+                contents.Add(path, (string)property.Value);
+                if (hashes[path]?.Type != JTokenType.String || !string.Equals((string)hashes[path], HashText((string)property.Value), StringComparison.Ordinal))
+                    throw new InvalidDataException("工程配置完整性检查失败：" + path);
+            }
+            if (hashes.Count != contents.Count || hashes.Properties().Any(item => !contents.ContainsKey(item.Name)))
+                throw new InvalidDataException("工程配置和校验清单不一致。 ");
+            if (contents.Count == 0 || contents.Count > 512) throw new InvalidDataException("工程包文件数量无效。");
+            RebindTaskMachine(contents, sourceId);
+            Dictionary<string, string> current = ReadCurrentFiles(out Dictionary<string, byte[]> currentBytes, true);
+            return CreatePreview(contents, current, currentBytes, sourceId);
         }
 
         /// <summary>从同一次文件快照校验候选配置并生成差异；调用方持有工程互斥锁。</summary>

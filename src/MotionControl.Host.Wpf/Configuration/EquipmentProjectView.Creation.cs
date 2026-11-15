@@ -10,7 +10,7 @@ namespace MotionControl.Host.Wpf.Configuration
     public partial class EquipmentProjectView
     {
         /// <summary>Host 负责核对旧工程状态并经正常退出打开新工程；页面不能自行换运行对象。</summary>
-        private Action<string> _openProject;
+        private Action<string, bool> _openProject;
         /// <summary>Host 按实际启动参数和当前工程目录检查独立目标，创建服务写盘前必须通过。</summary>
         private Action<string> _validateProjectDestination;
         /// <summary>最近创建成功的工程入口文件；失败不会覆盖这份结果。</summary>
@@ -44,7 +44,7 @@ namespace MotionControl.Host.Wpf.Configuration
         }
 
         /// <summary>由 Host 接入独立工程创建和安全打开能力。</summary>
-        internal void SetProjectOpenHandler(Action<string> openProject, Action<string> validateDestination)
+        internal void SetProjectOpenHandler(Action<string, bool> openProject, Action<string> validateDestination)
         {
             if (openProject != null && validateDestination == null) throw new ArgumentNullException(nameof(validateDestination));
             _openProject = openProject;
@@ -56,26 +56,11 @@ namespace MotionControl.Host.Wpf.Configuration
         /// <summary>保存独立工程后申请打开；旧工程仍须通过 Host 的正常退出检查。</summary>
         private async void NewProject_Click(object sender, RoutedEventArgs e)
         {
-            if (_busy || _restartRequired || _openProject == null || NewProjectDialogSlot.Content != null) return;
+            if (_busy || _restartRequired || _openProject == null || ProjectDialogSlot.Content != null) return;
             string projectsDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                 "MotionControlFramework", "EquipmentProjects");
             var dialog = new NewEquipmentProjectDialog(_english ? "en-US" : "zh-CN", _validateProjectDestination, projectsDirectory);
-            NewProjectDialogSlot.Content = dialog;
-            NewProjectBackdrop.Visibility = Visibility.Visible;
-            ProjectContent.IsEnabled = false;
-            RoutedEventHandler cancelOnLeave = (ignored, args) => dialog.Cancel();
-            Unloaded += cancelOnLeave;
-            bool confirmed;
-            try { confirmed = await dialog.Completion; }
-            finally
-            {
-                Unloaded -= cancelOnLeave;
-                NewProjectBackdrop.Visibility = Visibility.Collapsed;
-                NewProjectDialogSlot.Content = null;
-                ProjectContent.IsEnabled = true;
-                if (IsVisible) NewProjectButton.Focus();
-            }
-            if (!confirmed) return;
+            if (!await ShowProjectDialogAsync(dialog, dialog.Completion, dialog.Cancel, NewProjectButton)) return;
             _busy = true;
             UpdateButtons();
             IDisposable gate = null;
@@ -108,7 +93,7 @@ namespace MotionControl.Host.Wpf.Configuration
                 UpdateButtons();
             }
             // 若人员取消或原工程未满足退出条件，保留打开入口及已保存工程。
-            if (result != null) OpenProjectFile(result.ProjectFilePath);
+            if (result != null && IsVisible) OpenProjectFile(result.ProjectFilePath, true);
         }
 
         /// <summary>选取本程序工程入口文件，旧配置、草稿和现场记录由原目录保留。</summary>
@@ -116,19 +101,19 @@ namespace MotionControl.Host.Wpf.Configuration
         {
             if (_busy || _restartRequired || _openProject == null) return;
             var picker = new OpenFileDialog { Title = T("打开设备工程", "Open equipment project"), Filter = "EquipmentProject.json|EquipmentProject.json", CheckFileExists = true };
-            if (picker.ShowDialog(Window.GetWindow(this)) == true) OpenProjectFile(picker.FileName);
+            if (picker.ShowDialog(Window.GetWindow(this)) == true) OpenProjectFile(picker.FileName, false);
         }
 
         /// <summary>打开本页刚创建的工程，同样经过 Host 的当前状态检查。</summary>
         private void OpenCreatedProject_Click(object sender, RoutedEventArgs e)
         {
-            if (!_busy && !_restartRequired && _createdProjectFile != null) OpenProjectFile(_createdProjectFile);
+            if (!_busy && !_restartRequired && _createdProjectFile != null) OpenProjectFile(_createdProjectFile, true);
         }
 
         /// <summary>把打开请求交给 Host，并就地呈现拒绝原因。</summary>
-        private void OpenProjectFile(string file)
+        private void OpenProjectFile(string file, bool showProjectPage)
         {
-            try { _openProject?.Invoke(file); }
+            try { _openProject?.Invoke(file, showProjectPage); }
             catch (Exception error) { ShowStatus(T("暂不能打开设备工程：", "Cannot open equipment project: ") + error.Message, true); }
         }
     }

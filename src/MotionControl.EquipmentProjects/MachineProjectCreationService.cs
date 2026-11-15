@@ -13,7 +13,7 @@ using Newtonsoft.Json.Linq;
 namespace MotionControl.EquipmentProjects
 {
     /// <summary>生成独立的空白设备工程，不复制样例或改变当前工程。</summary>
-    public sealed class MachineProjectCreationService
+    public sealed partial class MachineProjectCreationService
     {
         /// <summary>当前 Host 的固定设备实例标识；不同工程通过配置根目录隔离。</summary>
         public const string DefaultMachineId = "Machine01";
@@ -49,6 +49,7 @@ namespace MotionControl.EquipmentProjects
                     ["schemaVersion"] = 1, ["format"] = ProjectFormat,
                     ["machineId"] = DefaultMachineId, ["name"] = selected.MachineName
                 };
+                marker["initialLoad"] = CreateInitialLoadEvidence(temporary, selected.EquipmentId);
                 File.WriteAllText(Path.Combine(temporary, ProjectFileName), marker.ToString(Formatting.Indented), new UTF8Encoding(false));
                 ReadProjectRoot(Path.Combine(temporary, ProjectFileName));
                 // 同一父目录内整体发布；目标在此期间被其他操作创建时，移动失败且不覆盖任何文件。

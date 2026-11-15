@@ -23,6 +23,7 @@
     <Button x:Name="OpenProjectButton" Click="OpenProject_Click" Padding="14,7" Visibility="Collapsed"/>
     <Button x:Name="NewProjectButton" Click="NewProject_Click" Padding="14,7" Visibility="Collapsed"/>
     <Button x:Name="ImportButton" Click="Import_Click" Padding="14,7"/>
+    <Button x:Name="LoadInitialConfigButton" Click="LoadInitialConfig_Click" Padding="14,7" Visibility="Collapsed"/>
     <Button x:Name="SaveProjectButton" Click="SaveProject_Click" Padding="14,7" Visibility="Collapsed"/>
     <Button x:Name="ExportButton" Click="Export_Click" Padding="14,7"/>
     <Button x:Name="CloseButton" Click="Close_Click" Padding="14,7" Visibility="Collapsed"/>
@@ -125,8 +126,8 @@
     </StackPanel>
    </Expander>
  </StackPanel></ScrollViewer>
- <Border x:Name="NewProjectBackdrop" Background="#4D283B52" Visibility="Collapsed" Padding="14">
-  <ContentPresenter x:Name="NewProjectDialogSlot" HorizontalAlignment="Stretch" VerticalAlignment="Center"/>
+ <Border x:Name="ProjectDialogBackdrop" Background="#4D283B52" Visibility="Collapsed" Padding="14">
+  <ContentPresenter x:Name="ProjectDialogSlot" HorizontalAlignment="Stretch" VerticalAlignment="Center"/>
  </Border>
  </Grid>
 </UserControl>

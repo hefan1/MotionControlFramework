@@ -1,0 +1,44 @@
+<UserControl x:Class="MotionControl.Host.Wpf.Configuration.LoadEquipmentConfigurationDialog" x:ClassModifier="internal"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ MaxWidth="520" HorizontalAlignment="Stretch" VerticalAlignment="Center"
+ KeyboardNavigation.TabNavigation="Cycle" PreviewKeyDown="Dialog_PreviewKeyDown"
+ AutomationProperties.Name="{Binding Text, ElementName=Heading}">
+ <UserControl.Resources>
+  <ResourceDictionary Source="/MotionControl.Framework.Wpf;component/Styles/PrototypeStyles.xaml"/>
+ </UserControl.Resources>
+ <Border Style="{StaticResource 内容边框}" Padding="21">
+  <ScrollViewer VerticalScrollBarVisibility="Auto">
+   <StackPanel>
+    <TextBlock x:Name="Heading" FontSize="20" FontWeight="Bold" Margin="0,2,0,12"/>
+    <TextBlock x:Name="HintText" Foreground="#596B7D" TextWrapping="Wrap" Margin="0,0,0,18"/>
+    <StackPanel x:Name="FileSelectionPanel">
+     <TextBlock x:Name="FileLabel" Foreground="#40536A" FontSize="12" Margin="0,0,0,4"/>
+     <Border Style="{StaticResource 内容边框}" Padding="6,3">
+      <DockPanel>
+       <Button x:Name="ChooseFileButton" DockPanel.Dock="Left" Click="ChooseFile_Click"
+               MinHeight="26" Margin="0,0,6,0" Padding="7,3"/>
+       <TextBlock x:Name="SelectedFileText" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+      </DockPanel>
+     </Border>
+     <Border Background="#F3F6FA" CornerRadius="4" Padding="10" Margin="0,12,0,0">
+      <TextBlock x:Name="StatusText" Foreground="#40536A" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+     </Border>
+     <Border BorderBrush="#D9E0E8" BorderThickness="0,1,0,0" Margin="0,18,0,0">
+      <Expander x:Name="PasteConfigExpander" Padding="0,8">
+       <StackPanel>
+        <TextBlock x:Name="ConfigTextLabel" Margin="0,0,0,4"/>
+        <TextBox x:Name="ConfigTextBox" AcceptsReturn="True" Height="108" TextWrapping="Wrap"
+                 VerticalScrollBarVisibility="Auto" AutomationProperties.LabeledBy="{Binding ElementName=ConfigTextLabel}"/>
+       </StackPanel>
+      </Expander>
+     </Border>
+    </StackPanel>
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,24,0,0">
+     <Button x:Name="CancelButton" Margin="0,0,10,0" Click="Cancel_Click"/>
+     <Button x:Name="CheckButton" Margin="0" Click="Check_Click" Background="#2375D1" Foreground="White"/>
+    </StackPanel>
+   </StackPanel>
+  </ScrollViewer>
+ </Border>
+</UserControl>

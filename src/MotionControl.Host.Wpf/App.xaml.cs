@@ -336,6 +336,8 @@ namespace MotionControl.Host.Wpf
             RefreshAxisMonitorPage(null);
 
             MainWindow = _mainWindow;
+            // 新建或导入后的首次打开停留设备工程；普通打开沿用设备总览，不触发页面动作。
+            if (e.Args.Contains(EquipmentProjectPageOption)) _mainWindow.ShowEquipmentProject();
             _mainWindow.Show();
             ShowRecoveryWarningIfNeeded();
         }

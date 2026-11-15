@@ -69,7 +69,7 @@ namespace MotionControl.OperatorPages.Checks
             Assert(advanced != null && !advanced.IsExpanded, "工程高级详情未保持默认收起。");
             Assert(((FrameworkElement)page.FindName("CreatedProjectPanel")).Visibility == Visibility.Collapsed,
                 "尚未创建工程就显示了成功结果。");
-            Action<string> handler = file => { throw new InvalidOperationException("当前设备会话仍待安全断开"); };
+            Action<string, bool> handler = (file, showProjectPage) => { throw new InvalidOperationException("当前设备会话仍待安全断开"); };
             bool missingValidatorRejected = false;
             try { Invoke(page, "SetProjectOpenHandler", handler, null); }
             catch (TargetInvocationException error) when (error.InnerException is ArgumentNullException argument && argument.ParamName == "validateDestination")
@@ -88,7 +88,7 @@ namespace MotionControl.OperatorPages.Checks
             ((Button)page.FindName("ConnectControllerButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Assert(((TextBlock)page.FindName("StatusText")).Text.Contains("未接入控制器操作") && operations == 0,
                 "未注册控制器能力时点击连接没有说明限制，或伪造连接成功。");
-            Invoke(page, "OpenProjectFile", Path.Combine(destination, MachineProjectCreationService.ProjectFileName));
+            Invoke(page, "OpenProjectFile", Path.Combine(destination, MachineProjectCreationService.ProjectFileName), false);
             Assert(((TextBlock)page.FindName("StatusText")).Text.Contains("安全断开") && operations == 0,
                 "Host 拒绝打开时未显示原因，或页面自行取得控制权。");
             foreach (string field in new[] { "_busy", "_restartRequired" })

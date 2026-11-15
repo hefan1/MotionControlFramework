@@ -54,8 +54,14 @@ namespace MotionControl.EquipmentProjects
                 throw new ArgumentException("工程预览不属于当前设备会话，请重新预览。", nameof(preview));
             if (canApply == null) throw new ArgumentNullException(nameof(canApply));
             using (AcquireProjectLock())
+            using (preview.IsInitialLoad ? AcquireInitialDraftLock() : null)
             {
                 RequireNoPending(); RequireCanApply(canApply);
+                if (preview.IsInitialLoad)
+                {
+                    RequireMatchingEquipmentId(preview, RequireInitialLoadTarget());
+                    RequireInitialDraftUnchanged(preview);
+                }
                 Dictionary<string, string> current = ReadCurrentFiles(out Dictionary<string, byte[]> currentBytes, true);
                 if (!string.Equals(ComputeSignature(currentBytes), preview.TargetSignature, StringComparison.Ordinal))
                     throw new InvalidOperationException("预览后设备配置发生变化，请重新预览。 ");
@@ -70,11 +76,20 @@ namespace MotionControl.EquipmentProjects
                     ? preview.Contents.Where(item => !current.TryGetValue(item.Key, out string prior)
                         || !string.Equals(prior, item.Value, StringComparison.Ordinal))
                         .ToDictionary(item => item.Key, item => item.Value, StringComparer.OrdinalIgnoreCase)
-                    : preview.Contents;
-                ProjectApplyJournal journal = CreateBackup(preview.CurrentBytes, preview.CurrentContents, writes);
+                    : new Dictionary<string, string>(preview.Contents, StringComparer.OrdinalIgnoreCase);
+                var backupBytes = new Dictionary<string, byte[]>(preview.CurrentBytes, StringComparer.OrdinalIgnoreCase);
+                var backupText = new Dictionary<string, string>(preview.CurrentContents, StringComparer.OrdinalIgnoreCase);
+                if (preview.IsInitialLoad)
+                {
+                    writes.Add(InitialLoadDraftPath, preview.InitialDraftContent);
+                    backupBytes.Add(InitialLoadDraftPath, preview.InitialDraftBytes);
+                    backupText.Add(InitialLoadDraftPath, Encoding.UTF8.GetString(preview.InitialDraftBytes));
+                }
+                ProjectApplyJournal journal = CreateBackup(backupBytes, backupText, writes);
                 ReadCurrentFiles(out Dictionary<string, byte[]> afterBackupBytes, true);
                 if (!string.Equals(preview.TargetSignature, ComputeSignature(afterBackupBytes), StringComparison.Ordinal))
                     throw new InvalidOperationException("备份期间设备配置发生变化，未应用工程；已保留本次备份。 ");
+                if (preview.IsInitialLoad) RequireInitialDraftUnchanged(preview);
                 string pending = PendingPath();
                 Directory.CreateDirectory(Path.GetDirectoryName(pending)); RejectReparsePoint(Path.GetDirectoryName(pending));
                 WriteNewMarker(pending, JsonConvert.SerializeObject(journal, Formatting.Indented));
@@ -88,7 +103,7 @@ namespace MotionControl.EquipmentProjects
                         string expected = item.Existed ? item.Sha256 : null;
                         if (!string.Equals(actual, expected, StringComparison.Ordinal))
                             throw new InvalidOperationException("写入前配置已被其他操作改变：" + item.RelativePath);
-                        if (!preview.Contents.TryGetValue(item.RelativePath, out string value))
+                        if (!writes.TryGetValue(item.RelativePath, out string value))
                             throw new InvalidDataException("工程文件快照缺失：" + item.RelativePath);
                         WriteConfiguration(destination, value);
                     }
@@ -119,8 +134,11 @@ namespace MotionControl.EquipmentProjects
                 if (!HasPendingApply) throw new InvalidOperationException("没有待恢复的工程应用。 ");
                 RejectReparsePoint(path);
                 ProjectApplyJournal journal = ReadStrictObject(File.ReadAllText(path, new UTF8Encoding(false, true)), "工程恢复记录").ToObject<ProjectApplyJournal>();
-                RequireCanApply(canApply);
-                RestoreBackup(journal, canApply);
+                using (journal?.Files?.Any(item => item?.RelativePath == InitialLoadDraftPath) == true ? AcquireInitialDraftLock() : null)
+                {
+                    RequireCanApply(canApply);
+                    RestoreBackup(journal, canApply);
+                }
             }
         }
 
@@ -144,7 +162,7 @@ namespace MotionControl.EquipmentProjects
 
         /// <summary>取得当前设备配置中的受限文件路径。</summary>
         private string ProjectPath(string relativePath)
-        { return Path.Combine(_store.GetMachineDirectory(_machineId), RequireAllowedPath(relativePath).Replace('/', Path.DirectorySeparatorChar)); }
+        { return Path.Combine(_store.GetMachineDirectory(_machineId), RequireTransactionPath(relativePath).Replace('/', Path.DirectorySeparatorChar)); }
 
         /// <summary>只允许以固定前缀及 GUID 指定备份目录。</summary>
         private string BackupDirectory(string id)
@@ -213,7 +231,7 @@ namespace MotionControl.EquipmentProjects
             var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (ProjectApplyFile item in journal.Files)
             {
-                if (item == null || !names.Add(RequireAllowedPath(item.RelativePath))) throw new InvalidDataException("工程恢复记录含重复路径。 ");
+                if (item == null || !names.Add(RequireTransactionPath(item.RelativePath))) throw new InvalidDataException("工程恢复记录含重复路径。 ");
                 if (item.RelativePath.StartsWith("Parameters/", StringComparison.OrdinalIgnoreCase) && !_parameterPaths.Contains(item.RelativePath))
                     throw new InvalidDataException("工程恢复记录包含未登记的参数文件：" + item.RelativePath);
                 if (item.WillWrite && string.IsNullOrWhiteSpace(item.AppliedSha256)) throw new InvalidDataException("工程恢复记录缺少写入内容校验：" + item.RelativePath);
@@ -287,7 +305,7 @@ namespace MotionControl.EquipmentProjects
             var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (ProjectApplyFile item in journal.Files)
             {
-                if (item == null || !paths.Add(RequireAllowedPath(item.RelativePath))) throw new InvalidDataException("备份清单包含无效路径。");
+                if (item == null || !paths.Add(RequireTransactionPath(item.RelativePath))) throw new InvalidDataException("备份清单包含无效路径。");
                 if (item.RelativePath.StartsWith("Parameters/", StringComparison.OrdinalIgnoreCase) && !_parameterPaths.Contains(item.RelativePath))
                     throw new InvalidDataException("备份包含未登记参数：" + item.RelativePath);
                 if (item.WillWrite && string.IsNullOrWhiteSpace(item.AppliedSha256)) throw new InvalidDataException("备份清单缺少应用内容校验：" + item.RelativePath);
