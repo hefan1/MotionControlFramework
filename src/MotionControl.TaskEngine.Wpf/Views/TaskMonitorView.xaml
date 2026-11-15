@@ -8,14 +8,21 @@
   </ResourceDictionary.MergedDictionaries>
   <HierarchicalDataTemplate DataType="{x:Type rows:TaskStepRow}" ItemsSource="{Binding Children}">
    <Grid Margin="0,5" ToolTip="{Binding EngineeringDetail}">
-    <Grid.ColumnDefinitions><ColumnDefinition Width="38"/><ColumnDefinition Width="*"/><ColumnDefinition Width="90"/></Grid.ColumnDefinitions>
-    <TextBlock Text="{Binding Number}" VerticalAlignment="Center"/>
-    <TextBlock x:Name="StepNameText" Grid.Column="1" Text="{Binding Name}" ToolTip="{Binding Name}" Margin="0,0,10,0" ClipToBounds="True" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
-    <TextBlock x:Name="StepStateText" Grid.Column="2" Text="{Binding StateText}" ToolTip="{Binding Detail}" Foreground="{Binding StateColor}" ClipToBounds="True" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="140"/><ColumnDefinition Width="110"/><ColumnDefinition Width="70"/></Grid.ColumnDefinitions>
+    <DockPanel Margin="0,0,10,0"><TextBlock Text="{Binding Number}" Width="38" VerticalAlignment="Center"/>
+     <TextBlock x:Name="StepNameText" Text="{Binding Name}" ToolTip="{Binding Name}" ClipToBounds="True" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+    </DockPanel>
+    <TextBlock x:Name="StepKindText" Grid.Column="1" Text="{Binding KindText}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+    <TextBlock x:Name="StepPositionText" Grid.Column="2" Text="{Binding PositionText}" ToolTip="{Binding Detail}" Foreground="{Binding StateColor}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+    <TextBlock x:Name="StepViewedText" Grid.Column="3" VerticalAlignment="Center" Foreground="#596B7D">
+     <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Text" Value="—"/>
+      <Style.Triggers><DataTrigger Binding="{Binding IsSelected}" Value="True"><Setter Property="Text" Value="{DynamicResource 任务监控.查看中}"/></DataTrigger></Style.Triggers>
+     </Style></TextBlock.Style>
+    </TextBlock>
    </Grid>
   </HierarchicalDataTemplate>
   <Style x:Key="StationStatusFilter" TargetType="RadioButton">
-   <Setter Property="Padding" Value="10,5"/><Setter Property="MinHeight" Value="31"/>
+   <Setter Property="Padding" Value="10,5"/><Setter Property="MinHeight" Value="33"/>
    <Setter Property="Foreground" Value="#40536A"/><Setter Property="FontSize" Value="12"/>
    <Setter Property="Template"><Setter.Value>
     <ControlTemplate TargetType="RadioButton">
@@ -25,14 +32,24 @@
      <ControlTemplate.Triggers>
       <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Surface" Property="Background" Value="#F4F8FD"/></Trigger>
       <Trigger Property="IsChecked" Value="True">
-       <Setter TargetName="Surface" Property="Background" Value="#E5F1FF"/>
-       <Setter TargetName="Surface" Property="BorderBrush" Value="#8BB7E4"/>
-       <Setter Property="Foreground" Value="#215A8D"/>
+       <Setter TargetName="Surface" Property="Background" Value="#E7F1FE"/>
+       <Setter TargetName="Surface" Property="BorderBrush" Value="#8BB6E3"/>
+       <Setter Property="Foreground" Value="#14558D"/>
+       <Setter Property="FontWeight" Value="SemiBold"/>
       </Trigger>
       <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Surface" Property="BorderBrush" Value="#2375D1"/></Trigger>
      </ControlTemplate.Triggers>
     </ControlTemplate>
    </Setter.Value></Setter>
+  </Style>
+  <Style x:Key="StationListHeader" TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
+   <Setter Property="Background" Value="#EAF0F6"/>
+  </Style>
+  <Style x:Key="StationListRow" TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
+   <Style.Triggers><Trigger Property="IsSelected" Value="True"><Setter Property="Background" Value="#E8F2FE"/></Trigger></Style.Triggers>
+  </Style>
+  <Style x:Key="StationListCell" TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}">
+   <Style.Triggers><Trigger Property="IsSelected" Value="True"><Setter Property="Background" Value="#E8F2FE"/></Trigger></Style.Triggers>
   </Style>
   <Style TargetType="TreeViewItem">
    <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
@@ -96,7 +113,7 @@
       <WrapPanel x:Name="StationFilters"/>
      </StackPanel>
      <Grid Grid.Row="1">
-      <DataGrid x:Name="StationsGrid" SelectionChanged="Station_Selected" IsReadOnly="True" AutoGenerateColumns="False" HeadersVisibility="Column" CanUserAddRows="False" CanUserDeleteRows="False" SelectionMode="Single" RowHeight="{x:Static sys:Double.NaN}" MinRowHeight="43" MaxHeight="316" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto">
+      <DataGrid x:Name="StationsGrid" SelectionChanged="Station_Selected" IsReadOnly="True" AutoGenerateColumns="False" HeadersVisibility="Column" CanUserAddRows="False" CanUserDeleteRows="False" SelectionMode="Single" RowHeight="{x:Static sys:Double.NaN}" MinRowHeight="43" MaxHeight="316" ColumnHeaderStyle="{StaticResource StationListHeader}" RowStyle="{StaticResource StationListRow}" CellStyle="{StaticResource StationListCell}" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto">
        <DataGrid.Columns>
         <DataGridTemplateColumn x:Name="StationNameColumn" Width="*" MinWidth="97"><DataGridTemplateColumn.CellTemplate><DataTemplate>
          <TextBlock Text="{Binding Name}" ToolTip="{Binding Name}" FontWeight="SemiBold" Foreground="#245982"
@@ -207,9 +224,7 @@
    <Expander x:Name="TaskFlowExpander" Grid.Row="3" Grid.ColumnSpan="3" Margin="0,12,0,0" Padding="6"
              Background="White" BorderBrush="#D8E2EE" BorderThickness="1" Header="{DynamicResource 任务监控.查看任务步骤}">
    <Grid x:Name="TaskFlowWorkspace">
-    <Grid.ColumnDefinitions>
-     <ColumnDefinition Width="1.2*"/><ColumnDefinition x:Name="TaskFlowGapColumn" Width="8"/><ColumnDefinition x:Name="TaskFlowDetailsColumn" Width="*"/>
-    </Grid.ColumnDefinitions>
+    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
    <Border x:Name="TaskStepsCard" Style="{StaticResource 内容边框}" Height="325">
     <Grid Margin="10"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
@@ -223,14 +238,14 @@
       </WrapPanel>
      </StackPanel>
      <Border Grid.Row="1" Background="#F7F9FC" BorderBrush="#D9E0E8" BorderThickness="1" Padding="20,6,4,6">
-      <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="38"/><ColumnDefinition Width="*"/><ColumnDefinition Width="90"/></Grid.ColumnDefinitions>
-       <TextBlock Text="{DynamicResource 任务监控.步序}"/><TextBlock Grid.Column="1" Text="{DynamicResource 任务监控.动作说明}"/><TextBlock Grid.Column="2" Text="{DynamicResource 任务监控.状态}"/>
+      <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="140"/><ColumnDefinition Width="110"/><ColumnDefinition Width="70"/></Grid.ColumnDefinitions>
+       <TextBlock Text="{DynamicResource 任务监控.步骤}"/><TextBlock Grid.Column="1" Text="{DynamicResource 任务监控.步骤类型列}"/><TextBlock Grid.Column="2" Text="{DynamicResource 任务监控.执行位置列}"/><TextBlock Grid.Column="3" Text="{DynamicResource 任务监控.查看列}"/>
       </Grid>
      </Border>
      <TreeView x:Name="StepsTree" Grid.Row="2" BorderBrush="#D9E0E8" BorderThickness="1,0,1,1" HorizontalContentAlignment="Stretch" SelectedItemChanged="Step_Selected" PreviewMouseDown="StepsTree_PreviewMouseDown" PreviewKeyDown="StepsTree_PreviewKeyDown" ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
     </Grid>
    </Border>
-   <Border x:Name="TaskStepDetailsCard" Grid.Column="2" Style="{StaticResource 内容边框}" Height="325">
+   <Border x:Name="TaskStepDetailsCard" Grid.Row="1" Style="{StaticResource 内容边框}" Margin="0,10,0,0">
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
      <StackPanel Margin="14">
      <Grid Margin="0,0,0,8">

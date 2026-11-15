@@ -273,6 +273,12 @@ namespace MotionControl.TaskMonitor.Checks
                 ExerciseFaultRecoveryFromOperatorInput(application);
                 ExerciseIoMappingFocus(application);
                 ((Expander)view.FindName("TaskFlowExpander")).IsExpanded = true;
+                var stepListCard = (Border)view.FindName("TaskStepsCard");
+                var stepDetailCard = (Border)view.FindName("TaskStepDetailsCard");
+                view.UpdateLayout();
+                Assert(Grid.GetColumn(stepListCard) == 0 && Grid.GetColumn(stepDetailCard) == 0
+                    && Grid.GetRow(stepDetailCard) > Grid.GetRow(stepListCard),
+                    "查看步骤时，详情没有显示在步骤列表下方。");
                 followBox.IsChecked = false;
                 stationsGrid.SelectedIndex = 2;
                 view.UpdateLayout();
@@ -291,6 +297,11 @@ namespace MotionControl.TaskMonitor.Checks
                     ? stepsTree.Items[1] as MotionControl.TaskEngine.Wpf.Monitoring.TaskStepRow : null;
                 var firstContainer = stepsTree.ItemContainerGenerator.ContainerFromItem(firstStep) as TreeViewItem;
                 Assert(secondStep != null && firstContainer != null, "没有生成可验证的步骤行。");
+                var firstStepText = EnumerateVisualElements(firstContainer).OfType<TextBlock>().ToArray();
+                Assert(firstStepText.Any(text => text.Name == "StepKindText" && !string.IsNullOrWhiteSpace(text.Text))
+                    && firstStepText.Any(text => text.Name == "StepPositionText")
+                    && firstStepText.Any(text => text.Name == "StepViewedText" && text.Text == view.T("查看中")),
+                    "步骤行未显示类型、执行位置和当前查看状态。");
                 var mouseInput = new MouseButtonEventArgs(Mouse.PrimaryDevice, Environment.TickCount, MouseButton.Left)
                 { RoutedEvent = UIElement.PreviewMouseDownEvent };
                 firstContainer.RaiseEvent(mouseInput);

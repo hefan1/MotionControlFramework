@@ -19,6 +19,8 @@ namespace MotionControl.TaskEngine.Wpf.Monitoring
         public string Number { get; }
         /// <summary>工艺动作名。</summary>
         public string Name => Node.Name;
+        /// <summary>步骤类型的本地化显示文字，不改变任务定义。</summary>
+        public string KindText { get; private set; }
         /// <summary>父行；顶层步骤为空。</summary>
         public TaskStepRow Parent { get; }
         /// <summary>顺序、并行、分支和子任务的子行。</summary>
@@ -27,6 +29,10 @@ namespace MotionControl.TaskEngine.Wpf.Monitoring
         public TaskNodeSnapshot Snapshot { get; private set; }
         /// <summary>现场可阅读的状态。</summary>
         public string StateText { get; private set; }
+        /// <summary>活动或故障调用显示实际状态，其余步骤不标记为执行位置。</summary>
+        public string PositionText => _positionAvailable && Snapshot != null && (Snapshot.State == TaskNodeState.Running
+            || Snapshot.State == TaskNodeState.Waiting || Snapshot.State == TaskNodeState.Moving
+            || Snapshot.State == TaskNodeState.Failed) ? StateText : "—";
         /// <summary>等待或异常说明。</summary>
         public string Detail { get; private set; }
         /// <summary>步骤原始诊断信息，供维护人员悬停查看。</summary>
@@ -39,6 +45,8 @@ namespace MotionControl.TaskEngine.Wpf.Monitoring
         public bool IsExpanded { get => _expanded; set { _expanded = value; Changed(); } }
         /// <summary>展开状态的存储值。</summary>
         private bool _expanded = true;
+        /// <summary>只有来源与读取有效时才显示执行位置。</summary>
+        private bool _positionAvailable = true;
         /// <summary>当前行的选择标记。</summary>
         private bool _selected;
         /// <summary>允许跟随执行或手动选择，不重建树。</summary>
@@ -48,6 +56,22 @@ namespace MotionControl.TaskEngine.Wpf.Monitoring
         public TaskStepRow(string taskId, TaskNode node, string number, TaskStepRow parent)
         {
             TaskId = taskId; Node = node; Number = number; Parent = parent;
+        }
+
+        /// <summary>按当前界面语言更新类型，设备自定义步骤名称不翻译。</summary>
+        internal void SetKindText(string text)
+        {
+            if (KindText == text) return;
+            KindText = text;
+            Changed();
+        }
+
+        /// <summary>失去可靠会话或读取失败时停止把旧快照呈现为当前执行位置。</summary>
+        internal void SetPositionAvailable(bool available)
+        {
+            if (_positionAvailable == available) return;
+            _positionAvailable = available;
+            Changed();
         }
 
         /// <summary>只替换显示数据，调用编号由父子关系匹配而来。</summary>

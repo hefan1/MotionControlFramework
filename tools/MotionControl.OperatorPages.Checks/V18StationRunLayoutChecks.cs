@@ -193,7 +193,7 @@ namespace MotionControl.OperatorPages.Checks
             public Task ResetAsync(CancellationToken token) { throw new InvalidOperationException("只读页面不能复位工位。"); }
         }
 
-        /// <summary>步骤名称受本列裁切，状态与动作之间留出间距，层级行不能向右溢出。</summary>
+        /// <summary>步骤、类型、执行位置和查看状态各占独立列，层级行不能相互挤占或溢出。</summary>
         private static void CheckTaskStepColumns(FrameworkElement view)
         {
             var tree = (TreeView)view.FindName("StepsTree");
@@ -201,16 +201,24 @@ namespace MotionControl.OperatorPages.Checks
             Require(names.Count > 0, "未找到实际生成的步骤名称列。");
             foreach (TextBlock name in names)
             {
-                var grid = name.Parent as Grid;
-                var state = grid?.Children.OfType<TextBlock>().FirstOrDefault(item => item.Name == "StepStateText");
-                Require(state != null && name.ClipToBounds && name.TextTrimming == TextTrimming.CharacterEllipsis,
-                    "步骤动作没有限定宽度，或缺少独立状态列。");
-                Rect nameBounds = Bounds(name, tree), stateBounds = Bounds(state, tree);
-                Require(nameBounds.Right + 6 <= stateBounds.Left && stateBounds.Right <= tree.ActualWidth + 1
-                    && stateBounds.Left >= tree.ActualWidth - 112,
-                    "步骤动作和状态列发生挤占、错位或超出步骤区域：tree=" + tree.ActualWidth
-                    + " name=" + nameBounds + " state=" + stateBounds + " grid=" + grid.ActualWidth
-                    + " parents=" + DescribeAncestors(grid, tree));
+                var grid = (name.Parent as DockPanel)?.Parent as Grid;
+                var kind = grid?.Children.OfType<TextBlock>().FirstOrDefault(item => item.Name == "StepKindText");
+                var position = grid?.Children.OfType<TextBlock>().FirstOrDefault(item => item.Name == "StepPositionText");
+                var viewed = grid?.Children.OfType<TextBlock>().FirstOrDefault(item => item.Name == "StepViewedText");
+                Require(kind != null && position != null && viewed != null && name.ClipToBounds
+                    && name.TextTrimming == TextTrimming.CharacterEllipsis
+                    && kind.TextTrimming == TextTrimming.CharacterEllipsis
+                    && position.TextTrimming == TextTrimming.CharacterEllipsis,
+                    "步骤名称没有限定宽度，或缺少类型、执行位置和查看状态独立列。");
+                Rect nameBounds = Bounds(name, tree), kindBounds = Bounds(kind, tree);
+                Rect positionBounds = Bounds(position, tree), viewedBounds = Bounds(viewed, tree);
+                Require(nameBounds.Width > 0 && kindBounds.Width > 0 && positionBounds.Width > 0 && viewedBounds.Width > 0
+                    && nameBounds.Right + 6 <= kindBounds.Left && kindBounds.Right <= positionBounds.Left + 1
+                    && positionBounds.Right <= viewedBounds.Left + 1 && viewedBounds.Right <= tree.ActualWidth + 1
+                    && viewedBounds.Left >= tree.ActualWidth - 112,
+                    "步骤的名称、类型、执行位置和查看状态列发生挤占、错位或超出步骤区域：tree=" + tree.ActualWidth
+                    + " name=" + nameBounds + " kind=" + kindBounds + " position=" + positionBounds
+                    + " viewed=" + viewedBounds + " grid=" + grid.ActualWidth + " parents=" + DescribeAncestors(grid, tree));
             }
         }
 

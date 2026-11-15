@@ -2,6 +2,10 @@
  <sys:String x:Key="任务监控.工位名称">Station</sys:String>
  <sys:String x:Key="任务监控.方式">Mode</sys:String>
  <sys:String x:Key="任务监控.状态">State</sys:String>
+ <sys:String x:Key="任务监控.步骤类型列">Type</sys:String>
+ <sys:String x:Key="任务监控.执行位置列">Execution</sys:String>
+ <sys:String x:Key="任务监控.查看列">Viewing</sys:String>
+ <sys:String x:Key="任务监控.查看中">Viewing</sys:String>
  <sys:String x:Key="任务监控.当前动作">Current actions</sys:String>
  <sys:String x:Key="任务监控.等待或异常说明">Waiting / fault details</sys:String>
  <sys:String x:Key="任务监控.完成次数">Cycles</sys:String>

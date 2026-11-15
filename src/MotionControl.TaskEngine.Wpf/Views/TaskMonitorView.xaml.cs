@@ -83,7 +83,7 @@ namespace MotionControl.TaskEngine.Wpf.Views
             Refresh();
         }
 
-        /// <summary>窄屏将工位清单和详情上下排列，步骤展开区沿用同样的排布。</summary>
+        /// <summary>窄屏将工位清单和详情上下排列；步骤详情始终位于列表下方。</summary>
         private void TaskRunWorkspace_SizeChanged(object sender, SizeChangedEventArgs e)
         {
             bool narrow = e.NewSize.Width < 700;
@@ -93,10 +93,6 @@ namespace MotionControl.TaskEngine.Wpf.Views
             Grid.SetColumn(TaskStationStatusCard, narrow ? 0 : 2);
             Grid.SetRow(TaskStationStatusCard, narrow ? 2 : 1);
             TaskStationStatusCard.Margin = narrow ? new Thickness(0, 8, 0, 0) : new Thickness(0);
-            TaskFlowGapColumn.Width = new GridLength(narrow ? 0 : 8);
-            TaskFlowDetailsColumn.Width = narrow ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
-            Grid.SetColumn(TaskStepDetailsCard, narrow ? 0 : 2);
-            Grid.SetRow(TaskStepDetailsCard, narrow ? 1 : 0);
         }
 
         /// <summary>按唯一工位标识或名称定位实际工位，并显示该工位的故障或当前活动步骤。</summary>
@@ -251,6 +247,7 @@ namespace MotionControl.TaskEngine.Wpf.Views
             catch (Exception error)
             {
                 _refreshFailed = true;
+                foreach (TaskStepRow row in TaskStepTree.Flatten(_steps)) row.SetPositionAvailable(false);
                 UpdateStepDebugControls();
                 if (!_sessionIdentityCurrent)
                 {
@@ -279,6 +276,7 @@ namespace MotionControl.TaskEngine.Wpf.Views
             if (ReferenceEquals(_viewedStation, station)) return;
             _viewedStation = station;
             _steps = TaskStepTree.Build(station.Snapshot.TaskId, _session.Library);
+            RefreshStepTypes();
             _selected = null;
             StepsTree.ItemsSource = _steps;
             SetFollowExecution(true);
@@ -297,6 +295,7 @@ namespace MotionControl.TaskEngine.Wpf.Views
                 return;
             }
             TaskStepTree.Update(_steps, station.Snapshot.Run, _snapshot.State, T);
+            foreach (TaskStepRow row in TaskStepTree.Flatten(_steps)) row.SetPositionAvailable(_sessionIdentityCurrent);
             if (FollowBox.IsChecked == true)
             {
                 var flat = TaskStepTree.Flatten(_steps).ToList();
@@ -530,6 +529,12 @@ namespace MotionControl.TaskEngine.Wpf.Views
         /// <summary>按中文资源键读取文字，方便开发者从页面搜索到代码。</summary>
         public string T(string key) { return TryFindResource("任务监控." + key) as string ?? key; }
 
+        /// <summary>为全部层级步骤刷新类型文字，保留原有行对象及展开和选中状态。</summary>
+        private void RefreshStepTypes()
+        {
+            foreach (TaskStepRow row in TaskStepTree.Flatten(_steps)) row.SetKindText(KindName(row.Node));
+        }
+
         /// <summary>切换静态标签与动态状态文字；设备自定义名称保留原文。</summary>
         public void SetLanguage(string language)
         {
@@ -538,6 +543,7 @@ namespace MotionControl.TaskEngine.Wpf.Views
             dictionaries[1] = new ResourceDictionary { Source = new Uri("/MotionControl.TaskEngine.Wpf;component/Localization/Strings."
                 + (language == "en-US" ? "en-US" : "zh-CN") + ".xaml", UriKind.Relative) };
             UpdateStationColumnHeaders();
+            RefreshStepTypes();
             if (_viewedStation is TaskStationRow station)
                 StepsTitle.Text = station.Name + " · " + T("运行步骤");
             Refresh();
