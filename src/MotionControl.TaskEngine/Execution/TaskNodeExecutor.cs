@@ -36,6 +36,16 @@ namespace MotionControl.TaskEngine.Execution
         {
             // 每个节点让出一次执行权，避免大量即时步骤或多层子任务递归耗尽线程调用栈。
             await Task.Yield();
+            // 顺序根作为任务容器；其直接子项（或非顺序根）是调试许可边界。子任务、并行和资源段仍完整执行。
+            bool debugStep = _station != null && (parent == null ? !(node is SequenceNode) : parent.ParentId == null && parent.Node is SequenceNode)
+                && await _station.Machine.WaitForDebugStepAsync(_station, _run, node, token).ConfigureAwait(false);
+            try { await ExecuteNodeAsync(taskId, node, parent, token).ConfigureAwait(false); }
+            finally { if (debugStep) _station.Machine.FinishDebugStep(_station, _run); }
+        }
+
+        /// <summary>维护选定节点的调用、时限与故障续跑，直到节点和内部动作全部收尾。</summary>
+        private async Task ExecuteNodeAsync(string taskId, TaskNode node, TaskExecutionScope parent, CancellationToken token)
+        {
             var scope = new TaskExecutionScope(_run, taskId, node, parent, token);
             bool registered = false;
             bool bodyCompleted = false;

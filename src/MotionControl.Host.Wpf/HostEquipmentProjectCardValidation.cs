@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using MotionControl.Adapter.MotionCard.ZMotion;
 using MotionControl.Framework.Runtime.Configuration;
 using MotionControl.Framework.Wpf.Configuration;
 using MotionControl.EquipmentProjects;
@@ -12,7 +13,14 @@ namespace MotionControl.Host.Wpf
         /// <summary>按目标后端检查临时工程中的厂商配置，不加载 SDK。</summary>
         internal static void ValidateBackendConfiguration(string backend, MachineConfigurationStore store, string machineId)
         {
-            if (string.Equals(backend, "Leadshine", StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(backend, "ZMotion", StringComparison.OrdinalIgnoreCase))
+            {
+                var card = store.LoadJson<MotionCardSettingsDocument>(machineId, "HardwareConfig/MotionCards.json");
+                string connectionPath = card.MotionCards.Single().ConnectionConfigurationFile.Replace('\\', '/');
+                var configuration = store.LoadJson<ZMotionCardConfiguration>(machineId, connectionPath);
+                configuration.Validate();
+            }
+            else if (string.Equals(backend, "Leadshine", StringComparison.OrdinalIgnoreCase))
                 new LeadshineAxisMappingCardConnection(store, machineId).ValidateConfiguration();
             else if (string.Equals(backend, "GoogolGen", StringComparison.OrdinalIgnoreCase))
                 new GenAxisMappingCardConnection(store, machineId).ValidateConfiguration();
@@ -23,17 +31,9 @@ namespace MotionControl.Host.Wpf
         {
             if (selection == null || store == null) return "卡型或设备配置不可用。";
             if (selection.CardCount != 1) return "当前 Host 只支持一张运动控制卡。";
-            IMotionCardHostConnection connection;
             bool virtualBackend = string.Equals(selection.Backend, "Virtual", StringComparison.OrdinalIgnoreCase);
-            if (virtualBackend)
-                connection = new VirtualAxisMappingCardConnection(store, machineId, 18520);
-            else if (string.Equals(selection.Backend, "ZMotion", StringComparison.OrdinalIgnoreCase))
-                connection = new ZMotionAxisMappingCardConnection(store, machineId);
-            else if (string.Equals(selection.Backend, "Leadshine", StringComparison.OrdinalIgnoreCase))
-                connection = new LeadshineAxisMappingCardConnection(store, machineId);
-            else if (string.Equals(selection.Backend, "GoogolGen", StringComparison.OrdinalIgnoreCase))
-                connection = new GenAxisMappingCardConnection(store, machineId);
-            else return "未知控制器后端：" + selection.Backend;
+            IMotionCardHostConnection connection = CreateCardOptionsSource(selection.Backend, store, machineId);
+            if (connection == null) return "未知控制器后端：" + selection.Backend;
 
             MotionCardSelectionOption card = connection.SupportedMotionCards.FirstOrDefault(item => item != null
                 && string.Equals(item.VendorCode, selection.Vendor, StringComparison.Ordinal)
@@ -47,6 +47,20 @@ namespace MotionControl.Host.Wpf
             }
             else if (card.SupportedAxisCounts == null || !card.SupportedAxisCounts.Contains(selection.AxisCount))
                 return "轴通道数量不在该卡型支持列表中。";
+            return null;
+        }
+
+        /// <summary>构造以读取已登记卡型；连接仍只能由正式 Host 执行。</summary>
+        internal static IMotionCardHostConnection CreateCardOptionsSource(string backend, MachineConfigurationStore store, string machineId)
+        {
+            if (string.Equals(backend, "Virtual", StringComparison.OrdinalIgnoreCase))
+                return new VirtualAxisMappingCardConnection(store, machineId, 18520);
+            if (string.Equals(backend, "ZMotion", StringComparison.OrdinalIgnoreCase))
+                return new ZMotionAxisMappingCardConnection(store, machineId);
+            if (string.Equals(backend, "Leadshine", StringComparison.OrdinalIgnoreCase))
+                return new LeadshineAxisMappingCardConnection(store, machineId);
+            if (string.Equals(backend, "GoogolGen", StringComparison.OrdinalIgnoreCase))
+                return new GenAxisMappingCardConnection(store, machineId);
             return null;
         }
     }

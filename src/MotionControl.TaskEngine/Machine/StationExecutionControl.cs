@@ -29,6 +29,10 @@ namespace MotionControl.TaskEngine.Machine
         internal TaskStepDiagnostics Diagnostics { get; set; }
         /// <summary>故障步骤等待下一次复位后启动的许可，整机锁内替换。</summary>
         internal TaskCompletionSource<bool> RecoveryPermit { get; set; }
+        /// <summary>调试时等待操作员放行的同级节点，整机锁内发布和消费。</summary>
+        internal PendingTaskDebugStep PendingDebugStep { get; set; }
+        /// <summary>已获单步许可且工步尚未完成的周期，暂停后用于重新核对其请求信号。</summary>
+        internal TaskRun AuthorizedDebugRun { get; set; }
         /// <summary>执行器已异常结束，无法保证当前节点进度时禁止直接复位续跑。</summary>
         internal bool Unrecoverable { get; set; }
 

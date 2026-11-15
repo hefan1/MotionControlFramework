@@ -126,7 +126,7 @@ namespace MotionControl.TaskEngine.Machine
             lock (_sync) return new TaskMachineSnapshot(_configuration.MachineId, _state, _initialized,
                 _initialization == null ? null : new StationTaskSnapshot(_initialization),
                 _stations.Select(station => new StationTaskSnapshot(station)).ToList(),
-                new List<TaskMachineFault>(_faults), _device.ReadResources());
+                new List<TaskMachineFault>(_faults), _device.ReadResources(), _workersStarted, _isStepDebug);
         }
 
         /// <summary>生成异步信号，避免在控制锁内执行等待方回调。</summary>

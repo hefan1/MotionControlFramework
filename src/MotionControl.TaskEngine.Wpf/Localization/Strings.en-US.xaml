@@ -282,4 +282,5 @@
  <sys:String x:Key="任务监控.等待集合">Wait items</sys:String>
  <sys:String x:Key="任务监控.原始等待说明">Original wait description</sys:String>
  <sys:String x:Key="任务监控.原始失败原因">Original failure reason</sys:String>
+ <sys:String x:Key="任务监控.等待单步许可">Waiting for step permit</sys:String>
 </ResourceDictionary>

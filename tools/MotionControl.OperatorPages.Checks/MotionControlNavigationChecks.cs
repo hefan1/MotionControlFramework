@@ -33,7 +33,7 @@ internal static class MotionControlNavigationChecks
 
             nav.Children.OfType<ToggleButton>().Single(b => Equals(b.Tag, "MotionControl"))
                 .RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
-            var required = new[] { "设备总览", "设备准备", "工位运行", "轴监控", "IO监控", "轴手动", "轴映射配置", "IO映射", "安全联锁", "任务配置", "设备变量", "当前报警", "报警库", "设备工程" };
+            var required = new[] { "设备总览", "设备准备", "工位运行", "轴监控", "IO监控", "轴手动", "流程调试", "轴映射配置", "IO映射", "安全联锁", "任务配置", "设备变量", "当前报警", "报警库", "设备工程" };
             foreach (string page in required)
                 if (sidebar.Children.OfType<ToggleButton>().Count(b => Equals(b.Tag, page)) != 1)
                     throw new InvalidOperationException("集中入口缺少或重复：" + page);

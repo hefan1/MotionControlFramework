@@ -1,13 +1,16 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using MotionControl.Framework.Contracts.Flow;
 using MotionControl.Framework.Runtime.Machine;
 using MotionControl.Framework.Runtime.Configuration;
+using MotionControl.Framework.Wpf.Configuration;
 using MotionControl.Host.Wpf.Configuration;
 using MotionControl.EquipmentProjects;
+using Newtonsoft.Json.Linq;
 
 namespace MotionControl.Host.Wpf
 {
@@ -28,7 +31,7 @@ namespace MotionControl.Host.Wpf
                     HostEquipmentSelection.EquipmentProjectParameterPaths,
                     selection => HostEquipmentProjectCardValidation.Validate(selection, _configurationStore, MachineId),
                     MotionControl.TaskEngine.MachineDevice.MachineTaskDevice.ExecutionCapabilities,
-                    HostEquipmentProjectCardValidation.ValidateBackendConfiguration);
+                    ValidateEquipmentProjectBackend);
             return _equipmentProjectService;
         }
 
@@ -61,8 +64,40 @@ namespace MotionControl.Host.Wpf
                 new ConfigurationChangeJournal(_configurationStore, MachineId));
             page.SetLanguage(_mainWindow.CurrentLanguage);
             page.SetCurrentContextProvider(ReadEquipmentProjectContext);
+            page.SetControllerDialogFactory(CreateControllerConfigurationDialog);
             _mainWindow.LanguageChanged += (sender, args) => page.SetLanguage(_mainWindow.CurrentLanguage);
             return page;
+        }
+
+        /// <summary>同样限制导入包及就地候选，免得默认软件项目应用后无法正常启动。</summary>
+        private void ValidateEquipmentProjectBackend(string backend, MachineConfigurationStore store, string machineId)
+        {
+            if (_usingSavedSimulationProject)
+            {
+                if (!string.Equals(backend, "Virtual", StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidDataException("当前本机软件控制器项目只接受软件控制器配置，请在单独设备工程中配置实物控制器。");
+                var selectedBackend = store.LoadJson<JObject>(machineId, HostMotionCardBackendSelection.ConfigurationPath);
+                if (selectedBackend?["port"]?.Type != JTokenType.Integer || (int)selectedBackend["port"] < 1 || (int)selectedBackend["port"] > 65535)
+                    throw new InvalidDataException("当前本机软件控制器项目必须明确配置本机端口（1 至 65535）。");
+            }
+            HostEquipmentProjectCardValidation.ValidateBackendConfiguration(backend, store, machineId);
+        }
+
+        /// <summary>按当前已保存的映射与 Host 已安装适配器构造配置对话框，读取过程不连接控制器。</summary>
+        private EquipmentControllerConfigurationDialog CreateControllerConfigurationDialog()
+        {
+            var card = _configurationStore.LoadJson<MotionCardSettingsDocument>(MachineId, "HardwareConfig/MotionCards.json");
+            var axes = _configurationStore.LoadJson<AxisMappingConfigurationDocument>(MachineId, "HardwareConfig/AxisParameters.json");
+            bool hasBackend = File.Exists(Path.Combine(_configurationStore.GetMachineDirectory(MachineId), "Parameters", "ControllerBackend.json"));
+            var backend = hasBackend
+                ? _configurationStore.LoadJson<HostMotionCardBackendSettings>(MachineId, HostMotionCardBackendSelection.ConfigurationPath)
+                : new HostMotionCardBackendSettings { Backend = "ZMotion" };
+            var options = HostMotionCardBackendSelection.SupportedBackends
+                .Where(name => !_usingSavedSimulationProject || name == "Virtual")
+                .ToDictionary(name => name, name => HostEquipmentProjectCardValidation.CreateCardOptionsSource(
+                    name, _configurationStore, MachineId).SupportedMotionCards);
+            int mappedAxisCount = axes.Axes.Count(axis => axis != null && !string.IsNullOrWhiteSpace(axis.Name));
+            return new EquipmentControllerConfigurationDialog(_mainWindow.CurrentLanguage, options, backend, card, mappedAxisCount);
         }
 
         /// <summary>只读设备定义文件及已创建的控制器类型；不创建设备配置、不连接卡，也不宣称已连接。</summary>

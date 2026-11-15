@@ -124,6 +124,8 @@ namespace MotionControl.TaskEngine.Checks
                     CheckAssert.True(BooleanValue(device, "Inspect.Request") == false && BooleanValue(device, "Unload.Request") == false,
                         "初始化未清除残留请求，下游出现旧请求。");
                     Volatile.Write(ref pressStuck, 0);
+                    // 故障状态会先于停轴与资源收尾发布，复位前等待控制器确认已收尾。
+                    await Until(() => machine.IsPauseSettlementConfirmed, "压装故障后未在时限内确认停机收尾。");
                     machine.Reset(); machine.Start();
                     await Until(() => machine.GetSnapshot().Stations.All(item => item.CompletedCycles >= 1), "故障恢复后四个工位未完成一件产品。");
                     await Until(() => BooleanValue(device, "Press.Complete") == false && BooleanValue(device, "Inspect.Complete") == false

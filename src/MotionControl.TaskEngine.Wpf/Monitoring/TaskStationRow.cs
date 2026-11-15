@@ -74,6 +74,14 @@ namespace MotionControl.TaskEngine.Wpf.Monitoring
                 EngineeringDetail = string.Join("；", leaves.Select(node => node.Detail));
                 Detail = string.Join("；", leaves.Select(node => TaskOperatorText.Detail(node, text)));
             }
+            bool waitingForDebug = machineState == TaskMachineState.Running && snapshot.PendingDebugStepId != null;
+            if (waitingForDebug)
+            {
+                HasActiveAction = false;
+                HasActiveWait = true;
+                Action = snapshot.PendingDebugNodeName;
+                Detail = text("等待单步许可");
+            }
             string state = "等待"; Color = "#596B7D";
             if (snapshot.State == StationTaskState.Disabled) state = "未启用";
             else if (snapshot.State == StationTaskState.WaitingReset && machineState == TaskMachineState.Ready) state = "待启动";
@@ -86,6 +94,7 @@ namespace MotionControl.TaskEngine.Wpf.Monitoring
                 Color = machineState == TaskMachineState.NeedsReset ? "#946200" : "#B42318";
             }
             else if (machineState != TaskMachineState.Running) state = machineState.ToString();
+            else if (waitingForDebug) state = "等待单步许可";
             else if (snapshot.State == StationTaskState.Executing)
             {
                 state = moving ? "运动中"

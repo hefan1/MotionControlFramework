@@ -69,12 +69,32 @@ namespace MotionControl.TaskEngine.MachineDevice
         }
 
         /// <summary>先建立原连接的整机安全许可，再启动任务；后续失败须尝试暂停原任务并锁存故障。</summary>
-        public async Task StartAsync()
+        public Task StartAsync()
+        {
+            return StartCoreAsync(false);
+        }
+
+        /// <summary>使用正式启动准入建立单步会话，各工位随后等待自己的执行许可。</summary>
+        public Task StartStepDebugAsync()
+        {
+            return StartCoreAsync(true);
+        }
+
+        /// <summary>两种启动方式共用连接、准备、急停监控与失败收尾。</summary>
+        private async Task StartCoreAsync(bool stepDebug)
         {
             EnterCommand();
             try
             {
                 EnsureCurrent();
+                var snapshot = _machine.GetSnapshot();
+                if (snapshot.HasStarted && snapshot.IsStepDebug != stepDebug)
+                    throw new InvalidOperationException("当前任务会话已固定执行模式。请在原模式继续，或停止、核查并重新读取任务。");
+                if (stepDebug)
+                {
+                    await Task.Run(() => _machine.ValidateStepDebugStartPrerequisites()).ConfigureAwait(false);
+                    EnsureCurrent();
+                }
                 await _runtime.BeginTaskEngineRunAsync(_connection, _device, CancellationToken.None).ConfigureAwait(false);
                 bool taskStartAttempted = false;
                 try
@@ -82,7 +102,8 @@ namespace MotionControl.TaskEngine.MachineDevice
                     EnsureCurrent();
                     // 调用开始后即按可能部分启动处理，不能漏掉失败收尾。
                     taskStartAttempted = true;
-                    _machine.Start();
+                    if (stepDebug) _machine.StartStepDebug();
+                    else _machine.Start();
                     _runtime.ConfirmTaskEngineProductionStarted();
                     EnsureCurrent();
                 }
@@ -98,6 +119,28 @@ namespace MotionControl.TaskEngine.MachineDevice
                         throw new AggregateException("任务启动失败，且原会话停止或状态收尾未确认。", errors);
                     throw;
                 }
+            }
+            finally { _commandGate.Release(); }
+        }
+
+        /// <summary>仅在原连接仍持权且整机运行许可有效时提交当前工位的单步许可。</summary>
+        public Task ReleaseDebugStepAsync(string stationId, string stepId)
+        {
+            return Task.Run(() => ReleaseDebugStep(stationId, stepId));
+        }
+
+        /// <summary>在后台提交，不占用界面线程等待控制器反馈。</summary>
+        private void ReleaseDebugStep(string stationId, string stepId)
+        {
+            EnterCommand();
+            try
+            {
+                EnsureCurrent();
+                if (_runtime.IsShutdownInProgress || _runtime.State != MachineRunState.Running
+                    || _runtime.IsPreparing || _runtime.ProductionStopReviewRequired
+                    || !string.IsNullOrWhiteSpace(_runtime.RecoveryBlockReason))
+                    throw new InvalidOperationException("整机运行许可已失效，不能执行单步；请查看当前整机状态。");
+                _machine.ReleaseDebugStep(stationId, stepId);
             }
             finally { _commandGate.Release(); }
         }

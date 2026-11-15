@@ -5,6 +5,16 @@ namespace MotionControl.EquipmentProjects
     {
         /// <summary>仅由工程预检器创建选择快照。</summary>
         internal MachineProjectCardSelection() { }
+        /// <summary>创建单卡候选；后端、厂商和轴容量仍须由工程服务校验。</summary>
+        public MachineProjectCardSelection(string backend, string vendor, string cardType, string adapterType, int axisCount)
+        {
+            Backend = backend;
+            Vendor = vendor;
+            CardType = cardType;
+            AdapterType = adapterType;
+            AxisCount = axisCount;
+            CardCount = 1;
+        }
         /// <summary>上位机控制器后端名称。</summary>
         public string Backend { get; internal set; }
         /// <summary>控制卡厂商配置名称。</summary>

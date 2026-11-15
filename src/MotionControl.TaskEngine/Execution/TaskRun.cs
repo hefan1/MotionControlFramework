@@ -51,6 +51,8 @@ namespace MotionControl.TaskEngine.Execution
         private TaskRunState _state = TaskRunState.Running;
         /// <summary>每次暂停递增，丢弃暂停前尚未提交的现场采样。</summary>
         private long _pauseVersion;
+        /// <summary>整机调试在节点边界等待授权时暂停活动时钟，普通暂停标志仍独立处理轴收尾。</summary>
+        private bool _waitingForDebugStep;
         /// <summary>本次终态错误。</summary>
         private TaskExecutionException _error;
         /// <summary>主任务编号。</summary>
@@ -242,9 +244,20 @@ namespace MotionControl.TaskEngine.Execution
             {
                 if (_state != TaskRunState.Paused) return false;
                 _state = TaskRunState.Running;
-                _clock.Start();
+                if (!_waitingForDebugStep) _clock.Start();
                 _resume.TrySetResult(true);
                 return true;
+            }
+        }
+
+        /// <summary>切换工步授权等待的计时只读边界；不改变暂停、恢复或取消许可。</summary>
+        internal void SetDebugStepWaiting(bool waiting)
+        {
+            lock (_sync)
+            {
+                _waitingForDebugStep = waiting;
+                if (waiting) _clock.Stop();
+                else if (_state == TaskRunState.Running) _clock.Start();
             }
         }
 

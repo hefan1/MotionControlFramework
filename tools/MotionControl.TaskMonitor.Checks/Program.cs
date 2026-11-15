@@ -30,7 +30,7 @@ using MotionControl.TaskEngine.Wpf.Views;
 namespace MotionControl.TaskMonitor.Checks
 {
     /// <summary>验证监控关联与 WPF 构造；不把这些内部检查当作屏幕验收。</summary>
-    internal static class Program
+    internal static partial class Program
     {
         /// <summary>运行独立内存用例，失败时返回非零状态。</summary>
         [STAThread]
@@ -264,6 +264,7 @@ namespace MotionControl.TaskMonitor.Checks
                 Assert(!causeButton.IsEnabled, "没有运行步骤或停机故障时仍允许点击原因定位。");
                 ExerciseMultipleStationFaultSelection(view, session, stationsGrid, causeButton);
                 ExerciseFiveStationLayout(application);
+                ExerciseStepDebugControls(application);
                 Console.WriteLine("[阶段] 验证多工位超时报警定位。");
                 ExerciseTimeoutAlarmLocation(application);
                 Console.WriteLine("[阶段] 验证等待诊断的中英文说明。");

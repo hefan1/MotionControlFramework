@@ -18,6 +18,8 @@ namespace MotionControl.Host.Wpf
         private EquipmentPreparationView _equipmentPreparationPage;
         /// <summary>尚未建立运行环境时明确显示缺失条件。</summary>
         private UserControl _stationRunEmptyPage;
+        /// <summary>非任务列表设备的流程调试空态，说明当前执行入口的限制。</summary>
+        private UserControl _stepDebugUnavailablePage;
         /// <summary>向设备准备页提供实际设备目录，只用于查看恢复证据位置。</summary>
         internal void SetRecoveryEvidenceDirectory(string directory)
         { _equipmentPreparationPage.SetRecoveryEvidenceDirectory(directory); }
@@ -66,6 +68,9 @@ namespace MotionControl.Host.Wpf
             var runMessage = new TextBlock { Margin = new Thickness(18), TextWrapping = TextWrapping.Wrap };
             runMessage.SetResourceReference(TextBlock.TextProperty, "工位运行未连接提示");
             _stationRunEmptyPage = new UserControl { Content = runMessage };
+            var debugMessage = new TextBlock { Margin = new Thickness(18), TextWrapping = TextWrapping.Wrap };
+            debugMessage.SetResourceReference(TextBlock.TextProperty, "流程调试入口不可用");
+            _stepDebugUnavailablePage = new UserControl { Content = debugMessage };
             _equipmentOverviewPage.NavigationRequested += OperationNavigationRequested;
             _currentAlarmsPage.NavigationRequested += OperationNavigationRequested;
         }
@@ -77,7 +82,15 @@ namespace MotionControl.Host.Wpf
             if (_currentPageResourceKey == "工位运行")
             {
                 page = CurrentStationRunPage() ?? _stationRunEmptyPage;
+                (page as Tasks.TaskMonitorLauncher)?.SetStepDebugPage(false);
                 description = "工位运行页面说明";
+            }
+            if (_currentPageResourceKey == "流程调试")
+            {
+                var debugPage = CurrentStepDebugPage();
+                debugPage?.SetStepDebugPage(true);
+                page = debugPage ?? _stepDebugUnavailablePage;
+                description = "流程调试页面说明";
             }
             if (IsCurrentPageInSection("Home") && _currentPageResourceKey == "设备总览")
             {
@@ -155,9 +168,23 @@ namespace MotionControl.Host.Wpf
         /// <summary>执行入口发生变化时替换内部视图，同一来源不重复挂载页面。</summary>
         private void RefreshStationRunSource()
         {
+            if (_currentPageResourceKey == "流程调试")
+            {
+                var debugPage = (UserControl)CurrentStepDebugPage() ?? _stepDebugUnavailablePage;
+                if (!ReferenceEquals(ManualDebugContent.Content, debugPage)) UpdatePageContent();
+                return;
+            }
             if (_currentPageResourceKey != "工位运行") return;
             var page = CurrentStationRunPage() ?? _stationRunEmptyPage;
             if (!ReferenceEquals(ManualDebugContent.Content, page)) UpdatePageContent();
+        }
+
+        /// <summary>仅任务列表执行方式提供单步入口，离线时可看到连接和装载说明。</summary>
+        private Tasks.TaskMonitorLauncher CurrentStepDebugPage()
+        {
+            if (_machineRuntime != null && _machineRuntime.ControlOwner != MotionControl.Framework.Contracts.Flow.MachineControlOwner.TaskEngine)
+                return null;
+            return _taskMonitorPage as Tasks.TaskMonitorLauncher;
         }
 
         /// <summary>任务入口首次进入准备页时读取当前会话；不发送回零或生产命令。</summary>

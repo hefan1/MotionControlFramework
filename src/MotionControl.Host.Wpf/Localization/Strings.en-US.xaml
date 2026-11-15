@@ -871,4 +871,18 @@ Current memory value: {4}. Saving definitions and writing runtime values are sep
     <sys:String x:Key="报警库列表搜索">Search code or description</sys:String>
     <sys:String x:Key="报警库列表清除">Clear filter</sys:String>
     <sys:String x:Key="报警库隐藏草稿格式"> · Editing: {0} (hidden by filter)</sys:String>
+    <sys:String x:Key="流程调试">Flow Debug</sys:String>
+    <sys:String x:Key="流程调试页面说明">Load applied tasks and advance each station one step at a time. Previous and Next only browse steps.</sys:String>
+    <sys:String x:Key="流程调试入口不可用">Flow debugging requires a connected device using task lists. For C# stations, use Station Run.</sys:String>
+    <sys:String x:Key="进入流程调试">Enter Flow Debug</sys:String>
+    <sys:String x:Key="继续流程调试">Continue Flow Debug</sys:String>
+    <sys:String x:Key="流程调试启动说明">Load tasks, finish equipment preparation and reset the machine. Then grant step permits by station.</sys:String>
+    <sys:String x:Key="流程调试启动失败">Unable to start flow debugging</sys:String>
+    <sys:String x:Key="执行一步失败">Unable to execute one step</sys:String>
+    <sys:String x:Key="流程调试会话不可用">The bound task session is unavailable. Check the connection and reload the tasks.</sys:String>
+    <sys:String x:Key="流程调试请在原页继续">This session is in single-step mode. Continue from Flow Debug.</sys:String>
+    <sys:String x:Key="流程调试指令处理中">A task command is in progress. Wait before executing a step.</sys:String>
+    <sys:String x:Key="结束流程调试">End Flow Debug</sys:String>
+    <sys:String x:Key="流程调试结束说明">End debugging, wait for actions to settle, then close the task session.</sys:String>
+    <sys:String x:Key="流程调试自动会话提示">This session uses automatic operation. Stop and inspect it, close the old session, then reload tasks.</sys:String>
 </ResourceDictionary>

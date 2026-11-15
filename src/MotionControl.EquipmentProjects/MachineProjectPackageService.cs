@@ -126,33 +126,42 @@ namespace MotionControl.EquipmentProjects
                     throw new InvalidDataException("工程配置和校验清单不一致。 ");
                 if (contents.Count == 0 || contents.Count > 512) throw new InvalidDataException("工程包文件数量无效。");
                 RebindTaskMachine(contents, sourceId);
-                ValidateContents(contents, _machineId, out string equipment, out string owner, out string backend, out string name);
                 Dictionary<string, string> current = ReadCurrentFiles(out Dictionary<string, byte[]> currentBytes, true);
-                var merged = new Dictionary<string, string>(current, StringComparer.OrdinalIgnoreCase);
-                foreach (var item in contents) merged[item.Key] = item.Value;
-                ValidateContents(merged, _machineId, out string mergedEquipment, out string mergedOwner, out string mergedBackend, out string mergedName, true);
-                var changes = new List<string>();
-                foreach (string path in current.Keys.Union(contents.Keys, StringComparer.OrdinalIgnoreCase).OrderBy(value => value, StringComparer.OrdinalIgnoreCase))
-                {
-                    bool oldExists = current.TryGetValue(path, out string oldText), newExists = contents.TryGetValue(path, out string newText);
-                    if (!oldExists) changes.Add("新增：" + path);
-                    else if (!newExists) changes.Add("保留（工程包未包含）：" + path);
-                    else if (!string.Equals(oldText, newText, StringComparison.Ordinal)) changes.Add("修改：" + path);
-                }
-                var warnings = new List<string> { "导入后必须核对现场轴、IO、行程及安全参数，并重新连接和准备设备。", "运行记录、恢复证据和任务草稿不会随工程包覆盖。" };
-                ValidateTeachPointMigration(current, merged, contents, warnings);
-                if (current.Keys.Any(path => !contents.ContainsKey(path))) warnings.Add("工程包未包含的现有配置文件将保留；请逐项核对设备代码是否读取这些文件。 ");
-                foreach (string path in ListUnregisteredParameterFiles())
-                { changes.Add("保留（未登记的配置文件）：" + path); warnings.Add("未登记的参数文件不会导入或覆盖，请核对设备是否依赖：" + path); }
-                if (!string.Equals(sourceId, _machineId, StringComparison.Ordinal)) warnings.Add("任务清单的设备标识将绑定当前设备：" + _machineId);
-                if (string.Equals(owner, "StationFlows", StringComparison.OrdinalIgnoreCase)) warnings.Add("C# 工位代码必须已由当前上位机提供；工程包不包含可执行代码。");
-                return new MachineProjectPreview { Owner = this, Contents = contents, CurrentContents = current, CurrentBytes = currentBytes, TargetSignature = ComputeSignature(currentBytes),
-                    SourceMachineId = sourceId, TargetMachineId = _machineId, EquipmentName = name, ExecutionOwner = owner, ControllerBackend = backend,
-                    Files = contents.Keys.OrderBy(value => value, StringComparer.OrdinalIgnoreCase).ToList().AsReadOnly(),
-                    MergedFiles = merged.Keys.OrderBy(value => value, StringComparer.OrdinalIgnoreCase).ToList().AsReadOnly(),
-                    RetainedFiles = current.Keys.Where(value => !contents.ContainsKey(value)).OrderBy(value => value, StringComparer.OrdinalIgnoreCase).ToList().AsReadOnly(),
-                    Changes = changes.AsReadOnly(), Warnings = warnings.AsReadOnly() };
+                return CreatePreview(contents, current, currentBytes, sourceId);
             }
+        }
+
+        /// <summary>从同一次文件快照校验候选配置并生成差异；调用方持有工程互斥锁。</summary>
+        private MachineProjectPreview CreatePreview(Dictionary<string, string> contents, Dictionary<string, string> current,
+            Dictionary<string, byte[]> currentBytes, string sourceId, bool isControllerChange = false)
+        {
+            ValidateContents(contents, _machineId, out _, out string owner, out string backend, out string name);
+            var merged = new Dictionary<string, string>(current, StringComparer.OrdinalIgnoreCase);
+            foreach (var item in contents) merged[item.Key] = item.Value;
+            ValidateContents(merged, _machineId, out _, out _, out _, out _, true);
+            var changes = new List<string>();
+            foreach (string path in current.Keys.Union(contents.Keys, StringComparer.OrdinalIgnoreCase).OrderBy(value => value, StringComparer.OrdinalIgnoreCase))
+            {
+                bool oldExists = current.TryGetValue(path, out string oldText), newExists = contents.TryGetValue(path, out string newText);
+                if (!oldExists) changes.Add("新增：" + path);
+                else if (!newExists) changes.Add((isControllerChange ? "保留：" : "保留（工程包未包含）：") + path);
+                else if (!string.Equals(oldText, newText, StringComparison.Ordinal)) changes.Add("修改：" + path);
+            }
+            var warnings = new List<string> { "应用后必须核对现场轴、IO、行程及安全参数，并重新连接和准备设备。", "运行记录、恢复证据和任务草稿会保留。" };
+            ValidateTeachPointMigration(current, merged, contents, warnings);
+            if (!isControllerChange && current.Keys.Any(path => !contents.ContainsKey(path)))
+                warnings.Add("工程包未包含的现有配置文件将保留；请逐项核对设备代码是否读取这些文件。 ");
+            foreach (string path in ListUnregisteredParameterFiles())
+            { changes.Add("保留（未登记的配置文件）：" + path); warnings.Add("未登记的参数文件不会导入或覆盖，请核对设备是否依赖：" + path); }
+            if (!string.Equals(sourceId, _machineId, StringComparison.Ordinal)) warnings.Add("任务清单的设备标识将绑定当前设备：" + _machineId);
+            if (!isControllerChange && string.Equals(owner, "StationFlows", StringComparison.OrdinalIgnoreCase))
+                warnings.Add("C# 工位代码必须已由当前上位机提供；工程包不包含可执行代码。");
+            return new MachineProjectPreview { Owner = this, Contents = contents, CurrentContents = current, CurrentBytes = currentBytes, TargetSignature = ComputeSignature(currentBytes),
+                SourceMachineId = sourceId, TargetMachineId = _machineId, EquipmentName = name, ExecutionOwner = owner, ControllerBackend = backend, IsControllerChange = isControllerChange,
+                Files = contents.Keys.OrderBy(value => value, StringComparer.OrdinalIgnoreCase).ToList().AsReadOnly(),
+                MergedFiles = merged.Keys.OrderBy(value => value, StringComparer.OrdinalIgnoreCase).ToList().AsReadOnly(),
+                RetainedFiles = current.Keys.Where(value => !contents.ContainsKey(value)).OrderBy(value => value, StringComparer.OrdinalIgnoreCase).ToList().AsReadOnly(),
+                Changes = changes.AsReadOnly(), Warnings = warnings.AsReadOnly() };
         }
 
         /// <summary>枚举设备配置目录的可迁移 JSON 文件，不遍历历史、恢复和草稿目录。</summary>

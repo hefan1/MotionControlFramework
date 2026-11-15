@@ -127,8 +127,8 @@ namespace MotionControl.Host.Wpf.Configuration
             _english = string.Equals(language, "en-US", StringComparison.OrdinalIgnoreCase);
             ExportButton.Content = T("导出当前工程", "Export current project");
             ImportButton.Content = T("选择工程并预览", "Select and review project");
+            ControllerButton.Content = T("配置控制器", "Configure controller");
             BackupsButton.Content = T("查看备份", "View backups");
-            ApplyButton.Content = T("应用导入", "Apply import");
             CloseButton.Content = T("关闭软件", "Close application");
             PreviewTab.Header = T("工程预览", "Project review");
             BackupsTab.Header = T("工程备份", "Backups");
@@ -210,15 +210,20 @@ namespace MotionControl.Host.Wpf.Configuration
             if (_preview == null) return;
             CandidateFilePanel.Visibility = Visibility.Visible;
             EmptyPreviewHint.Visibility = Visibility.Collapsed;
-            PreviewSummary.Text = T("候选工程（尚未应用）：", "Candidate project (not applied): ") + _preview.EquipmentName
+            IncomingFileLabel.Text = _preview.IsControllerChange ? T("候选配置（只读）", "Candidate configuration (read only)")
+                : T("工程包配置（只读）", "Incoming configuration (read only)");
+            PreviewSummary.Text = (_preview.IsControllerChange ? T("候选控制器配置：", "Candidate controller configuration: ")
+                : T("候选工程（尚未应用）：", "Candidate project (not applied): ")) + _preview.EquipmentName
                 + T("   运行方式：", "   Execution: ") + ExecutionName(_preview.ExecutionOwner)
                 + T("   控制器：", "   Controller: ") + ControllerName(_preview.ControllerBackend)
-                + T("   包的导出来源：", "   Package source: ") + _preview.SourceMachineId
+                + (_preview.IsControllerChange ? string.Empty : T("   包的导出来源：", "   Package source: ") + _preview.SourceMachineId)
                 + T("   应用目标：", "   Apply target: ") + _preview.TargetMachineId;
             var text = new StringBuilder();
             text.AppendLine(TaskCapabilitySummary()).AppendLine();
-            AppendList(text, T("工程包提供的文件", "Files supplied by the package"), _preview.Files);
-            AppendList(text, T("应用后保留的现有文件（未由工程包提供）", "Existing files retained after apply (not supplied by the package)"), _preview.RetainedFiles);
+            AppendList(text, _preview.IsControllerChange ? T("参加预检的文件", "Files included in validation")
+                : T("工程包提供的文件", "Files supplied by the package"), _preview.Files);
+            AppendList(text, _preview.IsControllerChange ? T("应用后保留的其他配置", "Other configuration retained after apply")
+                : T("应用后保留的现有文件（未由工程包提供）", "Existing files retained after apply (not supplied by the package)"), _preview.RetainedFiles);
             AppendList(text, T("与当前配置的差异", "Changes to current configuration"), _preview.Changes);
             AppendList(text, T("需要核对", "Items to review"), _preview.Warnings);
             PreviewText.Text = text.ToString();
@@ -261,6 +266,7 @@ namespace MotionControl.Host.Wpf.Configuration
                 CurrentFileText.Text = DisplayFile(_preview.GetCurrentFileContent(path));
                 IncomingFileText.Text = _preview.Files.Contains(path, StringComparer.OrdinalIgnoreCase)
                     ? DisplayFile(_preview.GetFileContent(path))
+                    : _preview.IsControllerChange ? T("应用后保留左侧现有文件。", "The existing file on the left will be retained.")
                     : T("工程包未提供此文件；应用后保留左侧现有配置。它不属于本次导入的新配置。",
                         "The package does not supply this file. The existing configuration on the left will be retained; it is not newly imported configuration.");
             }
@@ -362,8 +368,11 @@ namespace MotionControl.Host.Wpf.Configuration
             if (ApplyButton == null) return;
             ExportButton.IsEnabled = !_busy && !_restartRequired;
             ImportButton.IsEnabled = !_busy && !_restartRequired;
+            ControllerButton.IsEnabled = _controllerDialogFactory != null && !_busy && !_restartRequired;
             BackupsButton.IsEnabled = !_busy && !_restartRequired;
             ApplyButton.IsEnabled = !_busy && !_restartRequired && _preview != null;
+            ApplyButton.Content = _preview?.IsControllerChange == true ? T("应用控制器配置", "Apply controller configuration")
+                : T("应用导入", "Apply import");
             CloseButton.Visibility = _restartRequired ? Visibility.Visible : Visibility.Collapsed;
             CloseButton.IsEnabled = !_busy;
             CandidateFilePanel.Visibility = _preview == null ? Visibility.Collapsed : Visibility.Visible;

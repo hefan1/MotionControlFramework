@@ -70,6 +70,12 @@ namespace MotionControl.TaskEngine.Machine
         public TaskStepDiagnostics Diagnostics { get; }
         /// <summary>当前或最近一个周期的节点进度，尚未运行时为空。</summary>
         public TaskRunSnapshot Run { get; }
+        /// <summary>等待点击的独立授权标识，未等待时为空；跨周期或暂停后不可复用。</summary>
+        public string PendingDebugStepId { get; }
+        /// <summary>等待点击的步骤定义标识，未等待时为空。</summary>
+        public string PendingDebugNodeId { get; }
+        /// <summary>等待点击的步骤名称，未等待时为空。</summary>
+        public string PendingDebugNodeName { get; }
 
         /// <summary>在整机锁内复制工位状态，不向界面暴露控制句柄。</summary>
         internal StationTaskSnapshot(StationExecutionControl station)
@@ -79,6 +85,9 @@ namespace MotionControl.TaskEngine.Machine
             State = station.State; CompletedCycles = station.CompletedCycles; Detail = station.Detail;
             PreviousState = station.PreviousState; TransitionReason = station.TransitionReason;
             Run = station.CurrentRun?.GetSnapshot() ?? station.LastRun;
+            PendingDebugStepId = station.PendingDebugStep?.PermissionId;
+            PendingDebugNodeId = station.PendingDebugStep?.NodeId;
+            PendingDebugNodeName = station.PendingDebugStep?.NodeName;
             Diagnostics = State == StationTaskState.WaitingRequest || State == StationTaskState.WaitingReset
                 ? station.Diagnostics : null;
         }
@@ -111,6 +120,10 @@ namespace MotionControl.TaskEngine.Machine
         public TaskMachineState State { get; }
         /// <summary>本会话初始化已成功或没有配置初始化。</summary>
         public bool InitializationCompleted { get; }
+        /// <summary>会话已启动过工位执行，普通与单步运行方式已固定。</summary>
+        public bool HasStarted { get; }
+        /// <summary>本会话按每个工位的流程步骤等待调试授权。</summary>
+        public bool IsStepDebug { get; }
         /// <summary>可选初始化工位的进度。</summary>
         public StationTaskSnapshot Initialization { get; }
         /// <summary>配置顺序中的全部工位，包含未启用项。</summary>
@@ -123,9 +136,10 @@ namespace MotionControl.TaskEngine.Machine
         /// <summary>保存控制器在锁内取得的列表副本。</summary>
         internal TaskMachineSnapshot(string machineId, TaskMachineState state, bool initialized,
             StationTaskSnapshot initialization, List<StationTaskSnapshot> stations,
-            List<TaskMachineFault> faults, IReadOnlyList<TaskResourceSnapshot> resources)
+            List<TaskMachineFault> faults, IReadOnlyList<TaskResourceSnapshot> resources, bool hasStarted, bool isStepDebug)
         {
             MachineId = machineId; State = state; InitializationCompleted = initialized; Initialization = initialization;
+            HasStarted = hasStarted; IsStepDebug = isStepDebug;
             Stations = stations.AsReadOnly(); Faults = faults.AsReadOnly(); Resources = resources;
         }
     }

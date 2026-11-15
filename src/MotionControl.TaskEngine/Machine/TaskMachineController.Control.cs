@@ -87,10 +87,16 @@ namespace MotionControl.TaskEngine.Machine
         /// <summary>只从复位后的就绪启动；首次创建工位，后续继续原节点和原终点。</summary>
         public void Start()
         {
+            StartCore(false);
+        }
+
+        /// <summary>普通启动和单步调试使用相同的准备、收尾和报警准入。</summary>
+        private void StartCore(bool stepDebug, StepDebugResumeCheck debugResume = null)
+        {
             lock (_sync)
             {
-                RequireOpen();
-                if (_state != TaskMachineState.Ready) throw new InvalidOperationException("必须先复位到就绪状态再启动。");
+                ValidateStartState(stepDebug);
+                if (debugResume != null) RequireSameStepDebugResume(debugResume);
                 if (HasUnsettledPauseWork())
                     throw new InvalidOperationException("任务停止或故障处理仍未确认收尾，不能启动。");
                 EnsurePreparationCompletedForStart();
@@ -98,8 +104,21 @@ namespace MotionControl.TaskEngine.Machine
                 if (startGate == null)
                     throw new InvalidOperationException("报警服务不支持原子检查并发放启动许可，不能启动任务。");
                 // 只在报警服务锁内提交内存许可，不访问设备或等待后台任务。
-                startGate.ExecuteWhenNoStopAlarm(CommitStart);
+                startGate.ExecuteWhenNoStopAlarm(() =>
+                {
+                    _isStepDebug = stepDebug;
+                    CommitStart();
+                });
             }
+        }
+
+        /// <summary>调用方持整机锁；首次启动选择执行方式，后续只继续原方式。</summary>
+        private void ValidateStartState(bool stepDebug)
+        {
+            RequireOpen();
+            if (_state != TaskMachineState.Ready) throw new InvalidOperationException("必须先复位到就绪状态再启动。");
+            if (_workersStarted && _isStepDebug != stepDebug)
+                throw new InvalidOperationException("当前任务会话已启动，须结束并重新读取任务后才能切换运行方式。");
         }
 
         /// <summary>原子门禁内提交运行许可；调用方已经持有整机锁和报警启动门禁。</summary>
@@ -335,6 +354,12 @@ namespace MotionControl.TaskEngine.Machine
             if (_state == TaskMachineState.Running) _runningPermit = NewSignal();
             // 已锁存故障不能被并发到来的另一条暂停/停机处理暂时降级回“暂停中”。
             if (_state != TaskMachineState.Faulted || state == TaskMachineState.Faulted) _state = state;
+            // 失效暂停前捕获的点击；仍保留等待节点，恢复后由新的点击放行。
+            if (_isStepDebug)
+            {
+                _debugPauseVersion++;
+                foreach (StationExecutionControl station in AllStations()) station.PendingDebugStep?.RenewPermission();
+            }
             TaskRun[] runs = AllStations().Select(station => station.CurrentRun).Where(run => run != null).ToArray();
             foreach (TaskRun run in runs) run.Pause();
             return runs;

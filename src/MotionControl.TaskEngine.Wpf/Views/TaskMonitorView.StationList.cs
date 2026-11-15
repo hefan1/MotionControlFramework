@@ -79,6 +79,7 @@ namespace MotionControl.TaskEngine.Wpf.Views
             StationFilterNotice.Visibility = _viewedStation is TaskStationRow selected
                 && (!MatchesStationSearch(selected, query) || !MatchesStationFilter(selected, _stationFilter))
                 ? Visibility.Visible : Visibility.Collapsed;
+            UpdateStepDebugControls();
         }
 
         /// <summary>保留当前工位作为查看目标，定位时只重置挡住目标的筛选。</summary>

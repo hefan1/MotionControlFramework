@@ -34,7 +34,7 @@ namespace MotionControl.Host.Wpf
         private readonly Dictionary<string, string[]> _pagesBySection = new Dictionary<string, string[]>
         {
             { "Home", new[] { "运行日志" } },
-            { "MotionControl", new[] { "设备总览", "设备准备", "工位运行", "轴监控", "IO监控", "当前报警", "轴手动", "轴映射配置", "IO映射", "安全联锁", "任务配置", "设备变量", "报警库", "设备工程" } },
+            { "MotionControl", new[] { "设备总览", "设备准备", "工位运行", "轴监控", "IO监控", "当前报警", "轴手动", "流程调试", "轴映射配置", "IO映射", "安全联锁", "任务配置", "设备变量", "报警库", "设备工程" } },
             { "Statistics", new[] { "产量统计", "节拍统计", "运行统计" } },
             { "Monitor", new string[0] },
             { "Manual", new[] { "气缸手动", "通讯调试" } },
@@ -470,7 +470,7 @@ namespace MotionControl.Host.Wpf
             }
 
             UpdateMachineStateDisplay();
-            if (_currentPageResourceKey == "工位运行") UpdatePageContent();
+            if (_currentPageResourceKey == "工位运行" || _currentPageResourceKey == "流程调试") UpdatePageContent();
         }
 
         /// <summary>由 Host 组合根按运行时连接结果更新底栏的控制卡状态。</summary>

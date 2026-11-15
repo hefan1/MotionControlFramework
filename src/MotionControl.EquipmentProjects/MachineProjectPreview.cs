@@ -14,6 +14,8 @@ namespace MotionControl.EquipmentProjects
         public string ExecutionOwner { get; internal set; }
         /// <summary>控制器后端名称。</summary>
         public string ControllerBackend { get; internal set; }
+        /// <summary>当前工程生成的控制器变更候选；只写入实际变化的配置文件。</summary>
+        public bool IsControllerChange { get; internal set; }
         /// <summary>导出设备标识；导入时任务清单可绑定当前设备标识。</summary>
         public string SourceMachineId { get; internal set; }
         /// <summary>实际将接收导入的本机设备标识，与包的导出来源分别展示。</summary>

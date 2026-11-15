@@ -202,6 +202,7 @@ namespace MotionControl.MachineProject.Checks
                 CheckInterruptedProcess(root, package, targetRoot, originalConnection);
                 CheckPreparationImport(temporary);
                 CheckProjectCapabilityAndSources(temporary);
+                CheckControllerCandidate(store, temporary);
                 if (args.Length == 1) CheckExistingSample(args[0], temporary);
                 Console.WriteLine("设备工程包：跨设备导入、引用、保护记录、回滚、变更及损坏检查通过。");
                 return 0;
@@ -213,6 +214,52 @@ namespace MotionControl.MachineProject.Checks
         /// <summary>创建支持当前测试设备及控制器的工程服务。</summary>
         private static MachineProjectPackageService NewService(MachineConfigurationStore store, string machineId)
         { return new MachineProjectPackageService(store, machineId, new[] { "Demo" }, new[] { "ZMotion", "Virtual" }, DemoParameterPaths, CheckCard); }
+
+        /// <summary>核对软件后端切换与实体目标明确声明，共用工程签名、备份和断开门禁。</summary>
+        private static void CheckControllerCandidate(MachineConfigurationStore store, string temporary)
+        {
+            const string machineId = "ControllerCheck";
+            const string backendPath = "Parameters/ControllerBackend.json";
+            const string axesPath = "HardwareConfig/AxisParameters.json";
+            string root = store.GetMachineDirectory(machineId);
+            CreateFixture(root, machineId, "AxisPreserved", "StationFlows");
+            string mappings = Path.Combine(root, axesPath);
+            string originalMappings = File.ReadAllText(mappings);
+            File.WriteAllText(mappings, originalMappings, new UTF8Encoding(true));
+            byte[] mappingBytes = File.ReadAllBytes(mappings);
+            var service = NewService(store, machineId);
+            var software = new MachineProjectCardSelection("Virtual", "正运动", "总线型", "ZMotion", 32);
+            var motionCard = new MachineProjectCardSelection("ZMotion", "正运动", "总线型", "ZMotion", 32);
+            ExpectFailure(() => service.PreviewControllerChange(software, 65536, null), "本机端口");
+            var preview = service.PreviewControllerChange(software, 18522, null);
+            Require(preview.IsControllerChange && preview.ControllerBackend == "Virtual"
+                && (int)JObject.Parse(preview.GetFileContent(backendPath))["port"] == 18522
+                && JObject.Parse(File.ReadAllText(Path.Combine(root, backendPath)))["backend"].ToString() == "ZMotion",
+                "预检未冻结候选后端，或在应用前已经写入。");
+            ExpectFailure(() => service.Apply(preview, () => false), "不能应用");
+            File.AppendAllText(mappings, " ");
+            ExpectFailure(() => service.Apply(preview, () => true), "发生变化");
+            File.WriteAllBytes(mappings, mappingBytes);
+            string backup = service.Apply(preview, () => true);
+            Require(Directory.Exists(backup) && !service.HasPendingApply
+                && File.ReadAllBytes(mappings).SequenceEqual(mappingBytes)
+                && JObject.Parse(File.ReadAllText(Path.Combine(root, backendPath)))["backend"].ToString() == "Virtual",
+                "控制器应用没有保留轴映射原始字节，或未使用工程事务。");
+            ExpectFailure(() => service.PreviewControllerChange(software, 18522, null), "与当前工程一致");
+            ExpectFailure(() => service.PreviewControllerChange(motionCard, null, null), "明确选择");
+            string connection = Path.Combine(temporary, "TargetConnection.json");
+            File.WriteAllText(connection, "{\"schemaVersion\":1,\"address\":\"192.0.2.1\",\"connectPhysicalController\":true}");
+            var hardware = service.PreviewControllerChange(motionCard, null, connection);
+            Require(hardware.ControllerBackend == "ZMotion" && hardware.Files.Contains("HardwareConfig/ControllerConnection.ZMotion.json")
+                && hardware.GetFileContent("HardwareConfig/ControllerConnection.ZMotion.json").Contains("192.0.2.1")
+                && hardware.RetainedFiles.Any(path => path.EndsWith("Connection.json", StringComparison.Ordinal)),
+                "实体候选未绑定人员选定的连接，或未保留旧连接文件。");
+
+            var invalidAxisCount = new MachineProjectCardSelection("Virtual", "正运动", "总线型", "ZMotion", 8);
+            File.WriteAllText(mappings, originalMappings.Replace("\"axisNumber\":0", "\"axisNumber\":8"), new UTF8Encoding(true));
+            ExpectFailure(() => service.PreviewControllerChange(invalidAxisCount, 18523, null), "轴的通道");
+            Console.WriteLine("控制器候选：端口、轴容量、明确硬件文件、应用门禁、并发签名和原始映射字节均通过。");
+        }
 
         /// <summary>用测试 Host 声明的实际单卡能力验证工程要求。</summary>
         private static string CheckCard(MachineProjectCardSelection card)

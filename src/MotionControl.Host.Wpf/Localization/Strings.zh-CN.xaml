@@ -881,4 +881,18 @@
     <sys:String x:Key="报警库列表搜索">搜索报警代码或说明</sys:String>
     <sys:String x:Key="报警库列表清除">清除筛选</sys:String>
     <sys:String x:Key="报警库隐藏草稿格式"> · 当前编辑：{0}（已被筛选隐藏）</sys:String>
+    <sys:String x:Key="流程调试">流程调试</sys:String>
+    <sys:String x:Key="流程调试页面说明">读取已应用的任务，按工位逐步执行。上一步和下一步只切换查看。</sys:String>
+    <sys:String x:Key="流程调试入口不可用">流程调试需要连接使用任务列表的设备。C# 工位请在工位运行页查看。</sys:String>
+    <sys:String x:Key="进入流程调试">进入流程调试</sys:String>
+    <sys:String x:Key="继续流程调试">继续流程调试</sys:String>
+    <sys:String x:Key="流程调试启动说明">请先读取任务、完成设备准备和整机复位。进入后按工位发放单步许可。</sys:String>
+    <sys:String x:Key="流程调试启动失败">流程调试启动失败</sys:String>
+    <sys:String x:Key="执行一步失败">执行一步失败</sys:String>
+    <sys:String x:Key="流程调试会话不可用">当前绑定的任务会话不可用，请检查连接后重新读取。</sys:String>
+    <sys:String x:Key="流程调试请在原页继续">当前会话使用单步模式，请从流程调试页继续。</sys:String>
+    <sys:String x:Key="流程调试指令处理中">任务命令正在执行，请稍后再执行一步。</sys:String>
+    <sys:String x:Key="结束流程调试">结束流程调试</sys:String>
+    <sys:String x:Key="流程调试结束说明">结束本次调试并等待动作收尾，再关闭任务会话。</sys:String>
+    <sys:String x:Key="流程调试自动会话提示">当前任务会话使用自动运行。请先停止并核查，然后结束旧会话、重新读取任务。</sys:String>
 </ResourceDictionary>

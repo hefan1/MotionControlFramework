@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using MotionControl.Framework.Runtime.Configuration;
+using MotionControl.Framework.Wpf.Configuration;
 using MotionControl.Host.Wpf;
 using MotionControl.Host.Wpf.Configuration;
 using MotionControl.EquipmentProjects;
@@ -108,6 +109,7 @@ namespace MotionControl.OperatorPages.Checks
             Assert(((Button)page.FindName("ApplyButton")).ActualWidth > 0, "工程页面窄窗口布局不可见。");
             Assert(gateCalls == 0 && restartCalls == 0 && !Directory.Exists(root), "只读显示页面意外修改配置或取得控制权。");
             ValidateCardCompatibility(root);
+            ValidateControllerConfigurationDialog(root);
 
             var window = new MainWindow();
             var method = typeof(MainWindow).GetMethod("RequireRestartForEquipmentProject", BindingFlags.Instance | BindingFlags.NonPublic);
@@ -151,5 +153,52 @@ namespace MotionControl.OperatorPages.Checks
         /// <summary>设置只读卡型选择测试快照。</summary>
         private static void SetCard(MachineProjectCardSelection selection, string name, object value)
         { typeof(MachineProjectCardSelection).GetProperty(name).SetValue(selection, value); }
+
+        /// <summary>从 Host 的真实支持列表创建对话框，验证软件端口和厂商连接在各自模式呈现，不接控制器。</summary>
+        private static void ValidateControllerConfigurationDialog(string root)
+        {
+            Assembly assembly = typeof(MainWindow).Assembly;
+            Type validator = assembly.GetType("MotionControl.Host.Wpf.HostEquipmentProjectCardValidation", true);
+            var getSource = validator.GetMethod("CreateCardOptionsSource", BindingFlags.Static | BindingFlags.NonPublic);
+            var options = new[] { "Virtual", "ZMotion", "Leadshine", "GoogolGen" }.ToDictionary(
+                backend => backend,
+                backend => ((IMotionCardHostConnection)getSource.Invoke(null, new object[] {
+                    backend, new MachineConfigurationStore(root), "Machine01" })).SupportedMotionCards);
+            var card = new MotionCardSettingsDocument { MotionCardVendor = "正运动", MotionCardType = "总线型", AxisCount = 32 };
+            card.MotionCards.Add(new MotionCardConnectionDefinition { ControllerId = "Card", AdapterType = "ZMotion",
+                ConnectionConfigurationFile = "HardwareConfig/PreviousConnection.json" });
+            Type settingsType = assembly.GetType("MotionControl.Host.Wpf.HostMotionCardBackendSettings", true);
+            object backendSettings = Activator.CreateInstance(settingsType, true);
+            settingsType.GetProperty("Backend").SetValue(backendSettings, "Virtual");
+            settingsType.GetProperty("Port").SetValue(backendSettings, 18521);
+            Type dialogType = assembly.GetType("MotionControl.Host.Wpf.Configuration.EquipmentControllerConfigurationDialog", true);
+            var dialog = (Window)Activator.CreateInstance(dialogType, BindingFlags.Instance | BindingFlags.NonPublic,
+                null, new[] { "zh-CN", (object)options, backendSettings, card, 8 }, null);
+            try
+            {
+                var backend = (ComboBox)dialog.FindName("BackendBox");
+                var port = (TextBox)dialog.FindName("PortBox");
+                var cardBox = (ComboBox)dialog.FindName("CardBox");
+                Assert(((ComboBoxItem)backend.SelectedItem).Tag.ToString() == "Virtual" && port.Text == "18521"
+                    && ((StackPanel)dialog.FindName("PortPanel")).Visibility == Visibility.Visible
+                    && ((StackPanel)dialog.FindName("ConnectionPanel")).Visibility == Visibility.Collapsed
+                    && ((TextBlock)dialog.FindName("SummaryText")).Text.Contains("8 根逻辑轴")
+                    && ((TextBox)dialog.FindName("SoftwareAxisCountBox")).Text == "32",
+                    "软件模式未显示端口，或混淆实际映射轴数与通道容量。");
+                backend.SelectedItem = backend.Items.OfType<ComboBoxItem>().Single(item => item.Tag.ToString() == "Leadshine");
+                Assert(((MotionCardSelectionOption)((ComboBoxItem)cardBox.SelectedItem).Tag).VendorCode == "雷赛"
+                    && ((ComboBox)dialog.FindName("AxisCountSelector")).Items.Contains(32)
+                    && ((StackPanel)dialog.FindName("PortPanel")).Visibility == Visibility.Collapsed
+                    && ((StackPanel)dialog.FindName("ConnectionPanel")).Visibility == Visibility.Visible
+                    && ((TextBlock)dialog.FindName("ConnectionHint")).Text.Contains("对应厂商"),
+                    "切换实体品牌没有切换卡型、可用通道和连接参数提示。");
+                var review = (Button)dialog.FindName("ReviewButton");
+                review.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Assert(((TextBlock)dialog.FindName("ErrorText")).Text.Contains("请选择目标控制器"),
+                    "跨厂商缺少连接配置时没有阻止提交预览。");
+            }
+            finally { dialog.Close(); }
+            Assert(!Directory.Exists(root), "控制器对话框或能力读取意外创建了工程。");
+        }
     }
 }

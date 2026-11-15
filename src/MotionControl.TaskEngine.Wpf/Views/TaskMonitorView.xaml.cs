@@ -251,6 +251,7 @@ namespace MotionControl.TaskEngine.Wpf.Views
             catch (Exception error)
             {
                 _refreshFailed = true;
+                UpdateStepDebugControls();
                 if (!_sessionIdentityCurrent)
                 {
                     // 同时失效并读取失败时移除旧定义来源，保留的其他数据已标注为旧数据。
@@ -291,6 +292,7 @@ namespace MotionControl.TaskEngine.Wpf.Views
         {
             if (!(_viewedStation is TaskStationRow station))
             {
+                UpdateStepDebugControls();
                 UpdateNodeSummary(null);
                 return;
             }
@@ -302,6 +304,7 @@ namespace MotionControl.TaskEngine.Wpf.Views
                     (row.Snapshot.State == TaskNodeState.Running || row.Snapshot.State == TaskNodeState.Waiting
                         || row.Snapshot.State == TaskNodeState.Moving)).ToList();
                 var target = flat.FirstOrDefault(row => row.Snapshot?.State == TaskNodeState.Failed)
+                    ?? _steps.FirstOrDefault(row => row.Node.Id == station.Snapshot.PendingDebugNodeId)
                     ?? active.FirstOrDefault(row => !active.Any(child => child.Parent == row));
                 if (target != null && target != _selected) SelectFollowing(target);
             }
@@ -313,6 +316,7 @@ namespace MotionControl.TaskEngine.Wpf.Views
                     pending.Update(null, false, pending.StateText, T("本周期尚未进入本步骤"), pending.StateColor);
             }
             ShowDetails(_selected);
+            UpdateStepDebugControls();
             if (_unlocatedFault != null && _snapshot.Faults.Contains(_unlocatedFault))
                 DetailNotice.Text = _unlocatedFault.Message + "\n" + T("报警无法定位工位");
             else _unlocatedFault = null;
@@ -372,6 +376,7 @@ namespace MotionControl.TaskEngine.Wpf.Views
             _selected = e.NewValue as TaskStepRow;
             if (!_following && _operatorSelectionPending) FollowBox.IsChecked = false;
             ShowDetails(_selected);
+            UpdateStepDebugControls();
         }
 
         /// <summary>操作员手动切换跟随时，保留其选择并取消待恢复的自动跟随。</summary>
@@ -401,7 +406,8 @@ namespace MotionControl.TaskEngine.Wpf.Views
             var active = TaskStepTree.Flatten(_steps).Where(row =>
                 row.Snapshot?.State == TaskNodeState.Running || row.Snapshot?.State == TaskNodeState.Moving
                 || row.Snapshot?.State == TaskNodeState.Waiting).ToList();
-            var current = active.FirstOrDefault(row => !active.Any(child => child.Parent == row));
+            var current = _steps.FirstOrDefault(row => row.Node.Id == station.Snapshot.PendingDebugNodeId)
+                ?? active.FirstOrDefault(row => !active.Any(child => child.Parent == row));
             if (current == null)
             {
                 DetailNotice.Text = T("所选工位暂无活动节点");

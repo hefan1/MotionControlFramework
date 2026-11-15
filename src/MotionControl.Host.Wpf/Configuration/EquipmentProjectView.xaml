@@ -11,6 +11,7 @@
    <WrapPanel>
     <Button x:Name="ExportButton" Click="Export_Click" Padding="14,7"/>
     <Button x:Name="ImportButton" Click="Import_Click" Padding="14,7"/>
+    <Button x:Name="ControllerButton" Click="Controller_Click" Padding="14,7" Visibility="Collapsed"/>
     <Button x:Name="BackupsButton" Click="Backups_Click" Padding="14,7"/>
     <Button x:Name="ApplyButton" Click="Apply_Click" Padding="14,7" Background="#2375D1" Foreground="White"/>
     <Button x:Name="CloseButton" Click="Close_Click" Padding="14,7" Visibility="Collapsed"/>

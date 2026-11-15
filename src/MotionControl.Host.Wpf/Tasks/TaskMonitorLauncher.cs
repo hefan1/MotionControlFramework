@@ -184,12 +184,15 @@ namespace MotionControl.Host.Wpf.Tasks
         /// <summary>任务入口是否已读取并处于可启动状态；实际启动仍由 Runtime 和任务执行器再次检查。</summary>
         internal bool CanStartFromHost
         {
-            get { return IsControllerConnected() && _session != null && !_commandInProgress
-                && _runtime != null && _runtime.State == MachineRunState.Ready && _runtime.IsPrepared
-                && !_runtime.ProductionStopReviewRequired
-                && string.IsNullOrWhiteSpace(_runtime.RecoveryBlockReason)
-                && string.IsNullOrWhiteSpace(_recoveryStartBlockReason?.Invoke())
-                && _session.Machine.GetSnapshot().State == TaskMachineState.Ready; }
+            get
+            {
+                if (!IsControllerConnected() || _session == null || _commandInProgress
+                    || _runtime == null || _runtime.State != MachineRunState.Ready || !_runtime.IsPrepared
+                    || _runtime.ProductionStopReviewRequired || !string.IsNullOrWhiteSpace(_runtime.RecoveryBlockReason)
+                    || !string.IsNullOrWhiteSpace(_recoveryStartBlockReason?.Invoke())) return false;
+                var snapshot = _session.Machine.GetSnapshot();
+                return snapshot.State == TaskMachineState.Ready && !snapshot.IsStepDebug;
+            }
         }
 
         /// <summary>任务生产运行中才允许从顶部发起保留工步的受控暂停。</summary>
@@ -224,7 +227,7 @@ namespace MotionControl.Host.Wpf.Tasks
         }
 
         /// <summary>说明任务入口尚不能从顶部启动的原因；仅查询状态，不发设备命令。</summary>
-        internal string GetHostStartBlockReason()
+        internal string GetHostStartBlockReason(bool stepDebug = false)
         {
             if (_runtime?.ProductionStopReviewRequired == true) return "生产已停止，旧工步尚未明确核查。";
             if (!string.IsNullOrWhiteSpace(_runtime?.RecoveryBlockReason))
@@ -234,7 +237,10 @@ namespace MotionControl.Host.Wpf.Tasks
             if (_session == null) return "请先进入任务运行页读取当前任务。";
             if (_commandInProgress) return "任务命令正在执行，请稍候。";
             if (_runtime != null && !_runtime.IsPrepared) return "请先在设备准备页完成工位回零。";
-            var state = _session.Machine.GetSnapshot().State;
+            var snapshot = _session.Machine.GetSnapshot();
+            if (snapshot.IsStepDebug && !stepDebug) return GetText("流程调试请在原页继续");
+            if (stepDebug && snapshot.HasStarted && !snapshot.IsStepDebug) return GetText("流程调试自动会话提示");
+            var state = snapshot.State;
             if (state == TaskMachineState.NeedsReset || state == TaskMachineState.Paused || state == TaskMachineState.Faulted)
                 return "请先处理现场状态并按报警复位。";
             return state == TaskMachineState.Ready ? null : "任务当前不能启动，请查看任务运行状态。";
@@ -275,6 +281,10 @@ namespace MotionControl.Host.Wpf.Tasks
             _productRecordsButton.Click += ProductRecords_Click; engineeringToolbar.Children.Add(_productRecordsButton);
             AddButton(toolbar, "设备总览", EquipmentOverview_Click);
             AddButton(toolbar, "设备准备", EquipmentPreparation_Click);
+            _stepDebugEntry = AddButton(toolbar, "进入流程调试", StartStepDebug_Click);
+            _stepDebugEntry.Visibility = Visibility.Collapsed;
+            _stepDebugExit = AddButton(toolbar, "结束流程调试", StopTask_Click);
+            _stepDebugExit.Visibility = Visibility.Collapsed;
             _runStatus = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(8, 0, 0, 0),
                 Foreground = Brush("#526987"), FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
             var toolbarLayout = new DockPanel();
@@ -571,6 +581,7 @@ namespace MotionControl.Host.Wpf.Tasks
             _taskSource = loaded.Source;
             _monitor.ReferenceRequested += Monitor_ReferenceRequested;
             _monitor.SetLanguage(_host.CurrentLanguage);
+            _monitor.SetStepDebugPage(_showStepDebug, ExecuteDebugStepAsync);
             _monitorContent.Content = _monitor;
             _stateTimer.Start();
             ClearError();
@@ -925,6 +936,7 @@ namespace MotionControl.Host.Wpf.Tasks
             string taskState = _monitor?.T(snapshot.State.ToString()) ?? snapshot.State.ToString();
             string machineState = GetText(MainWindow.GetMachineStateResourceKey(_runtime?.State ?? MachineRunState.Disconnected));
             _runStatus.Text = taskState == machineState ? machineState : string.Format(GetText("任务执行运行状态"), taskState, machineState);
+            if (snapshot.IsStepDebug) _runStatus.Text = GetText("流程调试") + " · " + _runStatus.Text;
         }
 
         /// <summary>状态变化时刷新原因；断连立即隐藏上一连接的提示。</summary>
@@ -959,10 +971,11 @@ namespace MotionControl.Host.Wpf.Tasks
             _resetButton.IsEnabled = connected && taskState.HasValue && !_commandInProgress && !_runtime.ProductionStopReviewRequired
                 && taskState != TaskMachineState.Running && taskState != TaskMachineState.Pausing
                 && _runtime.State != MachineRunState.Running && _runtime.State != MachineRunState.Pausing && !_runtime.IsPreparing;
-            _startButton.IsEnabled = connected && taskState == TaskMachineState.Ready && !_commandInProgress
+            _startButton.IsEnabled = connected && taskState == TaskMachineState.Ready && !snapshot.IsStepDebug && !_commandInProgress
                 && _runtime.State == MachineRunState.Ready && _runtime.IsPrepared && !_runtime.ProductionStopReviewRequired
                 && string.IsNullOrWhiteSpace(_runtime.RecoveryBlockReason)
                 && string.IsNullOrWhiteSpace(_recoveryStartBlockReason?.Invoke());
+            RefreshStepDebugEntry(snapshot);
             _pauseButton.IsEnabled = taskState == TaskMachineState.Running && !_commandInProgress && !_runtime.ProductionStopReviewRequired;
             _stopButton.IsEnabled = _session != null && !_commandInProgress && !_runtime.IsPreparing
                 && (!_runtime.ProductionStopReviewRequired || _runtime.State == MachineRunState.Stopped);
@@ -981,8 +994,8 @@ namespace MotionControl.Host.Wpf.Tasks
                 && _runtime != null && _runtime.IsPrepared && !hasBlockedResources
                 && !_runtime.ProductionStopReviewRequired && !_runtime.IsPreparing
                 && string.IsNullOrWhiteSpace(_runtime.RecoveryBlockReason)
-                && string.IsNullOrWhiteSpace(_recoveryStartBlockReason?.Invoke())
                 && ((taskState == TaskMachineState.Ready && _runtime.State == MachineRunState.Ready
+                     && string.IsNullOrWhiteSpace(_recoveryStartBlockReason?.Invoke())
                      && _host.HasConfirmedAutomaticStartReadiness)
                     || (taskState == TaskMachineState.Running && _runtime.State == MachineRunState.Running));
             _contextCard.Visibility = settledNormal || (!connected && string.IsNullOrWhiteSpace(_nextAction.Text))

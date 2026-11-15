@@ -275,4 +275,5 @@
  <sys:String x:Key="任务监控.等待集合">等待集合</sys:String>
  <sys:String x:Key="任务监控.原始等待说明">原始等待说明</sys:String>
  <sys:String x:Key="任务监控.原始失败原因">原始失败原因</sys:String>
+ <sys:String x:Key="任务监控.等待单步许可">等待单步许可</sys:String>
 </ResourceDictionary>

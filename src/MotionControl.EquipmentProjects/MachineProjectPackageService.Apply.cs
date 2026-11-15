@@ -65,7 +65,13 @@ namespace MotionControl.EquipmentProjects
                 ValidateContents(merged, _machineId, out string mergedDefinition, out string mergedOwner, out string mergedBackend, out string mergedName, true);
                 ValidateTeachPointMigration(current, merged, preview.Contents, null);
                 RequireCanApply(canApply);
-                ProjectApplyJournal journal = CreateBackup(preview.CurrentBytes, preview.CurrentContents, preview.Contents);
+                // 控制器候选携带完整工程以供校验；映射与任务原字节无需重写。
+                var writes = preview.IsControllerChange
+                    ? preview.Contents.Where(item => !current.TryGetValue(item.Key, out string prior)
+                        || !string.Equals(prior, item.Value, StringComparison.Ordinal))
+                        .ToDictionary(item => item.Key, item => item.Value, StringComparer.OrdinalIgnoreCase)
+                    : preview.Contents;
+                ProjectApplyJournal journal = CreateBackup(preview.CurrentBytes, preview.CurrentContents, writes);
                 ReadCurrentFiles(out Dictionary<string, byte[]> afterBackupBytes, true);
                 if (!string.Equals(preview.TargetSignature, ComputeSignature(afterBackupBytes), StringComparison.Ordinal))
                     throw new InvalidOperationException("备份期间设备配置发生变化，未应用工程；已保留本次备份。 ");
