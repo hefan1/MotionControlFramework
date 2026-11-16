@@ -4,6 +4,8 @@ using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
+using MotionControl.EquipmentProjects;
+using MotionControl.Framework.Runtime.Configuration;
 using Newtonsoft.Json.Linq;
 
 namespace MotionControl.Host.Wpf
@@ -17,7 +19,10 @@ namespace MotionControl.Host.Wpf
         /// <summary>显式使用原设备配置，忽略本机保存的默认仿真项目。</summary>
         private const string ProductionOption = "--use-production-config";
 
-        /// <summary>优先使用显式参数，再读取本机默认仿真项目；无记录时保持原设备配置。</summary>
+        /// <summary>只有独立的后端选择文件代表明确选卡，旧卡型和轴映射不参与启动选卡。</summary>
+        internal const string ControllerBackendPath = "Parameters/ControllerBackend.json";
+
+        /// <summary>优先使用显式参数，再读取本机保存的默认软件项目；无偏好时由 Host 决定首次启动行为。</summary>
         internal static string Resolve(string[] args, string productionRoot, string preferenceFile, out bool savedDefault)
         {
             savedDefault = false;
@@ -40,15 +45,7 @@ namespace MotionControl.Host.Wpf
                 if (path.IndexOfAny(new[] { '\r', '\n' }) >= 0)
                     throw new ArgumentException("默认项目路径只能有一行。");
                 string project = Parse(new[] { Option, path }, productionRoot);
-                if (!Directory.Exists(project)) throw new ArgumentException("保存的默认项目目录不存在：" + project);
-                ValidateProjectContainsNoLinks(project);
-                ReadProjectSession(project);
-                string backendPath = Path.Combine(project, "Machine01", "Parameters", "ControllerBackend.json");
-                JObject backend = JObject.Parse(File.ReadAllText(backendPath, System.Text.Encoding.UTF8));
-                int port = (int?)backend["port"] ?? 0;
-                if (!string.Equals((string)backend["backend"], "Virtual", StringComparison.OrdinalIgnoreCase)
-                    || port < 1 || port > 65535)
-                    throw new ArgumentException("默认项目必须配置有效的本机软件控制器。");
+                ValidateDefaultSoftwareProject(project);
                 savedDefault = true;
                 return project;
             }
@@ -56,6 +53,58 @@ namespace MotionControl.Host.Wpf
             {
                 throw new ArgumentException("本机默认项目无效，未切换到其他设备配置：" + error.Message, error);
             }
+        }
+
+        /// <summary>在 Host 取得单实例锁且没有显式项目或默认偏好时，为无参数启动创建或复用本机软件工程。</summary>
+        internal static string ResolveFirstLaunchProject(string[] args, string productionRoot)
+        {
+            if (args.Length != 0 || HasControllerBackendSelection(new MachineConfigurationStore(productionRoot),
+                    MachineProjectCreationService.DefaultMachineId))
+                return null;
+
+            string root = Path.Combine(Path.GetDirectoryName(productionRoot), "SimulationProjects", "DefaultSoftwareProject");
+            string project = Parse(new[] { Option, root }, productionRoot);
+            if (!PathExists(project))
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(project));
+                new MachineProjectCreationService().Create(project, new MachineProjectCreationSettings
+                {
+                    EquipmentId = "DefaultSoftwareProject",
+                    MachineName = "本机软件工程"
+                });
+            }
+
+            ValidateDefaultSoftwareProject(project);
+            MachineProjectCreationService.ReadProjectRoot(Path.Combine(project, MachineProjectCreationService.ProjectFileName));
+            return project;
+        }
+
+        /// <summary>区分文件缺省与不可读取的选卡配置；后者必须报告错误，不能换成其他后端。</summary>
+        internal static bool HasControllerBackendSelection(MachineConfigurationStore store, string machineId)
+        {
+            return PathExists(Path.Combine(store.GetMachineDirectory(machineId), ControllerBackendPath));
+        }
+
+        /// <summary>只将明确不存在的路径视为缺省，保留权限或文件系统错误。</summary>
+        private static bool PathExists(string path)
+        {
+            try { File.GetAttributes(path); return true; }
+            catch (FileNotFoundException) { return false; }
+            catch (DirectoryNotFoundException) { return false; }
+        }
+
+        /// <summary>默认工程只允许使用有独立会话编号和明确端口的本机软件控制器。</summary>
+        private static void ValidateDefaultSoftwareProject(string project)
+        {
+            if (!Directory.Exists(project)) throw new ArgumentException("默认项目目录不存在：" + project);
+            ValidateProjectContainsNoLinks(project);
+            ReadProjectSession(project);
+            string backendPath = Path.Combine(project, MachineProjectCreationService.DefaultMachineId, ControllerBackendPath);
+            JObject backend = JObject.Parse(File.ReadAllText(backendPath, Encoding.UTF8));
+            int port = (int?)backend["port"] ?? 0;
+            if (!string.Equals((string)backend["backend"], "Virtual", StringComparison.OrdinalIgnoreCase)
+                || port < 1 || port > 65535)
+                throw new ArgumentException("默认项目必须配置有效的本机软件控制器。");
         }
 
         /// <summary>把新项目独有编号与其绝对路径绑定，避免复用其他项目的软件控制器状态。</summary>

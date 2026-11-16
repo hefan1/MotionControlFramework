@@ -108,6 +108,8 @@
     <sys:String x:Key="未登录">Not logged in</sys:String>
     <sys:String x:Key="控制卡未连接">Motion card: not connected</sys:String>
     <sys:String x:Key="软件控制器未连接">Software controller: disconnected</sys:String>
+    <sys:String x:Key="软件控制器">Software controller</sys:String>
+    <sys:String x:Key="本机软件运动卡">Local software motion card</sys:String>
     <sys:String x:Key="软件控制器已连接">Software controller: connected</sys:String>
     <sys:String x:Key="软件控制器IO读取异常格式">Software controller: connected · last visible {0} read failed</sys:String>
     <sys:String x:Key="软件控制器通讯中断">Software controller communication lost; check axis and output states, end the run, then restart the application.</sys:String>

@@ -5,6 +5,8 @@ using MotionControl.Host.Wpf;
 using MotionControl.Equipment.Demo;
 using MotionControl.Framework.Contracts.Flow;
 using MotionControl.Framework.Runtime.Configuration;
+using MotionControl.TaskEngine.Editing;
+using Newtonsoft.Json.Linq;
 
 namespace MotionControl.HostIsolation.Checks
 {
@@ -19,7 +21,7 @@ namespace MotionControl.HostIsolation.Checks
             string isolated = Path.Combine(drive, "HostIsolationChecks", "Isolated");
             try
             {
-                Check(SimulationConfigurationRoot.Parse(new string[0], live) == null, "未指定时使用现场配置");
+                Check(SimulationConfigurationRoot.Parse(new string[0], live) == null, "未指定时由 Host 选择启动工程");
                 Check(SimulationConfigurationRoot.Parse(new[] { "--simulation-config-root", isolated }, live) == isolated, "接受独立绝对目录");
                 Reject(new[] { "--simulation-config-root" }, live, "拒绝缺少目录");
                 Reject(new[] { "--simulation-config-root", isolated, "--simulation-config-root", isolated }, live, "拒绝重复参数");
@@ -30,6 +32,7 @@ namespace MotionControl.HostIsolation.Checks
                 Reject(new[] { "--simulation-config-root", Path.GetDirectoryName(live) }, live, "拒绝现场父目录");
                 Reject(new[] { "--simulation-config-root", isolated, "--task-simulation" }, live, "拒绝与预览入口混用");
                 CheckSavedDefaultProject(live);
+                CheckFirstLaunchSoftwareProject();
                 CheckEquipmentSelection();
                 Console.WriteLine("隔离配置目录检查全部通过。");
                 return 0;
@@ -54,7 +57,7 @@ namespace MotionControl.HostIsolation.Checks
                 File.WriteAllText(backend, "{\"backend\":\"Virtual\",\"port\":19580}");
                 bool saved;
                 Check(SimulationConfigurationRoot.Resolve(new string[0], live, preference, out saved) == null && !saved,
-                    "没有默认项目时保留原配置入口");
+                    "没有保存默认工程时由 Host 选择启动工程");
                 File.WriteAllText(preference, project);
                 bool identityRejected = false;
                 try { SimulationConfigurationRoot.Resolve(new string[0], live, preference, out saved); }
@@ -111,6 +114,59 @@ namespace MotionControl.HostIsolation.Checks
                 if (Directory.Exists(absolute) && string.Equals(Path.GetDirectoryName(absolute), temp, StringComparison.OrdinalIgnoreCase)
                     && Path.GetFileName(absolute).StartsWith("MotionControlDefaultProject-", StringComparison.Ordinal))
                     Directory.Delete(absolute, true);
+            }
+        }
+
+        /// <summary>首次无参数启动仅建立软件工程，并原样保留未明确选卡的旧工程。</summary>
+        private static void CheckFirstLaunchSoftwareProject()
+        {
+            string root = Path.Combine(Path.GetTempPath(), "MotionControlFirstLaunch-" + Guid.NewGuid().ToString("N"));
+            string production = Path.Combine(root, "Configurations");
+            var original = new MachineConfigurationStore(production);
+            const string machine = "Machine01";
+            const string cardPath = "HardwareConfig/MotionCards.json";
+            const string backendPath = "Parameters/ControllerBackend.json";
+            try
+            {
+                original.SaveJson(machine, cardPath, new JObject { ["motionCardVendor"] = "正运动" });
+                original.SaveJson(machine, "Runtime/RecoverySnapshot.json", new JObject { ["step"] = "原工步" });
+                Check(SimulationConfigurationRoot.ResolveFirstLaunchProject(new[] { "--use-production-config" }, production) == null,
+                    "显式原工程保持离线入口，没有隐式切换软件工程");
+                Check(SimulationConfigurationRoot.ResolveFirstLaunchProject(new[] { "--task-editing-preview" }, production) == null,
+                    "离线预览不建立默认软件工程");
+
+                string project = SimulationConfigurationRoot.ResolveFirstLaunchProject(Array.Empty<string>(), production);
+                Check(project == Path.Combine(root, "SimulationProjects", "DefaultSoftwareProject"), "无参数未选卡时创建独立软件工程");
+                string session = SimulationConfigurationRoot.ReadProjectSession(project);
+                Check(SimulationConfigurationRoot.ResolveFirstLaunchProject(Array.Empty<string>(), production) == project
+                    && SimulationConfigurationRoot.ReadProjectSession(project) == session, "后续启动复用工程和同一个会话编号");
+                var store = new MachineConfigurationStore(project);
+                JObject card = store.LoadJson<JObject>(machine, cardPath);
+                Check((string)card["motionCardVendor"] == "Virtual" && (int)card["axisCount"] == 16
+                    && (string)card["motionCards"][0]["adapterType"] == "Virtual", "软件工程的 16 个物理通道不声明厂商卡型");
+                JObject io = store.LoadJson<JObject>(machine, "HardwareConfig/IoMapping.json");
+                Check(!store.LoadJson<JObject>(machine, "HardwareConfig/AxisParameters.json")["axes"].HasValues
+                    && !io["digitalInputs"].HasValues && !io["digitalOutputs"].HasValues, "没有自动创建轴或 IO 映射");
+                var draft = new TaskWorkspaceStore(store).Load(machine);
+                Check(draft.Tasks.Count == 0 && draft.Machine.Stations.Count == 1 && !draft.Machine.Stations[0].Enabled
+                    && string.IsNullOrEmpty(draft.Machine.Stations[0].TaskId), "只有一个禁用且无任务的工位草稿");
+                Check((string)original.LoadJson<JObject>(machine, cardPath)["motionCardVendor"] == "正运动"
+                    && (string)original.LoadJson<JObject>(machine, "Runtime/RecoverySnapshot.json")["step"] == "原工步"
+                    && Directory.GetFiles(production, "*", SearchOption.AllDirectories).Length == 2, "原工程配置与恢复文件未改变");
+
+                original.SaveJson(machine, backendPath, new JObject { ["backend"] = "Leadshine" });
+                Check(SimulationConfigurationRoot.ResolveFirstLaunchProject(Array.Empty<string>(), production) == null,
+                    "原工程明确选卡时不切换到软件工程");
+                original.SaveJson<JObject>(machine, backendPath, new JObject());
+                Check(SimulationConfigurationRoot.ResolveFirstLaunchProject(Array.Empty<string>(), production) == null,
+                    "损坏的显式选择不会被当作缺省配置");
+            }
+            finally
+            {
+                string temp = Path.GetFullPath(Path.GetTempPath()).TrimEnd(Path.DirectorySeparatorChar);
+                if (Directory.Exists(root) && string.Equals(Path.GetDirectoryName(root), temp, StringComparison.OrdinalIgnoreCase)
+                    && Path.GetFileName(root).StartsWith("MotionControlFirstLaunch-", StringComparison.Ordinal))
+                    Directory.Delete(root, true);
             }
         }
 

@@ -35,18 +35,12 @@ namespace MotionControl.Host.Wpf
             try
             {
                 var software = connection as VirtualAxisMappingCardConnection;
-                if (software != null && (_configuredTaskMachine || _usingSavedSimulationProject))
-                {
-                    _savedControllerReady = false;
-                    await Task.Run(() => DefaultSimulationController.EnsureRunning(
-                        software.Port, software.VerifiedControllerPath, software.VerifiedProjectSession));
-                    if (!ReferenceEquals(connection, _cardConnection) || _exitingApplication || _shutdownDisconnectInProgress)
-                        throw new InvalidOperationException("软件控制器身份核对期间设备上下文已变化，未继续连接。");
-                    _savedControllerReady = true;
-                }
+                if (software != null && (_configuredTaskMachine || _usingDefaultSoftwareProject))
+                    await VerifyProjectSoftwareControllerAsync(software);
                 // 连接器内部取得工程门并重新读取轴和 IO；此处不重复持有同一门，避免嵌套等待。
                 MotionCardSettingsDocument settings = ReadEquipmentProjectControllerSettings();
                 await connection.ConnectAsync(settings, CancellationToken.None);
+                if (connection.IsConnected) _startupControllerConnectionError = null;
             }
             finally
             {
@@ -62,6 +56,17 @@ namespace MotionControl.Host.Wpf
             }
             if (!connection.IsConnected || _machineRuntime == null)
                 throw new InvalidOperationException("控制器连接或设备运行时未确认就绪，请核查连接提示和设备配置。");
+        }
+
+        /// <summary>自动启动和设备工程重试均先核对同一工程的软件控制器进程、端口及会话。</summary>
+        private async Task VerifyProjectSoftwareControllerAsync(VirtualAxisMappingCardConnection software)
+        {
+            _savedControllerReady = false;
+            await Task.Run(() => DefaultSimulationController.EnsureRunning(
+                software.Port, software.VerifiedControllerPath, software.VerifiedProjectSession));
+            if (!ReferenceEquals(software, _cardConnection) || _exitingApplication || _shutdownDisconnectInProgress)
+                throw new InvalidOperationException("软件控制器身份核对期间设备上下文已变化，未继续连接。");
+            _savedControllerReady = true;
         }
 
         /// <summary>先走任务与整机受控收尾，再释放控制卡；断开失败时保留现有运行时及恢复证据。</summary>
@@ -162,11 +167,17 @@ namespace MotionControl.Host.Wpf
         private string ReadEquipmentProjectConnectionState()
         {
             if (_equipmentProjectConnectionBusy) return ProjectText("连接操作进行中", "Controller operation in progress");
-            if (_cardConnection == null) return ProjectText("控制器尚未配置", "Controller is not configured");
+            if (_cardConnection == null || _cardConnection is UnconfiguredMotionCardHostConnection)
+                return ProjectText(UnconfiguredMotionCardHostConnection.ConfigurationRequired,
+                    "Controller is not configured. Select and apply a controller in Equipment Project.");
             if (HasPendingMotionCardCleanup()) return ProjectText("原连接清理待确认", "Previous connection cleanup is unconfirmed");
             if (!_cardConnection.IsConnected)
+            {
+                if (_cardConnection.ConnectedMotionCard == null && !string.IsNullOrWhiteSpace(_startupControllerConnectionError))
+                    return ProjectText("未连接 · ", "Disconnected · ") + _startupControllerConnectionError;
                 return _cardConnection.ConnectedMotionCard == null
                     ? ProjectText("未连接", "Disconnected") : ProjectText("连接中断，原会话待确认", "Connection lost; original session requires inspection");
+            }
             if (_machineRuntime == null) return ProjectText("控制卡已连接，设备运行时未就绪", "Controller connected; equipment runtime is unavailable");
             return _cardConnection is VirtualAxisMappingCardConnection
                 ? ProjectText("软件控制器已连接", "Software controller connected")
@@ -198,11 +209,9 @@ namespace MotionControl.Host.Wpf
         /// <summary>确认保存的后端、软件端口和卡型仍属于本次 Host 连接器，再返回当前文件中的卡设置。</summary>
         private MotionCardSettingsDocument ReadEquipmentProjectControllerSettings()
         {
-            string backendPath = Path.Combine(_configurationStore.GetMachineDirectory(MachineId),
-                HostMotionCardBackendSelection.ConfigurationPath.Replace('/', Path.DirectorySeparatorChar));
-            var backend = File.Exists(backendPath)
-                ? _configurationStore.LoadJson<HostMotionCardBackendSettings>(MachineId, HostMotionCardBackendSelection.ConfigurationPath)
-                : new HostMotionCardBackendSettings { Backend = "ZMotion" };
+            var backend = HostMotionCardBackendSelection.ReadSaved(_configurationStore, MachineId);
+            if (backend == null)
+                throw new InvalidOperationException(UnconfiguredMotionCardHostConnection.ConfigurationRequired);
             string actualBackend = _cardConnection is VirtualAxisMappingCardConnection ? "Virtual"
                 : _cardConnection is ZMotionAxisMappingCardConnection ? "ZMotion"
                 : _cardConnection is LeadshineAxisMappingCardConnection ? "Leadshine"

@@ -115,6 +115,8 @@
     <sys:String x:Key="未登录">未登录</sys:String>
     <sys:String x:Key="控制卡未连接">控制卡 未连接</sys:String>
     <sys:String x:Key="软件控制器未连接">软件控制器 未连接</sys:String>
+    <sys:String x:Key="软件控制器">软件控制器</sys:String>
+    <sys:String x:Key="本机软件运动卡">本机软件运动卡</sys:String>
     <sys:String x:Key="软件控制器已连接">软件控制器 已连接</sys:String>
     <sys:String x:Key="软件控制器IO读取异常格式">软件控制器 已连接 · {0}最近可见通道读取异常</sys:String>
     <sys:String x:Key="软件控制器通讯中断">软件控制器通讯已中断；轴和输出状态未确认，请检查并结束当前运行后重启上位机。</sys:String>

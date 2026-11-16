@@ -6,6 +6,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using System.Threading;
+using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
 namespace MotionControl.Host.Wpf
@@ -47,14 +48,25 @@ namespace MotionControl.Host.Wpf
             try
             {
                 DateTime deadline = DateTime.UtcNow.AddSeconds(6);
+                string unavailablePort = "本机端口 " + port + " 无法独占绑定，且未识别到当前工程的软件控制器。";
                 while (identity == null && DateTime.UtcNow < deadline)
                 {
                     if (started != null && started.HasExited) throw new InvalidOperationException("软件控制器启动后退出，请检查端口。");
-                    identity = TryReadIdentity(port);
+                    try { identity = TryReadIdentity(port); }
+                    catch (Exception error) when (!portFree && (error is IOException || error is SocketException
+                        || error is TimeoutException || error is JsonException || error is InvalidOperationException))
+                    {
+                        throw new InvalidOperationException(unavailablePort, error);
+                    }
                     if (identity != null) break;
                     Thread.Sleep(100);
                 }
-                if (identity == null) throw new TimeoutException("软件控制器没有在预定时间内启动。");
+                if (identity == null)
+                {
+                    if (!portFree)
+                        throw new InvalidOperationException(unavailablePort);
+                    throw new TimeoutException("软件控制器没有在预定时间内启动。");
+                }
                 int processId = (int?)identity["processId"] ?? 0;
                 if ((bool?)identity["ok"] != true || (string)identity["controllerType"] != "MotionControl.VirtualController"
                     || (int?)identity["protocolVersion"] != 2 || processId <= 0)

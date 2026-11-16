@@ -57,7 +57,7 @@ namespace MotionControl.Framework.Wpf.Configuration
         /// <summary>配置文件损坏或版本不支持时禁止覆盖原文件。</summary>
         private bool _configurationCanBeSaved = true;
 
-        /// <summary>页面首次显示时只自动连接一次，避免导航回来重复建立连接。</summary>
+        /// <summary>Host 每次启动最多通过本页连接入口执行一次自动连接。</summary>
         private bool _startupConnectionAttempted;
 
         /// <summary>连接和断开期间锁定相关按钮，避免重复操作控制器句柄。</summary>
@@ -164,16 +164,9 @@ namespace MotionControl.Framework.Wpf.Configuration
             InitializeSupportedCardVendorItems();
 
             LoadConfiguration();
-            Loaded += AxisMappingConfigurationView_Loaded;
         }
 
-        /// <summary>页面首次显示时，按已保存的控制卡配置自动连接。</summary>
-        private async void AxisMappingConfigurationView_Loaded(object sender, RoutedEventArgs e)
-        {
-            await InitializeSavedCardConnectionAsync();
-        }
-
-        /// <summary>应用启动或页面首次显示时，按已保存配置自动连接一次控制卡。</summary>
+        /// <summary>由 Host 在启动时调用，按已保存配置自动连接一次；打开映射页面只读取配置。</summary>
         public async Task InitializeSavedCardConnectionAsync()
         {
             if (_startupConnectionAttempted)

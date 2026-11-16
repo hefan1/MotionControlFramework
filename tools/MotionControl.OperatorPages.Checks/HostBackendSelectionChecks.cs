@@ -4,6 +4,7 @@ using System.Reflection;
 using System.Runtime.Serialization;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Windows;
 using System.Windows.Controls;
 using MotionControl.Adapter.MotionCard.Virtual;
 using MotionControl.EquipmentProjects;
@@ -37,7 +38,15 @@ namespace MotionControl.OperatorPages.Checks
                 MethodInfo createVirtual = selector.GetMethod("CreateVirtualOnly", BindingFlags.Static | BindingFlags.NonPublic);
                 if (createVirtual == null) throw new InvalidOperationException("找不到默认仿真项目的软件控制器保护入口。");
                 Func<IMotionCardHostConnection> select = () => (IMotionCardHostConnection)create.Invoke(null, new object[] { store, "Machine01" });
-                if (!(select() is ZMotionAxisMappingCardConnection)) throw new InvalidOperationException("缺省后端没有保持正运动。");
+                IMotionCardHostConnection unconfigured = select();
+                if (unconfigured.IsConnected || unconfigured.ConnectedMotionCard != null || unconfigured.SupportedMotionCards.Count != 0)
+                    throw new InvalidOperationException("缺省后端时产生了隐式控制器选择或连接。");
+                try
+                {
+                    unconfigured.ConnectAsync(new MotionCardSettingsDocument(), CancellationToken.None).GetAwaiter().GetResult();
+                    throw new InvalidOperationException("尚未选择后端的工程仍允许发起连接。");
+                }
+                catch (InvalidOperationException error) when (error.Message.Contains("设备工程页")) { }
                 try { createVirtual.Invoke(null, new object[] { store, "Machine01" }); throw new InvalidOperationException("缺少后端时默认仿真项目错误连接其他控制器。"); }
                 catch (TargetInvocationException error) when (error.InnerException is InvalidOperationException) { }
                 string folder = Path.Combine(root, "Machine01", "Parameters");
@@ -194,6 +203,16 @@ namespace MotionControl.OperatorPages.Checks
             var beforeConnect = (Action)typeof(VirtualAxisMappingCardConnection).GetProperty("BeforeConnect", instance).GetValue(connection);
             try { beforeConnect(); throw new InvalidOperationException("身份尚未核对便允许其他页面连接软件控制器。"); }
             catch (InvalidOperationException error) when (error.Message.Contains("先在设备工程页")) { }
+            int navigationConnectCount = 0;
+            typeof(VirtualAxisMappingCardConnection).GetProperty("BeforeConnect", instance).SetValue(connection, (Action)(() =>
+            {
+                navigationConnectCount++;
+                beforeConnect();
+            }));
+            var page = new AxisMappingConfigurationView(store, "Machine01", connection);
+            page.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
+            if (navigationConnectCount != 0)
+                throw new InvalidOperationException("打开轴映射页面时仍会自动尝试连接软件控制器。");
             var readSettings = typeof(App).GetMethod("ReadEquipmentProjectControllerSettings", instance);
             readSettings.Invoke(app, null);
             string backendPath = Path.Combine(store.GetMachineDirectory("Machine01"), "Parameters", "ControllerBackend.json");

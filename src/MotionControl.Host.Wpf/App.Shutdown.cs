@@ -263,7 +263,7 @@ namespace MotionControl.Host.Wpf
             bool alarmHandoffComplete = _alarmHandoffSettled && !_shutdownRetainedBlockedEvidence
                 && (_taskMonitorLauncher == null || (!_taskMonitorLauncher.HasUnsettledTaskSession && !_taskMonitorLauncher.IsCommandInProgress))
                 && (_cardConnection == null || (!_cardConnection.IsConnected && _cardConnection.ConnectedMotionCard == null && !HasPendingMotionCardCleanup()));
-            bool defaultProjectNeverConnected = (_usingSavedSimulationProject || _configuredTaskMachine) && !_savedControllerConnectionAttempted
+            bool defaultProjectNeverConnected = (_usingDefaultSoftwareProject || _configuredTaskMachine) && !_savedControllerConnectionAttempted
                 && (_taskMonitorLauncher == null || (!_taskMonitorLauncher.HasUnsettledTaskSession && !_taskMonitorLauncher.IsCommandInProgress))
                 && _machineRuntime == null && (_cardConnection == null
                     || (!_cardConnection.IsConnected && _cardConnection.ConnectedMotionCard == null && !HasPendingMotionCardCleanup()));

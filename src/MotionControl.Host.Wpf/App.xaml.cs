@@ -50,16 +50,18 @@ namespace MotionControl.Host.Wpf
 
         /// <summary>由 Host 创建并在应用退出时释放的运动卡连接服务。</summary>
         private IMotionCardHostConnection _cardConnection;
-        /// <summary>本次打开的是独立配置的通用任务工程；首次只编辑配置，不自动连接控制卡。</summary>
+        /// <summary>本次打开的是独立配置的通用任务工程；非默认工程初开保持离线。</summary>
         private bool _configuredTaskMachine;
-        /// <summary>本次无参数启动使用了本机保存的仿真项目，只允许软件控制器。</summary>
-        private bool _usingSavedSimulationProject;
+        /// <summary>本次启动打开了已保存或首次创建的默认软件工程，只允许软件控制器。</summary>
+        private bool _usingDefaultSoftwareProject;
         /// <summary>绑定默认项目目录和独有编号的软件控制器会话标识。</summary>
         private string _savedControllerSession;
-        /// <summary>默认仿真项目的本机控制器身份已经确认。</summary>
+        /// <summary>当前独立软件工程的本机控制器身份已经确认。</summary>
         private volatile bool _savedControllerReady;
-        /// <summary>默认仿真项目是否已经开始接触控制器；未尝试时关闭可安全结束空会话。</summary>
+        /// <summary>软件工程是否已经开始接触控制器；未尝试时关闭可安全结束空会话。</summary>
         private volatile bool _savedControllerConnectionAttempted;
+        /// <summary>当前自动连接失败时的说明，供设备工程页显示并引导重试。</summary>
+        private string _startupControllerConnectionError;
 
         /// <summary>同步软件控制器心跳状态，不对其他厂商连接主动发起探测。</summary>
         private DispatcherTimer _softwareConnectionTimer;
@@ -151,12 +153,11 @@ namespace MotionControl.Host.Wpf
             {
                 string preferenceFile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                     "MotionControlFramework", "DefaultSimulationProject.txt");
-                simulationRoot = SimulationConfigurationRoot.Resolve(e.Args, productionRoot, preferenceFile, out _usingSavedSimulationProject);
-                if (_usingSavedSimulationProject) _savedControllerSession = SimulationConfigurationRoot.ReadProjectSession(simulationRoot);
+                simulationRoot = SimulationConfigurationRoot.Resolve(e.Args, productionRoot, preferenceFile, out _usingDefaultSoftwareProject);
             }
             catch (Exception error)
             {
-                MessageBox.Show(error.Message, "测试配置启动失败", MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show(error.Message, "启动工程配置错误", MessageBoxButton.OK, MessageBoxImage.Error);
                 Shutdown();
                 return;
             }
@@ -197,6 +198,23 @@ namespace MotionControl.Host.Wpf
                         MessageBoxImage.Information);
                 }
 
+                Shutdown();
+                return;
+            }
+
+            try
+            {
+                if (simulationRoot == null)
+                {
+                    simulationRoot = SimulationConfigurationRoot.ResolveFirstLaunchProject(e.Args, productionRoot);
+                    _usingDefaultSoftwareProject = simulationRoot != null;
+                }
+                if (_usingDefaultSoftwareProject)
+                    _savedControllerSession = SimulationConfigurationRoot.ReadProjectSession(simulationRoot);
+            }
+            catch (Exception error)
+            {
+                MessageBox.Show("无法打开本机软件工程：" + error.Message, "启动工程配置错误", MessageBoxButton.OK, MessageBoxImage.Error);
                 Shutdown();
                 return;
             }
@@ -251,7 +269,7 @@ namespace MotionControl.Host.Wpf
             try
             {
                 _cardConnection = CreateMotionCardConnection();
-                if (_usingSavedSimulationProject)
+                if (_usingDefaultSoftwareProject)
                 {
                     var connection = (VirtualAxisMappingCardConnection)_cardConnection;
                     connection.BeforeConnect = BeforeSavedSimulationConnect;
@@ -408,7 +426,7 @@ namespace MotionControl.Host.Wpf
         /// <summary>在 Host 组合入口选择本次运行使用的运动卡连接实现。</summary>
         private IMotionCardHostConnection CreateMotionCardConnection()
         {
-            return _usingSavedSimulationProject
+            return _usingDefaultSoftwareProject
                 ? HostMotionCardBackendSelection.CreateVirtualOnly(_configurationStore, MachineId)
                 : HostMotionCardBackendSelection.Create(_configurationStore, MachineId);
         }
@@ -447,7 +465,7 @@ namespace MotionControl.Host.Wpf
             _recoveryWarningMessage = null;
         }
 
-        /// <summary>主窗口显示后同步状态；通用任务工程保持离线，历史工程沿用保存的启动连接行为。</summary>
+        /// <summary>主窗口显示后同步连接状态；自动连接由 Host 在本次启动中统一发起。</summary>
         private async void MainWindow_Loaded(object sender, RoutedEventArgs e)
         {
             if (_cardConnection is VirtualAxisMappingCardConnection)
@@ -461,36 +479,57 @@ namespace MotionControl.Host.Wpf
             await InitializeProjectControllerAsync();
         }
 
-        /// <summary>只对历史工程执行启动连接；新建通用任务工程等待人员配置后主动连接。</summary>
+        /// <summary>默认软件工程自动连接；其他通用任务工程初开离线。旧工程只使用明确保存的后端。</summary>
         private async Task InitializeProjectControllerAsync()
         {
-            if (_configuredTaskMachine) return;
-            if (_usingSavedSimulationProject)
+            if (_cardConnection is UnconfiguredMotionCardHostConnection)
             {
-                try
-                {
-                    var connection = (VirtualAxisMappingCardConnection)_cardConnection;
-                    await Task.Run(() => DefaultSimulationController.EnsureRunning(connection.Port, connection.VerifiedControllerPath, _savedControllerSession));
-                    if (_exitingApplication || _mainWindow == null || !_mainWindow.IsLoaded) return;
-                    _savedControllerReady = true;
-                }
-                catch (Exception error)
-                {
-                    if (_exitingApplication) return;
-                    MessageBox.Show("当前项目已打开，但软件控制器未启动或身份未确认。可以离线查看配置；处理原因后重新打开程序。\n" + error.Message,
-                        "软件控制器未就绪", MessageBoxButton.OK, MessageBoxImage.Warning);
-                    return;
-                }
+                _mainWindow.SetMotionCardConnectionStatus(false, UnconfiguredMotionCardHostConnection.ConfigurationRequired);
+                return;
             }
-            await _axisMappingPage.InitializeSavedCardConnectionAsync();
+            if (_configuredTaskMachine && !_usingDefaultSoftwareProject) return;
+
+            _equipmentProjectConnectionBusy = true;
+            _mainWindow.SetEquipmentProjectNavigationBusy(true);
+            try
+            {
+                if (_usingDefaultSoftwareProject)
+                {
+                    ReadEquipmentProjectControllerSettings();
+                    await VerifyProjectSoftwareControllerAsync((VirtualAxisMappingCardConnection)_cardConnection);
+                    ReadEquipmentProjectControllerSettings();
+                }
+                await _axisMappingPage.InitializeSavedCardConnectionAsync();
+                if (!_cardConnection.IsConnected)
+                    ReportStartupControllerError(_axisMappingPage.CardConnectionStatusMessage);
+            }
+            catch (Exception error)
+            {
+                if (!_exitingApplication) ReportStartupControllerError(error.Message);
+            }
+            finally
+            {
+                _equipmentProjectConnectionBusy = false;
+                _mainWindow.SetEquipmentProjectNavigationBusy(false);
+            }
         }
 
-        /// <summary>只有确认本程序的软件控制器后才允许默认仿真项目发起连接。</summary>
+        /// <summary>保留当前工程，记录自动连接失败原因并允许在设备工程页重试。</summary>
+        private void ReportStartupControllerError(string reason)
+        {
+            _startupControllerConnectionError = string.IsNullOrWhiteSpace(reason)
+                ? "控制器连接未确认，请在设备工程页检查配置。"
+                : reason;
+            Trace.TraceWarning("启动时控制器连接未完成：" + _startupControllerConnectionError);
+            _mainWindow.SetMotionCardConnectionStatus(_cardConnection.IsConnected, _startupControllerConnectionError,
+                _cardConnection is VirtualAxisMappingCardConnection);
+        }
+
+        /// <summary>只有确认本程序的软件控制器及工程会话后才允许独立软件工程连接。</summary>
         private void BeforeSavedSimulationConnect()
         {
-            if (!_savedControllerReady) throw new InvalidOperationException(_configuredTaskMachine
-                ? "请先在设备工程页连接软件控制器，核对当前工程和控制器身份。"
-                : "软件控制器身份尚未确认，请处理端口或程序后重新打开上位机。");
+            if (!_savedControllerReady)
+                throw new InvalidOperationException("请先在设备工程页连接软件控制器，核对当前工程和控制器身份。");
             _savedControllerConnectionAttempted = true;
         }
 

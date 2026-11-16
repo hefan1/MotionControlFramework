@@ -261,6 +261,15 @@ namespace MotionControl.MachineProject.Checks
             var invalidAxisCount = new MachineProjectCardSelection("Virtual", "正运动", "总线型", "ZMotion", 8);
             File.WriteAllText(mappings, originalMappings.Replace("\"axisNumber\":0", "\"axisNumber\":8"), new UTF8Encoding(true));
             ExpectFailure(() => service.PreviewControllerChange(invalidAxisCount, 18523, null), "轴的通道");
+            File.WriteAllBytes(mappings, mappingBytes);
+            File.Delete(Path.Combine(root, backendPath));
+            ExpectFailure(() => service.PreviewControllerChange(motionCard, null, null), "明确选择");
+            var firstHardwareSelection = service.PreviewControllerChange(motionCard, null, connection);
+            Require((string)JObject.Parse(firstHardwareSelection.GetFileContent(backendPath))["backend"] == "ZMotion"
+                && !File.Exists(Path.Combine(root, backendPath)), "首次确认旧卡型时没有明确生成正运动后端候选。");
+            service.Apply(firstHardwareSelection, () => true);
+            Require((string)JObject.Parse(File.ReadAllText(Path.Combine(root, backendPath)))["backend"] == "ZMotion",
+                "应用首次选卡后，启动仍无法读取到明确的后端选择。");
             Console.WriteLine("控制器候选：端口、轴容量、明确硬件文件、应用门禁、并发签名和原始映射字节均通过。");
         }
 

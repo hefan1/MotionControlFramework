@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using MotionControl.Adapter.MotionCard.Virtual;
+using MotionControl.EquipmentProjects;
 using MotionControl.Framework.Contracts.Configuration;
 using MotionControl.Framework.Contracts.IO;
 using MotionControl.Framework.Contracts.Motion;
@@ -16,10 +17,20 @@ namespace MotionControl.Host.Wpf
     /// <summary>把现有设备逻辑映射接入独立控制器，不更改厂商和控制卡配置文件。</summary>
     public sealed class VirtualAxisMappingCardConnection : IMotionCardHostConnection, IMotionCardIoCapabilityProvider
     {
-        /// <summary>选择设备已有的正运动卡型，轴与 IO 映射保持原有设备标识。</summary>
+        /// <summary>新工程使用软件卡型号，早期软件项目可继续沿用单张正运动总线卡的映射。</summary>
         private static readonly IReadOnlyList<MotionCardSelectionOption> CardOptions =
             new List<MotionCardSelectionOption>
             {
+                new MotionCardSelectionOption
+                {
+                    VendorCode = MachineProjectCreationService.SoftwareControllerVendorCode,
+                    VendorDisplayResourceKey = "软件控制器",
+                    CardTypeCode = MachineProjectCreationService.SoftwareControllerCardType,
+                    CardTypeDisplayResourceKey = "本机软件运动卡",
+                    AdapterType = MachineProjectCreationService.SoftwareControllerAdapterType,
+                    SupportedAxisCounts = Array.AsReadOnly(Enumerable.Range(1, MachineProjectCreationSettings.MaximumPhysicalAxisCount).ToArray()),
+                    DefaultAxisCount = 16
+                },
                 new MotionCardSelectionOption
                 {
                     VendorCode = "正运动", VendorDisplayResourceKey = "厂商正运动",
@@ -100,10 +111,9 @@ namespace MotionControl.Host.Wpf
             var selected = settings.MotionCards[0];
             if (string.IsNullOrWhiteSpace(selected.ControllerId))
                 throw new InvalidOperationException("运动卡配置缺少控制器编号。");
-            if (!string.Equals(settings.MotionCardVendor, "正运动", StringComparison.Ordinal)
-                || !string.Equals(settings.MotionCardType, "总线型", StringComparison.Ordinal)
-                || !string.Equals(selected.AdapterType, "ZMotion", StringComparison.Ordinal))
-                throw new NotSupportedException("当前工程配置只支持复用已保存的正运动总线卡映射；没有修改卡型配置。");
+            if (!CardOptions.Any(option => option.VendorCode == settings.MotionCardVendor
+                && option.CardTypeCode == settings.MotionCardType && option.AdapterType == selected.AdapterType))
+                throw new NotSupportedException("当前卡型映射与本机软件控制器不兼容，请在设备工程页检查控制器配置。");
             if (settings.AxisCount <= 0 || settings.AxisCount > 64)
                 throw new NotSupportedException("当前独立控制器支持 1 至 64 个物理轴。");
 

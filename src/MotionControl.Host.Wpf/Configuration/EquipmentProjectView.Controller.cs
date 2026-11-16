@@ -46,7 +46,8 @@ namespace MotionControl.Host.Wpf.Configuration
                     MachineProjectCardSelection current = snapshot.GetCurrentCardSelection();
                     if (!_controllerChoiceInitialized)
                     {
-                        _selectedSoftwareController = string.Equals(current.Backend, "Virtual", StringComparison.OrdinalIgnoreCase);
+                        _selectedSoftwareController = string.IsNullOrWhiteSpace(current.Backend)
+                            || string.Equals(current.Backend, "Virtual", StringComparison.OrdinalIgnoreCase);
                         _controllerChoiceInitialized = true;
                     }
                     FillHardwareVendors(current);

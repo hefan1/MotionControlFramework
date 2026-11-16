@@ -23,6 +23,12 @@ namespace MotionControl.EquipmentProjects
         private const string ProjectFormat = "MotionControlEquipmentProject";
         /// <summary>新工程使用的逻辑控制卡编号，不继承当前设备标识。</summary>
         private const string ControllerId = "Card01";
+        /// <summary>软件工程单卡声明使用的厂商标识。</summary>
+        public const string SoftwareControllerVendorCode = "Virtual";
+        /// <summary>软件工程单卡声明使用的型号标识。</summary>
+        public const string SoftwareControllerCardType = "VirtualMotionCard";
+        /// <summary>软件工程单卡声明使用的适配器标识。</summary>
+        public const string SoftwareControllerAdapterType = "Virtual";
 
         /// <summary>创建到不存在的新目录；任务只有禁用工位草稿。</summary>
         public MachineProjectCreationResult Create(string destinationRoot, MachineProjectCreationSettings settings)
@@ -150,11 +156,13 @@ namespace MotionControl.EquipmentProjects
         {
             store.SaveJson(DefaultMachineId, "HardwareConfig/MotionCards.json", new JObject
             {
-                ["schemaVersion"] = 1, ["motionCardVendor"] = "正运动", ["motionCardType"] = "总线型",
+                ["schemaVersion"] = 1,
+                ["motionCardVendor"] = SoftwareControllerVendorCode,
+                ["motionCardType"] = SoftwareControllerCardType,
                 ["axisCount"] = settings.PhysicalAxisCount,
                 ["motionCards"] = new JArray(new JObject
                 {
-                    ["controllerId"] = ControllerId, ["adapterType"] = "ZMotion",
+                    ["controllerId"] = ControllerId, ["adapterType"] = SoftwareControllerAdapterType,
                     ["connectionConfigurationFile"] = "HardwareConfig/VirtualConnection.json"
                 })
             });

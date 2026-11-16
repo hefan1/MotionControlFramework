@@ -1,6 +1,5 @@
 using System;
 using System.Diagnostics;
-using System.IO;
 using MotionControl.Framework.Runtime.Configuration;
 
 namespace MotionControl.Host.Wpf
@@ -19,8 +18,8 @@ namespace MotionControl.Host.Wpf
         /// <summary>当前 Host 支持的控制器后端名称，供工程导入校验使用。</summary>
         internal static readonly string[] SupportedBackends = { ZMotionBackend, VirtualBackend, LeadshineBackend, GoogolGenBackend };
 
-        /// <summary>后端选择文件；缺省时始终选择原有正运动连接。</summary>
-        internal const string ConfigurationPath = "Parameters/ControllerBackend.json";
+        /// <summary>工程明确选择控制器后端的文件路径。</summary>
+        internal const string ConfigurationPath = SimulationConfigurationRoot.ControllerBackendPath;
 
         /// <summary>读取后端选择并显式创建连接；错误配置不回退到其他控制器。</summary>
         internal static IMotionCardHostConnection Create(MachineConfigurationStore store, string machineId)
@@ -28,48 +27,53 @@ namespace MotionControl.Host.Wpf
             return CreateCore(store, machineId, false);
         }
 
-        /// <summary>本机默认仿真项目只允许软件控制器，不能因为配置变化连接其他后端。</summary>
+        /// <summary>本机默认软件工程只允许软件控制器，不能因为配置变化连接其他后端。</summary>
         internal static IMotionCardHostConnection CreateVirtualOnly(MachineConfigurationStore store, string machineId)
         {
             return CreateCore(store, machineId, true);
         }
 
-        /// <summary>按需要校验软件控制器限制，再创建指定的连接。</summary>
-        private static IMotionCardHostConnection CreateCore(MachineConfigurationStore store, string machineId, bool requireVirtual)
+        /// <summary>读取已经明确保存的后端，缺省时返回空，损坏的文件必须报错。</summary>
+        internal static HostMotionCardBackendSettings ReadSaved(MachineConfigurationStore store, string machineId)
         {
-            string fullPath = Path.Combine(store.GetMachineDirectory(machineId),
-                ConfigurationPath.Replace('/', Path.DirectorySeparatorChar));
-            if (!File.Exists(fullPath))
-            {
-                if (requireVirtual) throw new InvalidOperationException("默认项目缺少软件控制器配置，拒绝连接其他后端。");
-                Trace.TraceInformation("运动卡后端：ZMotion（默认）。");
-                return new ZMotionAxisMappingCardConnection(store, machineId);
-            }
-
+            if (!SimulationConfigurationRoot.HasControllerBackendSelection(store, machineId)) return null;
             HostMotionCardBackendSettings settings = store.LoadJson<HostMotionCardBackendSettings>(machineId, ConfigurationPath);
             if (settings == null || string.IsNullOrWhiteSpace(settings.Backend))
                 throw new InvalidOperationException("运动卡后端配置缺少 backend，不能启动设备连接。");
+            settings.Backend = settings.Backend.Trim();
+            return settings;
+        }
 
-            if (string.Equals(settings.Backend.Trim(), ZMotionBackend, StringComparison.OrdinalIgnoreCase))
+        /// <summary>按需要校验软件控制器限制，再创建指定的连接。</summary>
+        private static IMotionCardHostConnection CreateCore(MachineConfigurationStore store, string machineId, bool requireVirtual)
+        {
+            HostMotionCardBackendSettings settings = ReadSaved(store, machineId);
+            if (settings == null)
             {
-                if (requireVirtual) throw new InvalidOperationException("默认项目只允许连接本机软件控制器。");
+                if (requireVirtual) throw new InvalidOperationException("默认项目缺少软件控制器配置。");
+                Trace.TraceInformation("控制器后端尚未配置，当前工程离线打开。");
+                return new UnconfiguredMotionCardHostConnection();
+            }
+            if (requireVirtual && !string.Equals(settings.Backend, VirtualBackend, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("默认项目只允许连接本机软件控制器。");
+
+            if (string.Equals(settings.Backend, ZMotionBackend, StringComparison.OrdinalIgnoreCase))
+            {
                 Trace.TraceInformation("运动卡后端：ZMotion（工程配置）。");
                 return new ZMotionAxisMappingCardConnection(store, machineId);
             }
 
-            if (string.Equals(settings.Backend.Trim(), LeadshineBackend, StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(settings.Backend, LeadshineBackend, StringComparison.OrdinalIgnoreCase))
             {
-                if (requireVirtual) throw new InvalidOperationException("默认项目只允许连接本机软件控制器。");
                 Trace.TraceInformation("运动卡后端：Leadshine（工程配置）。");
                 return new LeadshineAxisMappingCardConnection(store, machineId);
             }
-            if (string.Equals(settings.Backend.Trim(), GoogolGenBackend, StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(settings.Backend, GoogolGenBackend, StringComparison.OrdinalIgnoreCase))
             {
-                if (requireVirtual) throw new InvalidOperationException("默认项目只允许连接本机软件控制器。");
                 Trace.TraceInformation("运动卡后端：GoogolGen（工程配置）。");
                 return new GenAxisMappingCardConnection(store, machineId);
             }
-            if (string.Equals(settings.Backend.Trim(), VirtualBackend, StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(settings.Backend, VirtualBackend, StringComparison.OrdinalIgnoreCase))
             {
                 if (settings.Port < 1 || settings.Port > 65535)
                     throw new InvalidOperationException("运动卡后端端口必须在 1 到 65535 之间。");

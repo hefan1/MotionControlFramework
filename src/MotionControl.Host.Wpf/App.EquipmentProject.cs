@@ -102,7 +102,7 @@ namespace MotionControl.Host.Wpf
         /// <summary>同样限制导入包及就地候选，免得默认软件项目应用后无法正常启动。</summary>
         private void ValidateEquipmentProjectBackend(string backend, MachineConfigurationStore store, string machineId)
         {
-            if (_usingSavedSimulationProject)
+            if (_usingDefaultSoftwareProject)
             {
                 if (!string.Equals(backend, "Virtual", StringComparison.OrdinalIgnoreCase))
                     throw new InvalidDataException("当前本机软件控制器项目只接受软件控制器配置，请在单独设备工程中配置实物控制器。");
@@ -118,12 +118,10 @@ namespace MotionControl.Host.Wpf
         {
             var card = _configurationStore.LoadJson<MotionCardSettingsDocument>(MachineId, "HardwareConfig/MotionCards.json");
             var axes = _configurationStore.LoadJson<AxisMappingConfigurationDocument>(MachineId, "HardwareConfig/AxisParameters.json");
-            bool hasBackend = File.Exists(Path.Combine(_configurationStore.GetMachineDirectory(MachineId), "Parameters", "ControllerBackend.json"));
-            var backend = hasBackend
-                ? _configurationStore.LoadJson<HostMotionCardBackendSettings>(MachineId, HostMotionCardBackendSelection.ConfigurationPath)
-                : new HostMotionCardBackendSettings { Backend = "ZMotion" };
+            var backend = HostMotionCardBackendSelection.ReadSaved(_configurationStore, MachineId)
+                ?? new HostMotionCardBackendSettings();
             var options = HostMotionCardBackendSelection.SupportedBackends
-                .Where(name => !_usingSavedSimulationProject || name == "Virtual")
+                .Where(name => !_usingDefaultSoftwareProject || name == "Virtual")
                 .ToDictionary(name => name, name => HostEquipmentProjectCardValidation.CreateCardOptionsSource(
                     name, _configurationStore, MachineId).SupportedMotionCards);
             int mappedAxisCount = axes.Axes.Count(axis => axis != null && !string.IsNullOrWhiteSpace(axis.Name));

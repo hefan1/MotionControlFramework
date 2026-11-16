@@ -29,8 +29,9 @@ namespace MotionControl.EquipmentProjects
                 if (!(card["motionCards"] is JArray cards) || cards.Count != 1 || !(cards[0] is JObject connection))
                     throw new InvalidDataException("请选择已有单卡映射的设备工程，当前操作不能生成或替换逻辑轴、IO 映射。");
                 string oldPath = RequireAllowedPath(((string)connection["connectionConfigurationFile"])?.Replace('\\', '/'));
+                // 旧映射只用于核对卡型；首次选卡必须生成明确的后端文件。
                 string backend = current.TryGetValue(ControllerBackendPath, out string backendText)
-                    ? (string)ReadStrictObject(backendText, ControllerBackendPath)["backend"] : "ZMotion";
+                    ? (string)ReadStrictObject(backendText, ControllerBackendPath)["backend"] : null;
                 bool softwareController = string.Equals(selection.Backend, "Virtual", StringComparison.OrdinalIgnoreCase);
                 bool sameCard = string.Equals(selection.Vendor, (string)card["motionCardVendor"], StringComparison.Ordinal)
                     && string.Equals(selection.CardType, (string)card["motionCardType"], StringComparison.Ordinal)
