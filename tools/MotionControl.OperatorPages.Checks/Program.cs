@@ -36,6 +36,18 @@ namespace MotionControl.OperatorPages.Checks
             var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
             app.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("/MotionControl.Host.Wpf;component/Localization/Strings.zh-CN.xaml", UriKind.Relative) });
             int failures = 0;
+            if (args.Length == 1 && args[0] == "--task-config-layout")
+            {
+                Check("任务配置布局与来源边界", V18TaskConfigurationLayoutChecks.LayoutAndState, ref failures);
+                app.Shutdown();
+                return failures == 0 ? 0 : 1;
+            }
+            if (args.Length == 1 && args[0] == "--station-layout")
+            {
+                Check("任务工位与流程调试布局", V18StationRunLayoutChecks.TaskLayout, ref failures);
+                app.Shutdown();
+                return failures == 0 ? 0 : 1;
+            }
             if (args.Length == 1 && args[0] == "--interpolation-page")
             {
                 Check("插补页面按实际映射预览且不发动作", () => RunUiAsync(InterpolationPageChecks.RunAsync), ref failures);
@@ -727,19 +739,23 @@ namespace MotionControl.OperatorPages.Checks
             var chinese = new ResourceDictionary { Source = new Uri("/MotionControl.Host.Wpf;component/Localization/Strings.zh-CN.xaml", UriKind.Relative) };
             var pause = (string)chinese["自动暂停提示"];
             var stop = (string)chinese["自动停止提示"];
+            var review = (string)chinese["停止后核查提示"];
             Assert(pause.Contains("受控暂停") && pause.Contains("保留当前工步")
                 && pause.Contains("报警复位") && pause.Contains("启动"), "中文暂停提示没有说明保留工步和恢复顺序。");
-            Assert(stop.Contains("停止自动生产") && stop.Contains("保留工步和输出")
-                && stop.Contains("核查现场") && stop.Contains("报警复位"), "中文停止提示没有说明现场保留及核查要求。");
+            Assert(stop.Contains("停止") && stop.Contains("停稳")
+                && review.Contains("工步、资源和输出") && review.Contains("确认现场")
+                && review.Contains("复位") && review.Contains("启动"), "中文停止与核查提示没有说明现场保留和恢复要求。");
             Assert((string)chinese["顶部停止待核查"] == "待核查", "顶部停止按钮没有明确显示待核查。");
 
             var english = new ResourceDictionary { Source = new Uri("/MotionControl.Host.Wpf;component/Localization/Strings.en-US.xaml", UriKind.Relative) };
             var englishPause = (string)english["自动暂停提示"];
             var englishStop = (string)english["自动停止提示"];
+            var englishReview = (string)english["停止后核查提示"];
             Assert(englishPause.Contains("controlled manner") && englishPause.Contains("retain")
                 && englishPause.Contains("Reset alarms") && englishPause.Contains("Start"), "English pause guidance omits step retention or recovery order.");
-            Assert(englishStop.Contains("Stop automatic production") && englishStop.Contains("retaining")
-                && englishStop.Contains("Review") && englishStop.Contains("alarm reset"), "English stop guidance omits retained context or equipment review.");
+            Assert(englishStop.Contains("Stop") && englishStop.Contains("standstill")
+                && englishReview.Contains("steps, resources and outputs") && englishReview.Contains("current equipment condition")
+                && englishReview.Contains("reset") && englishReview.Contains("Start"), "English stop and review guidance omits retained context or recovery requirements.");
             Assert((string)english["顶部停止待核查"] == "Review", "The stop button does not indicate the review requirement in English.");
         }
         /// <summary>版本与草稿来自实际文件，多轴表只显示选中轴参数，切换后逐轴保存。</summary>

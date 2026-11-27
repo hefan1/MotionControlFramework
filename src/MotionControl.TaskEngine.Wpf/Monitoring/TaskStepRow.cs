@@ -33,6 +33,8 @@ namespace MotionControl.TaskEngine.Wpf.Monitoring
         public string PositionText => _positionAvailable && Snapshot != null && (Snapshot.State == TaskNodeState.Running
             || Snapshot.State == TaskNodeState.Waiting || Snapshot.State == TaskNodeState.Moving
             || Snapshot.State == TaskNodeState.Failed) ? StateText : "—";
+        /// <summary>调试页显示本轮真实执行记录；会话或反馈未确认时不显示旧记录。</summary>
+        public string ExecutionStateText => _positionAvailable && Snapshot != null ? StateText : "—";
         /// <summary>等待或异常说明。</summary>
         public string Detail { get; private set; }
         /// <summary>步骤原始诊断信息，供维护人员悬停查看。</summary>

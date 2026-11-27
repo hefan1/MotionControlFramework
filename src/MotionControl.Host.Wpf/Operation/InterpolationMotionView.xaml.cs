@@ -107,6 +107,9 @@ namespace MotionControl.Host.Wpf.Operation
         private bool CanIssueCoordinatedMotion(out string reason)
         {
             reason = null;
+            var currentRuntime = _getRuntime();
+            if (currentRuntime == null || !currentRuntime.IsConnectionSessionCurrent(currentRuntime.ConnectionSessionId))
+            { reason = "设备未连接，请先连接设备。"; return false; }
             if (_sampling) { reason = "正在读取轴反馈，请稍后。"; return false; }
             if (!IsCurrentFeedbackContext()) { reason = "设备上下文未确认或已变化，请重新读取。"; return false; }
             var session = _publishedSession;
@@ -146,6 +149,7 @@ namespace MotionControl.Host.Wpf.Operation
                     foreach (var row in _rows) row.SetFeedback(null);
                     StatusText.Text = "设备上下文已变化";
                     TrialCanvas.Children.Clear(); TrialStatusText.Text = "设备上下文已变化，请重新读取。";
+                    UpdateCommandAvailability();
                     return;
                 }
                 bool expired = false;
@@ -156,6 +160,7 @@ namespace MotionControl.Host.Wpf.Operation
                 return;
             }
             _sampling = true;
+            UpdateCommandAvailability();
             try
             {
                 var runtime = _getRuntime();
@@ -246,7 +251,12 @@ namespace MotionControl.Host.Wpf.Operation
                 TrialCanvas.Children.Clear(); TrialStatusText.Text = "轴反馈未确认，不能预览路径。";
                 UpdateCommandAvailability();
             }
-            finally { _sampling = false; }
+            finally
+            {
+                _sampling = false;
+                // 采样中的禁用提示不能在读取结束后残留；命令入口仍会再次核对全部条件。
+                UpdateCommandAvailability();
+            }
         }
 
         private void GroupSelector_SelectionChanged(object sender, SelectionChangedEventArgs e)

@@ -48,6 +48,9 @@ namespace MotionControl.OperatorPages.Checks
             var text = (TextBlock)page.FindName("DependencyPreviewText");
             grid.SelectedItem = grid.Items.Cast<object>().Single(row =>
                 Equals(row.GetType().GetProperty("Id").GetValue(row), "Selected"));
+            var actions = page.FindName("PreparationActionsList") as ItemsControl;
+            Require(actions != null && actions.Items.Cast<object>().Select(item => item.ToString()).SequenceEqual(new[] { "Selected动作" }),
+                "准备步骤应只显示所选准备项的配置动作，不混入前置项。");
             Require(text.Text.Contains("1. Base [Base] · 已准备，仅复核")
                 && text.Text.Contains("2. Middle [Middle] · 需执行") && text.Text.Contains("3. Selected [Selected] · 需执行")
                 && !text.Text.Contains("Other"), "所选准备范围、排序或已完成前置项的处理说明不正确。");
@@ -66,6 +69,7 @@ namespace MotionControl.OperatorPages.Checks
             runtime.AcquireTaskEngineControlAsync(taskOwner, CancellationToken.None).GetAwaiter().GetResult();
             page.SetLanguage("en-US");
             Require(text.Text.Contains("No task preparation session") && !text.Text.Contains("[Base]"), "未发布的任务会话显示了设备准备定义。");
+            Require(actions.Items.Count == 0, "任务会话未确认时仍显示旧准备项动作。");
             Require(grid.Items.Count == 0 && ((TextBlock)page.FindName("SummaryText")).Text.Contains("unconfirmed")
                 && ((Button)page.FindName("PrepareSelectedButton")).IsEnabled
                 && ((Button)page.FindName("PrepareAllButton")).IsEnabled,

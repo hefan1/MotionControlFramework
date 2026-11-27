@@ -123,6 +123,10 @@ namespace MotionControl.Host.Wpf.Operation
         /// <summary>按当前快照更新列表，未变化时保持已有行和滚动位置。</summary>
         public void RefreshDisplay(bool force = false)
         {
+            // 未搜索时不占用工具栏；输入后仍可查看筛选结果并一键清除。
+            bool hasQuery = !string.IsNullOrWhiteSpace(SearchBox.Text);
+            FilterCountText.Visibility = hasQuery ? Visibility.Visible : Visibility.Collapsed;
+            ClearFilterButton.Visibility = hasQuery ? Visibility.Visible : Visibility.Collapsed;
             try
             {
                 Guid? session = _runtime?.ConnectionSessionId;

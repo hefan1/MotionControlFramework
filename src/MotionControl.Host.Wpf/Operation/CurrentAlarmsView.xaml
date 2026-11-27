@@ -73,9 +73,24 @@
                             <TextBlock x:Name="CountText" Foreground="#627489" FontSize="11"/>
                         </Border>
                         <WrapPanel VerticalAlignment="Center">
-                            <TextBlock Text="{DynamicResource 操作页.搜索}" VerticalAlignment="Center" Margin="8,0,0,0"/>
-                            <TextBox x:Name="SearchBox" Width="240" Margin="8,0" VerticalContentAlignment="Center"
-                                     TextChanged="SearchChanged" ToolTip="{DynamicResource 操作页.搜索工位代码或报警内容}"/>
+                            <Grid Width="240" Margin="0,0,8,0">
+                                <TextBox x:Name="SearchBox" VerticalContentAlignment="Center" Padding="8,5"
+                                         AutomationProperties.Name="{DynamicResource 操作页.搜索工位代码或报警内容}"
+                                         TextChanged="SearchChanged" ToolTip="{DynamicResource 操作页.搜索工位代码或报警内容}"/>
+                                <TextBlock Text="{DynamicResource 操作页.搜索工位代码或报警内容}" Foreground="#728399"
+                                           Margin="9,0" VerticalAlignment="Center" IsHitTestVisible="False">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Text, ElementName=SearchBox}" Value="">
+                                                    <Setter Property="Visibility" Value="Visible"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </Grid>
                             <TextBlock x:Name="FilterCountText" VerticalAlignment="Center" Margin="8,0"/>
                             <Button x:Name="ClearFilterButton" Content="{DynamicResource 操作页.清除报警筛选}" Click="ClearFilter_Click" Margin="8,0"/>
                         </WrapPanel>
@@ -124,9 +139,9 @@
                                                                         <RowDefinition Height="Auto"/>
                                                                         <RowDefinition Height="Auto"/>
                                                                     </Grid.RowDefinitions>
-                                                                    <TextBlock Text="{Binding KindText}" Style="{StaticResource AlarmCardSeverity}"/>
+                                                                    <TextBlock x:Name="AlarmKindText" Text="{Binding KindText}" Style="{StaticResource AlarmCardSeverity}"/>
                                                                     <TextBlock Grid.Column="1" Text="  ·  "/>
-                                                                    <TextBlock Grid.Column="2" Text="{Binding Alarm.SourceName}" TextWrapping="Wrap"/>
+                                                                    <TextBlock x:Name="AlarmSourceText" Grid.Column="2" Text="{Binding Alarm.SourceName}" TextWrapping="Wrap"/>
                                                                     <TextBlock Grid.Row="1" Grid.ColumnSpan="3" Text="{Binding ConditionText}" TextWrapping="Wrap"/>
                                                                 </Grid>
                                                                 <WrapPanel Margin="0,5,0,0">

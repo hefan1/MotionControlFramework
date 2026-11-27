@@ -32,6 +32,9 @@ namespace MotionControl.OperatorPages.Checks
                 var sourceDetails = page.FindName("SourceDetailsExpander") as Expander;
                 Require(draft != null && file != null && session != null && sourceDetails != null && !sourceDetails.IsExpanded,
                     "没有分开展示草稿、文件快照与当前会话来源。");
+                Require(Within(draft, sourceDetails) && Within(file, sourceDetails) && Within(session, sourceDetails)
+                    && !string.IsNullOrWhiteSpace(((TextBlock)page.FindName("ConfigurationStateText")).Text),
+                    "首屏应保留配置状态，将草稿、文件与会话详情收纳到现有来源入口。");
                 Require(draft.Text.Contains("无待保存") && file.Text.Contains("文件快照")
                     && session.Text.Contains("未提供") && !session.Text.Contains("R1"),
                     "来源摘要把文件版本或未知会话误认为当前运行状态。");
@@ -253,6 +256,14 @@ namespace MotionControl.OperatorPages.Checks
                         "来源处理前必须检查完整来源，不能因准备文件未变化而漏掉其他来源读取故障。");
                 }
             }
+        }
+
+        /// <summary>来源详情仍是原有控件，避免仅隐藏而丢失查看入口。</summary>
+        private static bool Within(DependencyObject child, DependencyObject ancestor)
+        {
+            for (var current = child; current != null; current = LogicalTreeHelper.GetParent(current))
+                if (ReferenceEquals(current, ancestor)) return true;
+            return false;
         }
 
         /// <summary>搜索只改变任务库列表，不应创建草稿修改或清除真实选择。</summary>

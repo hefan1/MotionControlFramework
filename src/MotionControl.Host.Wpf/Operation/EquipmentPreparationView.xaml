@@ -108,13 +108,17 @@
 
      <Grid x:Name="PreparationWorkspace" SizeChanged="PreparationWorkspace_SizeChanged">
       <Grid.ColumnDefinitions>
-       <ColumnDefinition x:Name="PreparationListColumn" Width="1.23*"/>
+       <ColumnDefinition x:Name="PreparationListColumn" Width="0.85*"/>
        <ColumnDefinition x:Name="PreparationGapColumn" Width="12"/>
-       <ColumnDefinition x:Name="PreparationDetailColumn" Width="*"/>
+       <ColumnDefinition x:Name="PreparationStepsColumn" Width="1.05*"/>
+       <ColumnDefinition x:Name="PreparationSecondGapColumn" Width="12"/>
+       <ColumnDefinition x:Name="PreparationDetailColumn" Width="1.05*"/>
       </Grid.ColumnDefinitions>
       <Grid.RowDefinitions>
        <RowDefinition Height="Auto"/>
        <RowDefinition x:Name="PreparationGapRow" Height="0"/>
+       <RowDefinition x:Name="PreparationStepsRow" Height="0"/>
+       <RowDefinition x:Name="PreparationSecondGapRow" Height="0"/>
        <RowDefinition x:Name="PreparationDetailRow" Height="0"/>
       </Grid.RowDefinitions>
       <Border x:Name="PreparationListCard" Style="{StaticResource 内容边框}" Padding="12" VerticalAlignment="Top">
@@ -176,7 +180,26 @@
        </StackPanel>
       </Border>
 
-      <Border x:Name="PreparationDetailsCard" Grid.Column="2" Style="{StaticResource 内容边框}" Padding="12"
+      <Border x:Name="PreparationStepsCard" Grid.Column="2" Style="{StaticResource 内容边框}" Padding="12"
+              VerticalAlignment="Top" MinHeight="110">
+       <StackPanel>
+        <TextBlock x:Name="PreparationStepsHeading" FontSize="14" FontWeight="SemiBold" Foreground="#3D5069" Margin="0,0,0,10"/>
+        <TextBlock x:Name="PreparationStepsHint" Foreground="#728399" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,6"/>
+        <ScrollViewer MaxHeight="510" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+         <ItemsControl x:Name="PreparationActionsList">
+          <ItemsControl.ItemTemplate>
+           <DataTemplate>
+            <Border BorderBrush="#E1E7EF" BorderThickness="0,0,0,1" Padding="8,8">
+             <TextBlock Text="{Binding}" TextWrapping="Wrap" Foreground="#245982"/>
+            </Border>
+           </DataTemplate>
+          </ItemsControl.ItemTemplate>
+         </ItemsControl>
+        </ScrollViewer>
+       </StackPanel>
+      </Border>
+
+      <Border x:Name="PreparationDetailsCard" Grid.Column="4" Style="{StaticResource 内容边框}" Padding="12"
               VerticalAlignment="Top" MinHeight="110">
        <StackPanel>
         <TextBlock x:Name="PreparationDetailHeadingText" Text="{DynamicResource 操作页.准备详情标题}"

@@ -97,6 +97,23 @@ namespace MotionControl.OperatorPages.Checks
                 view.Refresh();
                 Require(ReferenceEquals(diagnosticItems, globalDiagnostics.ItemsSource) && diagnosticsExpander.IsExpanded,
                     "定时刷新重建了工程诊断列表或关闭了正在查看的详情。");
+
+                // 流程调试复用真实工位与步骤数据，宽屏按工位、步骤、现场详情排列。
+                view.SetStepDebugPage(true, null);
+                Layout(view, 1440, 760);
+                Require(flow.IsExpanded && Bounds(list, view).Right <= Bounds(flow, view).Left
+                    && Bounds(flow, view).Right <= Bounds(status, view).Left
+                    && ReferenceEquals(detail.Parent, view.FindName("StationStatusFields")),
+                    "流程调试未按工位、任务步骤、现场详情三列排列。");
+                Layout(view, 660, 760);
+                Require(Bounds(list, view).Bottom <= Bounds(flow, view).Top
+                    && Bounds(flow, view).Bottom <= Bounds(status, view).Top,
+                    "流程调试窄屏未按工位、步骤、详情顺序排列。");
+                view.SetStepDebugPage(false, null);
+                Layout(view, 1200, 760);
+                Require(!flow.IsExpanded && ReferenceEquals(detail.Parent, view.FindName("TaskFlowWorkspace"))
+                    && Bounds(list, view).Right <= Bounds(status, view).Left,
+                    "退出流程调试后未恢复工位运行的布局。");
             }
             finally { session.Machine.CloseAsync().GetAwaiter().GetResult(); }
         }

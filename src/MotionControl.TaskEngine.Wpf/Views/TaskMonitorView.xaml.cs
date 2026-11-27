@@ -83,16 +83,31 @@ namespace MotionControl.TaskEngine.Wpf.Views
             Refresh();
         }
 
-        /// <summary>窄屏将工位清单和详情上下排列；步骤详情始终位于列表下方。</summary>
+        /// <summary>窗口变化时保留工位运行和流程调试各自的阅读顺序。</summary>
         private void TaskRunWorkspace_SizeChanged(object sender, SizeChangedEventArgs e)
         {
-            bool narrow = e.NewSize.Width < 700;
-            if ((Grid.GetColumn(TaskStationStatusCard) == 0) == narrow) return;
+            UpdateWorkspaceLayout(e.NewSize.Width);
+        }
+
+        /// <summary>流程调试宽屏为工位、步骤、详情三列；窄屏按同一顺序排列。</summary>
+        private void UpdateWorkspaceLayout(double width)
+        {
+            bool narrow = width < (_showStepDebug ? 1050 : 700);
+            bool showMiddle = _showStepDebug && !narrow;
+            TaskStationColumn.Width = new GridLength(_showStepDebug && !narrow ? 0.8 : 1.23, GridUnitType.Star);
             TaskFirstGapColumn.Width = new GridLength(narrow ? 0 : 12);
+            TaskStepsColumn.Width = showMiddle ? new GridLength(1.1, GridUnitType.Star) : new GridLength(0);
+            TaskSecondGapColumn.Width = new GridLength(showMiddle ? 12 : 0);
             TaskDetailsColumn.Width = narrow ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
-            Grid.SetColumn(TaskStationStatusCard, narrow ? 0 : 2);
-            Grid.SetRow(TaskStationStatusCard, narrow ? 2 : 1);
+            Grid.SetColumn(TaskStationStatusCard, narrow ? 0 : 4);
+            Grid.SetRow(TaskStationStatusCard, narrow ? (_showStepDebug ? 3 : 2) : 1);
             TaskStationStatusCard.Margin = narrow ? new Thickness(0, 8, 0, 0) : new Thickness(0);
+            Grid.SetColumn(TaskFlowExpander, showMiddle ? 2 : 0);
+            Grid.SetColumnSpan(TaskFlowExpander, showMiddle || narrow ? 1 : 5);
+            Grid.SetRow(TaskFlowExpander, _showStepDebug ? (narrow ? 2 : 1) : 3);
+            TaskFlowExpander.Margin = showMiddle ? new Thickness(0) : new Thickness(0, _showStepDebug ? 8 : 12, 0, 0);
+            TaskStepsCard.Height = _showStepDebug ? 465 : 325;
+            StationStatusScroll.MaxHeight = _showStepDebug ? 650 : 396;
         }
 
         /// <summary>按唯一工位标识或名称定位实际工位，并显示该工位的故障或当前活动步骤。</summary>

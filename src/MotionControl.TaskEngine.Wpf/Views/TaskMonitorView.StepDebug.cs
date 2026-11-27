@@ -22,11 +22,29 @@ namespace MotionControl.TaskEngine.Wpf.Views
         /// <summary>复用同一工位列表和流程树，切换仅影响查看用途。</summary>
         public void SetStepDebugPage(bool show, Func<string, string, Task> execute)
         {
-            if (_showStepDebug != show) TaskFlowExpander.IsExpanded = show;
+            if (_showStepDebug != show)
+            {
+                TaskFlowExpander.IsExpanded = show;
+                // 只移动现有只读详情控件，不复制数据或改变执行位置。
+                if (show)
+                {
+                    TaskFlowWorkspace.Children.Remove(TaskStepDetailsCard);
+                    StationStatusFields.Children.Add(TaskStepDetailsCard);
+                }
+                else
+                {
+                    StationStatusFields.Children.Remove(TaskStepDetailsCard);
+                    TaskFlowWorkspace.Children.Add(TaskStepDetailsCard);
+                }
+            }
             _showStepDebug = show;
             _executeDebugStep = execute;
             StationsGrid.Tag = show;
+            StepsTree.Tag = show;
+            StepPositionHeader.SetResourceReference(TextBlock.TextProperty, show ? "任务监控.状态" : "任务监控.执行位置列");
+            ViewCurrentNodeButton.Visibility = show ? Visibility.Collapsed : Visibility.Visible;
             StepDebugCard.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+            UpdateWorkspaceLayout(TaskRunWorkspace.ActualWidth);
             UpdateStepDebugControls();
         }
 

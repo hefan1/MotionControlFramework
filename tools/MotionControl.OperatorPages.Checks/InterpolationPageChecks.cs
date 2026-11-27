@@ -30,6 +30,11 @@ namespace MotionControl.OperatorPages.Checks
             MachineRuntime currentRuntime = runtime;
             Func<MachineRuntime> getRuntime = () => currentRuntime;
             Func<TaskMonitorSession> getSession = () => null;
+            var offlinePage = (UserControl)Activator.CreateInstance(type, (Func<MachineRuntime>)(() => null), getSession);
+            await (Task)type.GetMethod("RefreshFeedbackAsync").Invoke(offlinePage, null);
+            var offlineHint = (TextBlock)offlinePage.FindName("InterpolationCommandHint");
+            if (!offlineHint.Text.Contains("设备未连接") || ((Button)offlinePage.FindName("StartInterpolationButton")).IsEnabled)
+                throw new InvalidOperationException("设备未连接时应显示真实原因并禁止启动。");
             var page = (UserControl)Activator.CreateInstance(type, getRuntime, getSession);
             var child = new TaskDefinition { TaskId = "child", Name = "工艺任务", Root = new SequenceNode { Id = "child-root", Children = new List<TaskNode> {
                 new CoordinatedMoveNode { Id = "line", Name = "轨迹步骤", Targets = new List<AxisTarget> {
@@ -50,6 +55,8 @@ namespace MotionControl.OperatorPages.Checks
             if (group.Items.Count != 1) throw new InvalidOperationException("未展示实际控制卡绑定。");
             group.SelectedIndex = 0;
             await (Task)type.GetMethod("RefreshFeedbackAsync").Invoke(page, null);
+            if (((TextBlock)page.FindName("InterpolationCommandHint")).Text.Contains("正在读取轴反馈"))
+                throw new InvalidOperationException("轴反馈读取结束后仍显示读取中。");
             var grid = (DataGrid)page.FindName("AxesGrid");
             var rows = grid.Items.Cast<object>().ToArray();
             if (rows.Length != 2) throw new InvalidOperationException("未展示映射到当前控制卡的轴。");
@@ -169,8 +176,13 @@ namespace MotionControl.OperatorPages.Checks
             ((Axis)card.Axes.First()).HoldRead = heldRead.Task;
             Task pendingRead = (Task)type.GetMethod("RefreshFeedbackAsync").Invoke(page, null);
             await Task.Delay(100);
+            if (!((TextBlock)page.FindName("InterpolationCommandHint")).Text.Contains("正在读取轴反馈")
+                || ((Button)page.FindName("StartInterpolationButton")).IsEnabled)
+                throw new InvalidOperationException("轴反馈读取期间未提示读取中或未禁止启动。");
             currentRuntime = null;
             await (Task)type.GetMethod("RefreshFeedbackAsync").Invoke(page, null);
+            if (!((TextBlock)page.FindName("InterpolationCommandHint")).Text.Contains("设备未连接"))
+                throw new InvalidOperationException("采样期间断开设备未显示连接原因。");
             if ((string)rows[0].GetType().GetProperty("Position").GetValue(rows[0]) != "未知")
                 throw new InvalidOperationException("采样期间更换设备仍显示旧位置。");
             rows[0].GetType().GetProperty("Target").SetValue(rows[0], "77");

@@ -44,6 +44,13 @@ namespace MotionControl.Host.Wpf.Operation
         private readonly Action<string> _navigate;
         /// <summary>稳定的工位行，刷新时保持操作员选择。</summary>
         private readonly ObservableCollection<PreparationRow> _rows = new ObservableCollection<PreparationRow>();
+        /// <summary>只缓存当前连接、准备配置及所选项的动作定义，不缓存设备反馈。</summary>
+        private MachineRuntime _actionsRuntime;
+        private Guid? _actionsSession;
+        private MachineControlOwner _actionsOwner;
+        private long _actionsVersion = -1;
+        private string _actionsStationId;
+        private IReadOnlyList<string> _actions;
         /// <summary>仅筛选当前已显示的记录，准备命令和依赖范围仍以 Runtime 的完整配置为准。</summary>
         private readonly ICollectionView _visibleRows;
         /// <summary>已应用的查找文字；不参与准备条件或工位身份判断。</summary>
@@ -157,18 +164,24 @@ namespace MotionControl.Host.Wpf.Operation
         /// <summary>刷新当前工位状态；不读取另一份映射或推测设备就绪。</summary>
         private void RefreshTimer_Tick(object sender, EventArgs e) { Refresh(); }
 
-        /// <summary>宽屏并排显示准备工位和详情；窄屏保持工位在前并改为上下排列。</summary>
+        /// <summary>宽屏显示清单、步骤和详情；窄屏按相同顺序纵向排列。</summary>
         private void PreparationWorkspace_SizeChanged(object sender, SizeChangedEventArgs e)
         {
-            bool narrow = e.NewSize.Width < 900;
+            bool narrow = e.NewSize.Width < 1050;
             if ((Grid.GetColumn(PreparationDetailsCard) == 0) == narrow) return;
-            PreparationListColumn.Width = new GridLength(narrow ? 1 : 1.23, GridUnitType.Star);
+            PreparationListColumn.Width = new GridLength(narrow ? 1 : 0.85, GridUnitType.Star);
             PreparationGapColumn.Width = new GridLength(narrow ? 0 : 12);
-            PreparationDetailColumn.Width = narrow ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
+            PreparationStepsColumn.Width = narrow ? new GridLength(0) : new GridLength(1.05, GridUnitType.Star);
+            PreparationSecondGapColumn.Width = new GridLength(narrow ? 0 : 12);
+            PreparationDetailColumn.Width = narrow ? new GridLength(0) : new GridLength(1.05, GridUnitType.Star);
             PreparationGapRow.Height = new GridLength(narrow ? 12 : 0);
+            PreparationStepsRow.Height = narrow ? GridLength.Auto : new GridLength(0);
+            PreparationSecondGapRow.Height = new GridLength(narrow ? 12 : 0);
             PreparationDetailRow.Height = narrow ? GridLength.Auto : new GridLength(0);
-            Grid.SetColumn(PreparationDetailsCard, narrow ? 0 : 2);
-            Grid.SetRow(PreparationDetailsCard, narrow ? 2 : 0);
+            Grid.SetColumn(PreparationStepsCard, narrow ? 0 : 2);
+            Grid.SetRow(PreparationStepsCard, narrow ? 2 : 0);
+            Grid.SetColumn(PreparationDetailsCard, narrow ? 0 : 4);
+            Grid.SetRow(PreparationDetailsCard, narrow ? 4 : 0);
         }
 
         /// <summary>将 Runtime 快照转换为简单的工位、状态和动作显示。</summary>
@@ -325,6 +338,7 @@ namespace MotionControl.Host.Wpf.Operation
             StopPreparationButton.Content = T(clearing ? "停止清料" : "停止回零");
             var selected = StationsGrid.SelectedItem as PreparationRow;
             UpdatePreparationPanels(connected, scopeTrusted, completed, selected);
+            UpdatePreparationActions(observedRuntime, session, owner, stationListVersion, observationVersion, scopeTrusted, selected);
             var previewRuntime = _runtime;
             string previewText = !scopeTrusted && connected
                 ? task ? PageText("所选回零范围待确认。当前配置的任务准备会话尚未确认。",
@@ -338,6 +352,50 @@ namespace MotionControl.Host.Wpf.Operation
                 PreparationScopePanel.Visibility = selected != null && !string.IsNullOrWhiteSpace(previewText)
                     ? Visibility.Visible : Visibility.Collapsed;
             }
+        }
+
+        /// <summary>仅显示已确认准备项的动作定义；没有逐步反馈时不推断完成或执行位置。</summary>
+        private void UpdatePreparationActions(MachineRuntime runtime, Guid? session, MachineControlOwner owner,
+            long version, long observationVersion, bool scopeTrusted, PreparationRow selected)
+        {
+            PreparationStepsHeading.Text = PageText("准备步骤", "Preparation steps");
+            if (!scopeTrusted || selected == null)
+            {
+                _actionsRuntime = null; _actionsStationId = null; _actions = null;
+                PreparationActionsList.ItemsSource = null;
+                PreparationStepsHint.Text = scopeTrusted
+                    ? PageText("选择准备项目查看步骤。", "Select a preparation item.")
+                    : PageText("准备反馈未确认。", "Preparation feedback is unconfirmed.");
+                return;
+            }
+
+            if (!ReferenceEquals(_actionsRuntime, runtime) || _actionsSession != session || _actionsOwner != owner
+                || _actionsVersion != version || !string.Equals(_actionsStationId, selected.Id, StringComparison.Ordinal))
+            {
+                _actionsRuntime = null; _actionsStationId = null; _actions = null;
+                PreparationActionsList.ItemsSource = null;
+                try
+                {
+                    var actions = runtime.ReadPreparationItemActions(selected.Id, out long actionsVersion);
+                    if (!ReferenceEquals(runtime, _runtime) || !runtime.IsConnectionSessionCurrent(session)
+                        || runtime.ControlOwner != owner || actionsVersion != version
+                        || runtime.PreparationConfigurationVersion != version
+                        || observationVersion < 0 || runtime.SafetyObservationVersion != observationVersion
+                        || !ReferenceEquals(selected, StationsGrid.SelectedItem))
+                        throw new InvalidOperationException(PageText("准备配置已变化，请重新选择。", "Preparation configuration changed; select again."));
+                    _actionsRuntime = runtime; _actionsSession = session; _actionsOwner = owner;
+                    _actionsVersion = version; _actionsStationId = selected.Id; _actions = actions;
+                }
+                catch (Exception error)
+                {
+                    PreparationStepsHint.Text = PageText("准备步骤读取失败：", "Unable to read preparation steps: ") + error.GetBaseException().Message;
+                    return;
+                }
+            }
+            PreparationActionsList.ItemsSource = _actions;
+            PreparationStepsHint.Text = _actions == null
+                ? PageText("未提供准备步骤。", "Preparation steps are not provided.")
+                : PageText("未提供逐步反馈；当前动作见右侧。", "Step feedback is not provided; see the current action on the right.");
         }
 
         /// <summary>按工位名称、标识和当前动作筛选显示行，不改变准备配置或已接受的执行范围。</summary>

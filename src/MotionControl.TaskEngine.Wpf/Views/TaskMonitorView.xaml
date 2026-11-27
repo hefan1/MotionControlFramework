@@ -8,12 +8,16 @@
   </ResourceDictionary.MergedDictionaries>
   <HierarchicalDataTemplate DataType="{x:Type rows:TaskStepRow}" ItemsSource="{Binding Children}">
    <Grid Margin="0,5" ToolTip="{Binding EngineeringDetail}">
-    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="140"/><ColumnDefinition Width="110"/><ColumnDefinition Width="70"/></Grid.ColumnDefinitions>
+    <Grid.ColumnDefinitions><ColumnDefinition Width="2*"/><ColumnDefinition Width="1.1*"/><ColumnDefinition Width="1*"/><ColumnDefinition Width="70"/></Grid.ColumnDefinitions>
     <DockPanel Margin="0,0,10,0"><TextBlock Text="{Binding Number}" Width="38" VerticalAlignment="Center"/>
      <TextBlock x:Name="StepNameText" Text="{Binding Name}" ToolTip="{Binding Name}" ClipToBounds="True" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
     </DockPanel>
     <TextBlock x:Name="StepKindText" Grid.Column="1" Text="{Binding KindText}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
-    <TextBlock x:Name="StepPositionText" Grid.Column="2" Text="{Binding PositionText}" ToolTip="{Binding Detail}" Foreground="{Binding StateColor}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+    <TextBlock x:Name="StepPositionText" Grid.Column="2" ToolTip="{Binding Detail}" Foreground="{Binding StateColor}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center">
+     <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Text" Value="{Binding PositionText}"/>
+      <Style.Triggers><DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType={x:Type TreeView}}}" Value="True"><Setter Property="Text" Value="{Binding ExecutionStateText}"/></DataTrigger></Style.Triggers>
+     </Style></TextBlock.Style>
+    </TextBlock>
     <TextBlock x:Name="StepViewedText" Grid.Column="3" VerticalAlignment="Center" Foreground="#596B7D">
      <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Text" Value="—"/>
       <Style.Triggers><DataTrigger Binding="{Binding IsSelected}" Value="True"><Setter Property="Text" Value="{DynamicResource 任务监控.查看中}"/></DataTrigger></Style.Triggers>
@@ -87,9 +91,9 @@
   </Border>
   <ScrollViewer x:Name="TaskWorkspaceScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
   <Grid x:Name="TaskRunWorkspace" SizeChanged="TaskRunWorkspace_SizeChanged">
-   <Grid.ColumnDefinitions><ColumnDefinition Width="1.23*"/><ColumnDefinition x:Name="TaskFirstGapColumn" Width="12"/><ColumnDefinition x:Name="TaskDetailsColumn" Width="*"/></Grid.ColumnDefinitions>
+   <Grid.ColumnDefinitions><ColumnDefinition x:Name="TaskStationColumn" Width="1.23*"/><ColumnDefinition x:Name="TaskFirstGapColumn" Width="12"/><ColumnDefinition x:Name="TaskStepsColumn" Width="0"/><ColumnDefinition x:Name="TaskSecondGapColumn" Width="0"/><ColumnDefinition x:Name="TaskDetailsColumn" Width="*"/></Grid.ColumnDefinitions>
    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-   <Border Grid.ColumnSpan="3" Background="#F7F9FC" BorderBrush="#D8E2EE" BorderThickness="1" CornerRadius="5" Padding="8" Margin="0,0,0,8">
+   <Border Grid.ColumnSpan="5" Background="#F7F9FC" BorderBrush="#D8E2EE" BorderThickness="1" CornerRadius="5" Padding="8" Margin="0,0,0,8">
     <DockPanel>
      <Button DockPanel.Dock="Right" Content="{DynamicResource 任务监控.刷新状态}" Click="RefreshStations_Click"
              ToolTip="{Binding Text, ElementName=RefreshStatus}" Margin="8,0,0,0"/>
@@ -154,9 +158,9 @@
      </Grid>
     </Grid>
    </Border>
-   <Border x:Name="TaskStationStatusCard" Grid.Row="1" Grid.Column="2" Style="{StaticResource 内容边框}" VerticalAlignment="Top">
-    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" MaxHeight="396">
-     <StackPanel Margin="12">
+   <Border x:Name="TaskStationStatusCard" Grid.Row="1" Grid.Column="4" Style="{StaticResource 内容边框}" VerticalAlignment="Top">
+    <ScrollViewer x:Name="StationStatusScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" MaxHeight="396">
+     <StackPanel x:Name="StationStatusFields" Margin="12">
       <TextBlock x:Name="StationDetailsTitle" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap"/>
       <DockPanel Margin="0,10,0,12">
        <Border DockPanel.Dock="Left" Background="#EDF2F8" CornerRadius="3" Padding="6,3" Margin="0,0,9,0" VerticalAlignment="Top">
@@ -232,7 +236,7 @@
      </StackPanel>
     </ScrollViewer>
    </Border>
-   <Expander x:Name="TaskFlowExpander" Grid.Row="3" Grid.ColumnSpan="3" Margin="0,12,0,0" Padding="6"
+   <Expander x:Name="TaskFlowExpander" Grid.Row="3" Grid.ColumnSpan="5" Margin="0,12,0,0" Padding="6"
              Background="White" BorderBrush="#D8E2EE" BorderThickness="1" Header="{DynamicResource 任务监控.查看任务步骤}">
    <Grid x:Name="TaskFlowWorkspace">
     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
@@ -243,14 +247,14 @@
       <TextBlock x:Name="StepsTitle" FontSize="16" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
       <WrapPanel Margin="0,4,0,0">
        <CheckBox x:Name="FollowBox" Content="{DynamicResource 任务监控.跟随执行}" IsChecked="True" Checked="FollowBox_Changed" Unchecked="FollowBox_Changed" VerticalAlignment="Center" Margin="0,0,7,0"/>
-       <Button Content="{DynamicResource 任务监控.查看当前节点}" Click="ViewCurrentNode_Click"/>
+       <Button x:Name="ViewCurrentNodeButton" Content="{DynamicResource 任务监控.查看当前节点}" Click="ViewCurrentNode_Click"/>
        <Button x:Name="LocateCurrentCauseButton" Content="{DynamicResource 任务监控.定位当前原因}"
                ToolTip="{DynamicResource 任务监控.定位当前原因说明}" Click="LocateCurrentCause_Click"/>
       </WrapPanel>
      </StackPanel>
      <Border Grid.Row="1" Background="#F7F9FC" BorderBrush="#D9E0E8" BorderThickness="1" Padding="20,6,4,6">
-      <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="140"/><ColumnDefinition Width="110"/><ColumnDefinition Width="70"/></Grid.ColumnDefinitions>
-       <TextBlock Text="{DynamicResource 任务监控.步骤}"/><TextBlock Grid.Column="1" Text="{DynamicResource 任务监控.步骤类型列}"/><TextBlock Grid.Column="2" Text="{DynamicResource 任务监控.执行位置列}"/><TextBlock Grid.Column="3" Text="{DynamicResource 任务监控.查看列}"/>
+      <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="2*"/><ColumnDefinition Width="1.1*"/><ColumnDefinition Width="1*"/><ColumnDefinition Width="70"/></Grid.ColumnDefinitions>
+       <TextBlock Text="{DynamicResource 任务监控.步骤}"/><TextBlock Grid.Column="1" Text="{DynamicResource 任务监控.步骤类型列}"/><TextBlock x:Name="StepPositionHeader" Grid.Column="2" Text="{DynamicResource 任务监控.执行位置列}"/><TextBlock Grid.Column="3" Text="{DynamicResource 任务监控.查看列}"/>
       </Grid>
      </Border>
      <TreeView x:Name="StepsTree" Grid.Row="2" BorderBrush="#D9E0E8" BorderThickness="1,0,1,1" HorizontalContentAlignment="Stretch" SelectedItemChanged="Step_Selected" PreviewMouseDown="StepsTree_PreviewMouseDown" PreviewKeyDown="StepsTree_PreviewKeyDown" ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>

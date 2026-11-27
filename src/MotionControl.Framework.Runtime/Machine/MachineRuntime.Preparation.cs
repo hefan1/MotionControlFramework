@@ -130,6 +130,21 @@ namespace MotionControl.Framework.Runtime.Machine
             }
         }
 
+        /// <summary>只读取选中准备项自身的动作定义，不把前置工位的动作混入步骤列表。</summary>
+        public IReadOnlyList<string> ReadPreparationItemActions(string stationId, out long configurationVersion)
+        {
+            lock (_preparationSync)
+            {
+                configurationVersion = _preparationConfigurationVersion;
+                var item = _preparations.FirstOrDefault(value => string.Equals(value.StationId, stationId, StringComparison.OrdinalIgnoreCase));
+                var actions = (item as IPreparationActionPreview)?.PreparationActions;
+                if (actions == null || actions.Count == 0) return null;
+                if (actions.Any(string.IsNullOrWhiteSpace))
+                    throw new InvalidOperationException(item.StationName + " 的准备动作定义不完整。");
+                return actions.ToArray();
+            }
+        }
+
         /// <summary>确认前只读检查现场；提交时仍由准备命令锁内再次执行完整准入。</summary>
         public async Task CheckPreparationBeforeConfirmationAsync(string stationId, Guid? session,
             long preparationVersion, MachineControlOwner owner, long observationVersion, long identityVersion, CancellationToken token)

@@ -15,37 +15,7 @@
   </WrapPanel></Border>
   <ScrollViewer x:Name="ConfigurationStatusScroll" Grid.Row="1" MaxHeight="252" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
   <StackPanel x:Name="ConfigurationStatus" Margin="0,0,0,8">
-   <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-    <Border Style="{StaticResource 内容边框}" Padding="12,10" Margin="0,0,12,0" MinHeight="100"><StackPanel>
-     <DockPanel>
-      <Border DockPanel.Dock="Right" Style="{StaticResource 编辑徽标}" Background="#E6F0FB" Margin="6,0,0,0">
-       <TextBlock Style="{StaticResource 编辑徽标文字}" Text="{DynamicResource 任务编辑.草稿}" Foreground="#2867A6"/>
-      </Border>
-      <TextBlock Style="{StaticResource 编辑卡片标题}" Text="{DynamicResource 任务编辑.当前编辑摘要}" TextWrapping="Wrap"/>
-     </DockPanel>
-     <TextBlock x:Name="DraftSummaryText" TextWrapping="Wrap" FontWeight="SemiBold" Margin="0,8,0,5"/>
-     <TextBlock x:Name="DraftTaskCountText" FontSize="12" Foreground="#596B7D"/>
-    </StackPanel></Border>
-    <Border Grid.Column="1" Style="{StaticResource 内容边框}" Padding="12,10" Margin="0,0,12,0"><StackPanel>
-     <DockPanel>
-      <Border DockPanel.Dock="Right" Style="{StaticResource 编辑徽标}" Margin="6,0,0,0">
-       <TextBlock Style="{StaticResource 编辑徽标文字}" Text="{DynamicResource 任务编辑.文件快照}"/>
-      </Border>
-      <TextBlock Style="{StaticResource 编辑卡片标题}" Text="{DynamicResource 任务编辑.磁盘任务文件}" TextWrapping="Wrap"/>
-     </DockPanel>
-     <TextBlock x:Name="FileSummaryText" TextWrapping="Wrap" FontWeight="SemiBold" Margin="0,8,0,0"/>
-    </StackPanel></Border>
-    <Border Grid.Column="2" Style="{StaticResource 内容边框}" Padding="12,10"><StackPanel>
-     <DockPanel>
-      <Border DockPanel.Dock="Right" Style="{StaticResource 编辑徽标}" Margin="6,0,0,0">
-       <TextBlock x:Name="SessionBadgeText" Style="{StaticResource 编辑徽标文字}"/>
-      </Border>
-      <TextBlock Style="{StaticResource 编辑卡片标题}" Text="{DynamicResource 任务编辑.当前会话摘要}" TextWrapping="Wrap"/>
-     </DockPanel>
-     <TextBlock x:Name="SessionSummaryText" MaxHeight="51" TextTrimming="CharacterEllipsis" TextWrapping="Wrap" FontWeight="SemiBold" Margin="0,8,0,0"/>
-    </StackPanel></Border>
-   </Grid>
-   <Border Style="{StaticResource 内容边框}" MinHeight="86" Margin="0,11,0,0">
+   <Border Style="{StaticResource 内容边框}" MinHeight="86">
     <Grid>
      <Border Width="4" Margin="-1,0,0,0" CornerRadius="5,0,0,5" HorizontalAlignment="Left">
       <Border.Style><Style TargetType="Border">
@@ -90,7 +60,17 @@
    <Grid Margin="0,4,0,0">
     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
     <Expander x:Name="SourceDetailsExpander" Header="{DynamicResource 任务编辑.查看版本与来源详情}" Padding="5,2">
-     <ScrollViewer MaxHeight="110" VerticalScrollBarVisibility="Auto"><TextBlock x:Name="SourceSummaryText" TextWrapping="Wrap" Foreground="#596B7D" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/></ScrollViewer>
+     <ScrollViewer MaxHeight="150" VerticalScrollBarVisibility="Auto"><StackPanel>
+      <TextBlock x:Name="SourceSummaryText" TextWrapping="Wrap" Foreground="#596B7D" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+      <TextBlock Text="{DynamicResource 任务编辑.当前编辑摘要}" FontWeight="SemiBold" Margin="0,7,0,0"/>
+      <TextBlock x:Name="DraftSummaryText" TextWrapping="Wrap"/>
+      <TextBlock x:Name="DraftTaskCountText" Foreground="#596B7D"/>
+      <TextBlock Text="{DynamicResource 任务编辑.磁盘任务文件}" FontWeight="SemiBold" Margin="0,7,0,0"/>
+      <TextBlock x:Name="FileSummaryText" TextWrapping="Wrap"/>
+      <TextBlock Text="{DynamicResource 任务编辑.当前会话摘要}" FontWeight="SemiBold" Margin="0,7,0,0"/>
+      <TextBlock x:Name="SessionBadgeText" Foreground="#596B7D"/>
+      <TextBlock x:Name="SessionSummaryText" TextWrapping="Wrap"/>
+     </StackPanel></ScrollViewer>
     </Expander>
     <Border x:Name="RuntimeContextPanel" Grid.Column="2">
      <Expander x:Name="RuntimeDetailsExpander" Header="{DynamicResource 任务编辑.设备与草稿工位详情}" Padding="5,2">

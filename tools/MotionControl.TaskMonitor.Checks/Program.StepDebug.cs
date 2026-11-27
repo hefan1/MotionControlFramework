@@ -108,10 +108,17 @@ namespace MotionControl.TaskMonitor.Checks
                     && device.ReadOutput("Clamp") == true && device.ReadOutput("Blow") == false,
                     "执行未提交当前工位的真实许可，或错误执行其他工位。");
 
+                view.Refresh();
+                view.UpdateLayout();
+                var completedStatus = EnumerateVisualElements(tree).OfType<TextBlock>().Single(item =>
+                    item.Name == "StepPositionText" && (item.DataContext as TaskStepRow)?.Node.Id == "close");
+                Assert(completedStatus.Text == "已完成", "调试步骤未显示实际已完成状态。");
+
                 sessionValid = false;
                 view.Refresh();
                 ClickButton(execute);
-                Assert(submissions == 1 && device.ReadOutput("Clamp") == true && hint.Text.Contains("未确认"),
+                Assert(submissions == 1 && device.ReadOutput("Clamp") == true && hint.Text.Contains("未确认")
+                    && completedStatus.Text == "—",
                     "刷新确认会话失效后仍允许提交调试请求。");
                 view.SetStepDebugPage(false, null);
                 Assert(!previous.IsVisible && !current.IsVisible && !next.IsVisible
