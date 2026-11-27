@@ -809,6 +809,15 @@ namespace MotionControl.Framework.Runtime.Machine
         private void MarkPreparationProductionStarted()
         { lock (_preparationSync) _preparationProductionStarted = true; }
 
+        /// <summary>
+        /// 本连接会话是否已经发生过生产启动。
+        /// 用于 Host 判断是否处于“可续跑（继续）”语义：暂停/复位后再次启动会保留工步，不要求回到开机位置。
+        /// </summary>
+        public bool HasProductionStarted
+        {
+            get { lock (_preparationSync) return _preparationProductionStarted; }
+        }
+
         /// <summary>手动动作或新连接使准备资格失效；不得清空设备载具、产品或生产工步。</summary>
         private void InvalidatePreparations(string reason)
         {

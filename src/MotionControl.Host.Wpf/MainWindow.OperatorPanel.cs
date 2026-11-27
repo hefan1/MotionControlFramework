@@ -116,8 +116,10 @@ namespace MotionControl.Host.Wpf
             RefreshPanelMode();
             string issue = PanelStartIssue();
             var task = _taskMonitorPage as Tasks.TaskMonitorLauncher;
-            bool resume = string.IsNullOrWhiteSpace(issue) && _machineRuntime?.IsTaskEngineControlClaimed == true &&
-                task?.IsResumingFromHost == true;
+            // 原型语义：同一会话已发生过生产启动时，顶部“启动”原位显示“继续”。
+            // 实际继续仍需满足 Runtime 的启动准入：暂停后先复位回 Ready，再次启动会保留工步而不要求回到开机位置。
+            bool resume = string.IsNullOrWhiteSpace(issue) && _machineRuntime?.HasProductionStarted == true &&
+                (_machineRuntime.IsTaskEngineControlClaimed ? task?.IsResumingFromHost == true : true);
             MachineStartButton.SetResourceReference(ContentControl.ContentProperty, resume ? "继续" : "面板启动");
             SetPanelButtonReason(MachineStartButton, issue);
             SetPanelButtonReason(MachineResetButton, PanelResetIssue());
