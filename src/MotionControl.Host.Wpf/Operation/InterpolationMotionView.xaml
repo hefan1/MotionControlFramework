@@ -133,6 +133,16 @@
             <Style x:Key="InterpolationParamTextBox" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
                 <Setter Property="AutomationProperties.Name" Value="参数输入"/>
             </Style>
+
+            <Style x:Key="InterpolationEventField" TargetType="StackPanel">
+                <Setter Property="Width" Value="150"/>
+                <Setter Property="Margin" Value="0,0,10,0"/>
+            </Style>
+
+            <Style x:Key="InterpolationEventStateField" TargetType="StackPanel">
+                <Setter Property="Width" Value="110"/>
+                <Setter Property="Margin" Value="0,0,10,0"/>
+            </Style>
         </ResourceDictionary>
     </UserControl.Resources>
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
@@ -215,12 +225,12 @@
                         <StackPanel>
                             <TextBlock Text="未选择表示无事件；ON/OFF 为逻辑值。添加或修改轨迹段后生效；空移不会自动切换输出。" Style="{StaticResource Hint}"/>
                             <WrapPanel>
-                                <StackPanel Width="150" Margin="0,0,8,0"><TextBlock Text="段起点输出"/><ComboBox x:Name="StartOutputSelector" AutomationProperties.Name="段起点输出"/></StackPanel>
-                                <StackPanel Width="100" Margin="0,0,8,0"><TextBlock Text="起点状态"/><ComboBox x:Name="StartOutputStateSelector" SelectedIndex="0"><ComboBoxItem Content="ON"/><ComboBoxItem Content="OFF"/></ComboBox></StackPanel>
-                                <StackPanel Width="150" Margin="0,0,8,0"><TextBlock Text="段终点输出"/><ComboBox x:Name="EndOutputSelector" AutomationProperties.Name="段终点输出"/></StackPanel>
-                                <StackPanel Width="100"><TextBlock Text="终点状态"/><ComboBox x:Name="EndOutputStateSelector" SelectedIndex="1"><ComboBoxItem Content="ON"/><ComboBoxItem Content="OFF"/></ComboBox></StackPanel>
+                                <StackPanel Style="{StaticResource InterpolationEventField}"><TextBlock Text="段起点输出" Style="{StaticResource InterpolationFormLabel}"/><ComboBox x:Name="StartOutputSelector" AutomationProperties.Name="段起点输出"/></StackPanel>
+                                <StackPanel Style="{StaticResource InterpolationEventStateField}"><TextBlock Text="起点状态" Style="{StaticResource InterpolationFormLabel}"/><ComboBox x:Name="StartOutputStateSelector" SelectedIndex="0"><ComboBoxItem Content="ON"/><ComboBoxItem Content="OFF"/></ComboBox></StackPanel>
+                                <StackPanel Style="{StaticResource InterpolationEventField}"><TextBlock Text="段终点输出" Style="{StaticResource InterpolationFormLabel}"/><ComboBox x:Name="EndOutputSelector" AutomationProperties.Name="段终点输出"/></StackPanel>
+                                <StackPanel Width="110"><TextBlock Text="终点状态" Style="{StaticResource InterpolationFormLabel}"/><ComboBox x:Name="EndOutputStateSelector" SelectedIndex="1"><ComboBoxItem Content="ON"/><ComboBoxItem Content="OFF"/></ComboBox></StackPanel>
                             </WrapPanel>
-                            <TextBlock x:Name="OutputOptionsStatus" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                            <TextBlock x:Name="OutputOptionsStatus" TextWrapping="Wrap" Style="{StaticResource Hint}" Margin="0,8,0,0"/>
                         </StackPanel>
                     </Expander>
                     <TextBlock Text="轨迹段" Style="{StaticResource SectionHeading}" Margin="0,12,0,8"/>
