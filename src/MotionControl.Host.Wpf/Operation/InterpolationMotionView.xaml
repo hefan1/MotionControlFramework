@@ -76,6 +76,18 @@
                 <Setter Property="Margin" Value="0,0,6,6"/>
                 <Setter Property="MinWidth" Value="76"/>
             </Style>
+
+            <Style x:Key="InterpolationPreviewCard" TargetType="Border">
+                <Setter Property="Background" Value="{StaticResource InterpolationView.ExpanderBackgroundBrush}"/>
+                <Setter Property="BorderBrush" Value="{StaticResource InterpolationView.ExpanderBorderBrush}"/>
+                <Setter Property="BorderThickness" Value="1"/>
+                <Setter Property="CornerRadius" Value="4"/>
+                <Setter Property="Padding" Value="10"/>
+            </Style>
+
+            <Style x:Key="InterpolationPreviewPrimaryButton" TargetType="Button" BasedOn="{StaticResource InterpolationPrimaryActionButton}">
+                <Setter Property="Margin" Value="0,0,6,0"/>
+            </Style>
         </ResourceDictionary>
     </UserControl.Resources>
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
@@ -195,16 +207,20 @@
                             IsEnabled="False" ToolTipService.ShowOnDisabled="True" Click="StartInterpolation_Click" Style="{StaticResource InterpolationPrimaryActionButton}"/>
                     <TextBlock x:Name="InterpolationCommandHint" Text="手动插补命令未接入。现场停止请使用顶栏“停止”。" Style="{StaticResource InterpolationCommandHintStyle}"/>
                     <TextBlock Text="离线几何预演" Style="{StaticResource SectionHeading}"/>
-                    <TextBlock x:Name="TrialStatusText" Style="{StaticResource Hint}" Text="请选择两根轴并填写终点。"/>
-                    <Viewbox HorizontalAlignment="Left" Stretch="Uniform" MaxHeight="190">
-                        <Canvas x:Name="TrialCanvas" Width="240" Height="160" Background="{StaticResource InterpolationView.HintBackgroundBrush}" ClipToBounds="True"/>
-                    </Viewbox>
-                    <TextBlock Text="实线 加工　虚线 空移" Foreground="{StaticResource InterpolationView.HintTextBrush}" Margin="0,3,0,4"/>
-                    <WrapPanel>
-                        <Button x:Name="StartTrialButton" Content="试走轨迹" Click="StartTrial_Click"/>
-                        <Button x:Name="StopTrialButton" Content="停止预演" Click="StopTrial_Click"/>
-                    </WrapPanel>
-                    <TextBlock Text="预演显示轨迹和输出时刻，不写设备 IO。" Style="{StaticResource Hint}"/>
+                    <Border Style="{StaticResource InterpolationPreviewCard}" Margin="0,0,0,8">
+                        <StackPanel>
+                            <TextBlock x:Name="TrialStatusText" Style="{StaticResource Hint}" Text="请选择两根轴并填写终点。" Margin="0,0,0,8"/>
+                            <Viewbox HorizontalAlignment="Left" Stretch="Uniform" MaxHeight="190">
+                                <Canvas x:Name="TrialCanvas" Width="240" Height="160" Background="{StaticResource InterpolationView.HintBackgroundBrush}" ClipToBounds="True"/>
+                            </Viewbox>
+                            <TextBlock Text="实线 加工　虚线 空移" Foreground="{StaticResource InterpolationView.HintTextBrush}" Margin="0,6,0,6"/>
+                            <WrapPanel>
+                                <Button x:Name="StartTrialButton" Content="试走轨迹" Click="StartTrial_Click" Style="{StaticResource InterpolationPreviewPrimaryButton}"/>
+                                <Button x:Name="StopTrialButton" Content="停止预演" Click="StopTrial_Click" Margin="0"/>
+                            </WrapPanel>
+                            <TextBlock Text="预演显示轨迹和输出时刻，不写设备 IO。" Style="{StaticResource Hint}" Margin="0,8,0,0"/>
+                        </StackPanel>
+                    </Border>
                     <TextBlock Text="输出事件记录" Style="{StaticResource SubHeading}"/>
                     <TextBlock x:Name="OutputEventLog" Text="尚未预演输出事件。" Style="{StaticResource Hint}"/>
                     <TextBlock Text="示教" Style="{StaticResource SectionHeading}"/>
