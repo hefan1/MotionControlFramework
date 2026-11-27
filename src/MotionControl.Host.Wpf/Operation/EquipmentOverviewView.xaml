@@ -11,6 +11,31 @@
     <ResourceDictionary Source="Localization/Strings.Operation.zh-CN.xaml"/>
    </ResourceDictionary.MergedDictionaries>
    <operation:OverviewCardWidthConverter x:Key="OverviewCardWidth"/>
+   <!--
+     对照浏览器原型的通用样式：主按钮/提示折叠栏。
+     仅做视觉统一，不改变页面行为与准入。
+   -->
+   <Style x:Key="PrimaryActionButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+    <Setter Property="Background" Value="#2375D1"/>
+    <Setter Property="Foreground" Value="White"/>
+    <Setter Property="BorderBrush" Value="#2375D1"/>
+    <Setter Property="Padding" Value="12,6"/>
+    <Setter Property="Margin" Value="0"/>
+   </Style>
+   <Style x:Key="InfoExpander" TargetType="Expander" BasedOn="{StaticResource {x:Type Expander}}">
+    <Setter Property="Background" Value="#F8FAFC"/>
+    <Setter Property="BorderBrush" Value="#D9E4EE"/>
+    <Setter Property="BorderThickness" Value="1"/>
+   </Style>
+   <Style x:Key="StationCardButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+    <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+    <Setter Property="VerticalAlignment" Value="Stretch"/>
+    <Setter Property="MinHeight" Value="47"/>
+    <Setter Property="Padding" Value="12,10"/>
+    <Setter Property="Margin" Value="3,2,5,6"/>
+    <Setter Property="Background" Value="#F8FAFC"/>
+    <Setter Property="BorderBrush" Value="#D6E2EE"/>
+   </Style>
    <Style x:Key="StartupPhaseStyle" TargetType="Border">
     <Setter Property="Background" Value="White"/>
     <Setter Property="BorderBrush" Value="#DCE5EE"/>
@@ -33,11 +58,9 @@
         <TextBlock x:Name="StatusMarkText" FontSize="19" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
        </Border>
        <StackPanel DockPanel.Dock="Right" Margin="12,0,0,0" VerticalAlignment="Center">
-        <Button x:Name="AutomaticStartActionButton" Click="OpenStatusAction_Click"
-                Margin="0" Padding="12,6" Background="#2375D1" Foreground="White" BorderBrush="#2375D1"
+        <Button x:Name="AutomaticStartActionButton" Click="OpenStatusAction_Click" Style="{StaticResource PrimaryActionButton}"
                 Visibility="Collapsed"/>
-        <Button x:Name="StatusActionButton" Click="OpenStatusAction_Click"
-                Margin="0" Padding="12,6" Background="#2375D1" Foreground="White" BorderBrush="#2375D1"
+        <Button x:Name="StatusActionButton" Click="OpenStatusAction_Click" Style="{StaticResource PrimaryActionButton}"
                 Visibility="Collapsed"/>
        </StackPanel>
        <StackPanel VerticalAlignment="Center" Margin="0,10">
@@ -46,7 +69,7 @@
        </StackPanel>
       </DockPanel>
       <Border x:Name="ConnectionStatusPanel" Margin="0,0,0,10" Visibility="Collapsed">
-       <Expander Header="{DynamicResource 操作页.连接详情}" Background="#F8FAFC" BorderBrush="#D9E4EE" BorderThickness="1">
+       <Expander Header="{DynamicResource 操作页.连接详情}" Style="{StaticResource InfoExpander}">
         <StackPanel>
          <TextBlock x:Name="ConnectionStateText" FontWeight="SemiBold" Foreground="#845B0A"/>
          <TextBlock x:Name="ConnectionGuidanceText" Foreground="#596B7D" TextWrapping="Wrap" Margin="0,4,0,0"/>
@@ -108,7 +131,7 @@
       <ListView.Resources>
        <DataTemplate x:Key="StationCardTemplate">
         <Button Click="OpenStationCard_Click" HorizontalContentAlignment="Stretch" VerticalAlignment="Stretch" MinHeight="47"
-                Padding="12,10" Margin="3,2,5,6" Background="#F8FAFC" BorderBrush="#D6E2EE"
+                Style="{StaticResource StationCardButton}"
                 ToolTip="{Binding ToolTip, RelativeSource={RelativeSource AncestorType=ListViewItem}}">
          <StackPanel>
           <DockPanel>
@@ -134,7 +157,7 @@
       </ListView.Resources>
      </ListView>
      <Expander x:Name="OverviewDetailsExpander" Header="{DynamicResource 操作页.总览工位详情标题}"
-               Margin="0,4,0,0" Background="#F8FAFC" BorderBrush="#D9E4EE" BorderThickness="1">
+               Margin="0,4,0,0" Style="{StaticResource InfoExpander}">
       <Border x:Name="OverviewDetailsCard" MaxHeight="242" Padding="6">
        <Grid>
         <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
@@ -192,7 +215,7 @@
    </Border>
 
    <Expander x:Name="StartupPathExpander" Header="{DynamicResource 操作页.整机启动路径}"
-             Background="#F8FAFC" BorderBrush="#D9E4EE" BorderThickness="1" Padding="11,6" MinHeight="39" Margin="0,11,0,0">
+             Style="{StaticResource InfoExpander}" Padding="11,6" MinHeight="39" Margin="0,11,0,0">
     <StackPanel Margin="3,0">
      <Grid>
       <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="8"/><ColumnDefinition/><ColumnDefinition Width="8"/><ColumnDefinition/></Grid.ColumnDefinitions>
