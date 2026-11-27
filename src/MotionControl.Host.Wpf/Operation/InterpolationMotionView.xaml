@@ -1,19 +1,23 @@
 <UserControl x:Class="MotionControl.Host.Wpf.Operation.InterpolationMotionView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             Background="#F3F6FA">
+             Background="{DynamicResource InterpolationView.PageBackgroundBrush}">
     <UserControl.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="/MotionControl.Framework.Wpf;component/Styles/PrototypeStyles.xaml"/>
             </ResourceDictionary.MergedDictionaries>
+
+            <SolidColorBrush x:Key="InterpolationView.PageBackgroundBrush" Color="#F3F6FA"/>
+            <SolidColorBrush x:Key="InterpolationView.HintBackgroundBrush" Color="#F5F8FC"/>
+            <SolidColorBrush x:Key="InterpolationView.HintTextBrush" Color="#516579"/>
             <Style x:Key="SectionHeading" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
                 <Setter Property="FontWeight" Value="SemiBold"/>
                 <Setter Property="Margin" Value="0,0,0,8"/>
             </Style>
             <Style x:Key="Hint" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
-                <Setter Property="Background" Value="#F5F8FC"/>
-                <Setter Property="Foreground" Value="#516579"/>
+                <Setter Property="Background" Value="{StaticResource InterpolationView.HintBackgroundBrush}"/>
+                <Setter Property="Foreground" Value="{StaticResource InterpolationView.HintTextBrush}"/>
                 <Setter Property="Padding" Value="10,8"/>
                 <Setter Property="Margin" Value="0,8"/>
                 <Setter Property="TextWrapping" Value="Wrap"/>
@@ -65,7 +69,7 @@
                     </Grid>
                     <Expander Header="运动参数" IsExpanded="False" Margin="0,3,0,8">
                         <StackPanel>
-                            <TextBlock Text="参数暂不参与预演。" Foreground="#516579" Margin="0,4"/>
+                            <TextBlock Text="参数暂不参与预演。" Foreground="{StaticResource InterpolationView.HintTextBrush}" Margin="0,4"/>
                             <WrapPanel>
                                 <StackPanel x:Name="SpeedField" Width="140" Margin="0,0,8,0"><TextBlock Text="路径速度 (mm/s)"/><TextBox x:Name="PathSpeed" AutomationProperties.Name="路径速度"/></StackPanel>
                                 <StackPanel x:Name="AccelerationField" Width="140" Margin="0,0,8,0"><TextBlock Text="加速度 (mm/s²)"/><TextBox x:Name="PathAcceleration" AutomationProperties.Name="加速度"/></StackPanel>
@@ -137,9 +141,9 @@
                     <TextBlock Text="离线几何预演" Style="{StaticResource SectionHeading}"/>
                     <TextBlock x:Name="TrialStatusText" Style="{StaticResource Hint}" Text="请选择两根轴并填写终点。"/>
                     <Viewbox HorizontalAlignment="Left" Stretch="Uniform" MaxHeight="190">
-                        <Canvas x:Name="TrialCanvas" Width="240" Height="160" Background="#F5F8FC" ClipToBounds="True"/>
+                        <Canvas x:Name="TrialCanvas" Width="240" Height="160" Background="{StaticResource InterpolationView.HintBackgroundBrush}" ClipToBounds="True"/>
                     </Viewbox>
-                    <TextBlock Text="实线 加工　虚线 空移" Foreground="#516579" Margin="0,3,0,4"/>
+                    <TextBlock Text="实线 加工　虚线 空移" Foreground="{StaticResource InterpolationView.HintTextBrush}" Margin="0,3,0,4"/>
                     <WrapPanel>
                         <Button x:Name="StartTrialButton" Content="试走轨迹" Click="StartTrial_Click"/>
                         <Button x:Name="StopTrialButton" Content="停止预演" Click="StopTrial_Click"/>
