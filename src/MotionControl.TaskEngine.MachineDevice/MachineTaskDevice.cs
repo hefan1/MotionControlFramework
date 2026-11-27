@@ -21,8 +21,10 @@ namespace MotionControl.TaskEngine.MachineDevice
     /// 变量走 IDeviceVariableStore，整机控制权通过 MachineRuntime 统一仲裁。
     /// 多轴分别定位、轴组插补和有条件的资源范围互锁尚未接入，任务准入时明确拒绝，不退化执行。
     /// </summary>
-    public sealed partial class MachineTaskDevice : ITaskDevice, ITaskInterlockSupport, ITaskAxisGroupSupport, ITaskResourceRecoveryState, ITaskResourceJournalCleanup, ITaskRecordSink, ITaskShutdownHandoff, IAutomaticProductionPause
+    public sealed partial class MachineTaskDevice : ITaskDevice, ITaskInterlockSupport, ITaskAxisGroupSupport, ITaskCoordinatedMotion, ITaskResourceRecoveryState, ITaskResourceJournalCleanup, ITaskRecordSink, ITaskShutdownHandoff, IAutomaticProductionPause
     {
+        /// <summary>插补派发与停止竞态尚待完整验证，正式任务准入前始终拒绝。</summary>
+        public bool SupportsCoordinatedMotion { get { return false; } }
         /// <summary>正式设备尚未实现组定位的完整接受和收尾，装载前必须拒绝相关步骤。</summary>
         public bool SupportsAxisGroupMove { get { return false; } }
 

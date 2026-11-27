@@ -276,11 +276,10 @@ namespace MotionControl.TaskEngine.Wpf.Editing
                 var nameLabel = AddField("Name", "步骤名称", TaskEditingUi.Text(_selected.Name));
                 nameLabel.Margin = new Thickness(0, 4, 0, 4);
                 Details.Children.Add(new Border { Height = 1, Margin = new Thickness(0, 10, 0, 0), Background = new SolidColorBrush(Color.FromRgb(0xE9, 0xEF, 0xF5)) });
-                if (_selected is MoveAxisNode || _selected is MoveAxisGroupNode || _selected is AxisCommandNode) BuildMotion();
+                if (_selected is MoveAxisNode || _selected is MoveAxisGroupNode || _selected is CoordinatedMoveNode || _selected is AxisCommandNode) BuildMotion();
                 else if (_selected is WaitInputNode || _selected is WaitOutputNode || _selected is ReadInputNode || _selected is ReadInputWordNode || _selected is WriteRecordNode || _selected is WaitAxisPositionNode || _selected is WaitExclusiveInputsNode || _selected is SetOutputNode || _selected is SetVariableNode || _selected is DelayNode) BuildSignals();
                 else BuildFlow();
                 if (!_fields.ContainsKey("Timeout")) AddField("Timeout", "步骤超时(ms)", TaskEditingUi.Text(_selected.TimeoutMs.ToString()));
-                if (_selected is CoordinatedMoveNode) { _fields["Name"].IsEnabled = false; _fields["Timeout"].IsEnabled = false; _readOnlyDetails = true; }
                 _selectionSummaryText = new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = Brushes.SlateGray };
                 var summary = new ScrollViewer { Name = "SelectionSummaryScroll", MaxHeight = 120,
                     VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
@@ -364,7 +363,7 @@ namespace MotionControl.TaskEngine.Wpf.Editing
             if (_selected == null || _readOnlyDetails) { Definition.Name = TaskNameBox.Text; return; }
             string name = ((TextBox)_fields["Name"]).Text;
             int timeout = TaskEditingUi.Integer((TextBox)_fields["Timeout"], "步骤超时(ms)");
-            if (_selected is MoveAxisNode || _selected is MoveAxisGroupNode || _selected is AxisCommandNode) ReadMotion();
+            if (_selected is MoveAxisNode || _selected is MoveAxisGroupNode || _selected is CoordinatedMoveNode || _selected is AxisCommandNode) ReadMotion();
             else if (_selected is WaitInputNode || _selected is WaitOutputNode || _selected is ReadInputNode || _selected is ReadInputWordNode || _selected is WriteRecordNode || _selected is WaitAxisPositionNode || _selected is WaitExclusiveInputsNode || _selected is SetOutputNode || _selected is SetVariableNode || _selected is DelayNode) ReadSignals();
             else ReadFlow();
             _selected.Name = name; _selected.TimeoutMs = timeout; Definition.Name = TaskNameBox.Text;

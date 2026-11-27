@@ -13,16 +13,19 @@ namespace MotionControl.TaskEngine.Catalog
         public double? MinimumPosition { get; private set; }
         /// <summary>配置行程上限。</summary>
         public double? MaximumPosition { get; private set; }
+        /// <summary>轴映射配置的到位容差；缺失时不能确认插补已到位。</summary>
+        public double? PositionTolerance { get; private set; }
 
         /// <summary>复制轴映射中用于任务校验的信息。</summary>
         public TaskAxisInfo(string name, string controllerId, string engineeringUnit,
-            double? minimumPosition, double? maximumPosition)
+            double? minimumPosition, double? maximumPosition, double? positionTolerance = null)
         {
             Name = name;
             ControllerId = controllerId;
             EngineeringUnit = engineeringUnit;
             MinimumPosition = minimumPosition;
             MaximumPosition = maximumPosition;
+            PositionTolerance = positionTolerance;
         }
     }
 }

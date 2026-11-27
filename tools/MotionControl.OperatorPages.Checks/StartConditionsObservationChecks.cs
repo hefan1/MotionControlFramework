@@ -80,7 +80,10 @@ namespace MotionControl.OperatorPages.Checks
             sessionField.SetValue(runtime, null);
             page.SetAutomaticStartReadiness("obsolete blocker", false);
             Assert(card.IsConnected && list.Items.Count == 2 && list.Items.Cast<object>().All(item => item.ToString().Contains("未知"))
-                && !((Button)page.FindName("PrepareAllButton")).IsEnabled, "卡仍报告连接但 Runtime 会话失效时保留了准备资格或旧结论。");
+                && ((Button)page.FindName("PrepareAllButton")).IsEnabled, "连接未知时入口或条件显示不正确。");
+            ((Button)page.FindName("PrepareAllButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert(!string.IsNullOrWhiteSpace(((TextBlock)page.FindName("ErrorText")).Text) && card.LifecycleCalls == 0 && loads == 0,
+                "连接会话失效时未显示拒绝原因或错误执行了设备操作。");
             sessionField.SetValue(runtime, Guid.NewGuid());
             card.Connected = false;
             ((Button)page.FindName("RefreshStartConditionsButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));

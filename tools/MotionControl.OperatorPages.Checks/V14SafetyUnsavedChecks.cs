@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using MotionControl.Framework.Runtime.Configuration;
+using MotionControl.Framework.Runtime.Identity;
 using MotionControl.Framework.Wpf.Configuration;
 namespace MotionControl.OperatorPages.Checks
 {
@@ -62,6 +63,10 @@ namespace MotionControl.OperatorPages.Checks
                 Directory.CreateDirectory(hardware);
                 File.WriteAllText(Path.Combine(hardware, "IoMapping.json"), "{\"schemaVersion\":1,\"digitalInputs\":[{\"name\":\"Start\",\"controllerId\":\"Card\",\"channel\":1}],\"digitalOutputs\":[]}");
                 var view = new SafetyInterlockConfigurationView(store, "Machine01");
+                var identity = new LocalIdentityService(Path.Combine(root, "test-users"));
+                identity.Setup("test-admin", "test-password", "test-recovery");
+                identity.Login("test-admin", "test-password");
+                view.OperatorIdentity = identity;
                 if (view.HasUnsavedChanges) throw new InvalidOperationException("载入后误报修改");
                 view.StartInputName = "Start"; view.PauseInputName = "start";
                 if (!view.HasUnsavedChanges) throw new InvalidOperationException("与载入副本不同的修改未标出：" + view.UnsavedChangesSummary);
@@ -78,14 +83,14 @@ namespace MotionControl.OperatorPages.Checks
                 view.RefreshDigitalInputNames();
                 if (!view.HasUnsavedChanges) throw new InvalidOperationException("刷新列表清除了未保存基准");
                 view.PauseInputName = string.Empty;
-                view.SaveConfigurationAsync = configuration => Task.FromResult<string>(null);
+                view.SaveConfigurationAsync = (configuration, version) => Task.FromResult<string>(null);
                 typeof(SafetyInterlockConfigurationView).GetMethod("SaveConfigurationButton_Click", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(view, new object[] { view, new RoutedEventArgs() });
                 if (view.HasUnsavedChanges) throw new InvalidOperationException("成功保存没有接受实际副本");
                 if (!view.StartMappingSummary.Contains("已载入/已保存：Start") || view.StartMappingSummary.Contains("当前编辑（未保存）"))
                     throw new InvalidOperationException("保存后未更新真实基准：" + view.StartMappingSummary);
                 view.ResetInputName = "Start";
                 view.StartInputName = string.Empty;
-                view.SaveConfigurationAsync = configuration => { throw new IOException("save failed"); };
+                view.SaveConfigurationAsync = (configuration, version) => { throw new IOException("save failed"); };
                 typeof(SafetyInterlockConfigurationView).GetMethod("SaveConfigurationButton_Click", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(view, new object[] { view, new RoutedEventArgs() });
                 if (!view.HasUnsavedChanges || view.ResetInputName != "Start") throw new InvalidOperationException("保存失败清除了修改或输入");
                 if (!view.StartMappingSummary.Contains("已载入/已保存：Start") || !view.StartMappingSummary.Contains("当前编辑（未保存）：未配置"))

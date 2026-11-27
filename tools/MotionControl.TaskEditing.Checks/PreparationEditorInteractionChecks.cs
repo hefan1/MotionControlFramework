@@ -35,6 +35,7 @@ namespace MotionControl.TaskEditing.Checks
             {
                 typeof(Program).GetMethod("CreatePreparationWorkspace", BindingFlags.Static | BindingFlags.NonPublic).Invoke(null, new object[] { test });
                 var page = new TaskConfigurationView(test.Configuration, Workspace.Id, () => null);
+                page.OperatorIdentity = TestIdentity.Engineer();
                 page.SetPreparationUpdateGuard(() => null, () => Task.FromResult<IDisposable>(new TestGate(throwOnDispose)));
                 var tabs = (TabControl)page.FindName("MainTabs");
                 tabs.SelectedItem = page.FindName("PreparationTab");

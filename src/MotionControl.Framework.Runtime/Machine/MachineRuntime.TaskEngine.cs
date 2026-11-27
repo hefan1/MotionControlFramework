@@ -12,18 +12,32 @@ namespace MotionControl.Framework.Runtime.Machine
         /// <summary>确认任务执行入口持有设备并启动运行期间的急停监控。</summary>
         public Task BeginTaskEngineRunAsync(CancellationToken cancellationToken)
         {
-            return BeginTaskEngineRunCoreAsync(ConnectionSessionId, null, cancellationToken);
+            return BeginTaskEngineRunCoreAsync(ConnectionSessionId, null, CaptureProductionStartGeneration(), false, cancellationToken);
         }
 
         /// <summary>正式任务页面只可为自己已装载的连接与设备建立生产许可。</summary>
         public Task BeginTaskEngineRunAsync(Guid session, object deviceOwner, CancellationToken cancellationToken)
         {
             if (deviceOwner == null) throw new ArgumentNullException(nameof(deviceOwner));
-            return BeginTaskEngineRunCoreAsync(session, deviceOwner, cancellationToken);
+            return BeginTaskEngineRunCoreAsync(session, deviceOwner, CaptureProductionStartGeneration(), false, cancellationToken);
+        }
+
+        /// <summary>正式任务启动复用提交时的停止代次。</summary>
+        public Task BeginTaskEngineRunAsync(Guid session, object deviceOwner, long stopGeneration, CancellationToken cancellationToken)
+        {
+            if (deviceOwner == null) throw new ArgumentNullException(nameof(deviceOwner));
+            return BeginTaskEngineRunCoreAsync(session, deviceOwner, stopGeneration, false, cancellationToken);
+        }
+
+        /// <summary>任务调试按手动模式检查；普通生产按自动模式检查。</summary>
+        public Task BeginTaskEngineRunAsync(Guid session, object deviceOwner, long stopGeneration, bool stepDebug, CancellationToken cancellationToken)
+        {
+            if (deviceOwner == null) throw new ArgumentNullException(nameof(deviceOwner));
+            return BeginTaskEngineRunCoreAsync(session, deviceOwner, stopGeneration, stepDebug, cancellationToken);
         }
 
         /// <summary>在命令锁内核对连接、实际控制权和设备联锁，建立任务运行状态。</summary>
-        private async Task BeginTaskEngineRunCoreAsync(Guid? session, object deviceOwner, CancellationToken cancellationToken)
+        private async Task BeginTaskEngineRunCoreAsync(Guid? session, object deviceOwner, long stopGeneration, bool stepDebug, CancellationToken cancellationToken)
         {
             bool enteredRunning = false;
             bool startedSafetyMonitor = false;
@@ -39,6 +53,9 @@ namespace MotionControl.Framework.Runtime.Machine
                         throw new InvalidOperationException("任务执行入口未提供受控暂停能力，不能启动生产。");
                 if (!IsConnectionSessionCurrent(session))
                     throw new InvalidOperationException("控制器连接会话未确认或已变化，不能启动任务。");
+                EnsureStopFeedbackReadSettled();
+                string modeIssue = stepDebug ? GetPanelDebugModeIssue() : GetPanelStartModeIssue(false);
+                if (modeIssue != null) throw new InvalidOperationException(modeIssue);
                 EnsureOneOfStates(new[] { MachineRunState.Ready }, "设备必须先复位到就绪状态，再启动任务。");
                 if (ProductionStopReviewRequired) throw new InvalidOperationException("生产已停止，旧工步尚未明确核查，不能启动任务。");
                 EnsureRecoveryTrusted();
@@ -65,6 +82,7 @@ namespace MotionControl.Framework.Runtime.Machine
                     throw new InvalidOperationException("控制器连接会话已失效，不能启动任务。");
                 RecordBeforeAutomaticRun();
                 EnsureConnectionSessionCurrent(session, "启动任务");
+                ExecuteProductionStartIfCurrent(stopGeneration, () => { });
                 SetRunningIfNoStopAlarm("启动任务列表");
                 enteredRunning = true;
                 StartEmergencyStopMonitor();

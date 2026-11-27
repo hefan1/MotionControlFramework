@@ -18,6 +18,8 @@ namespace MotionControl.Adapter.MotionCard.Googol.Gen.Checks
         {
             try
             {
+                CheckInterpolationNativeDeclarations();
+                CheckInterpolationCalls();
                 if (Marshal.SizeOf(typeof(GenNative.TrapParameters)) != 32
                     || Marshal.OffsetOf(typeof(GenNative.TrapParameters), "SmoothTime").ToInt32() != 24
                     || Marshal.SizeOf(typeof(GenNative.JogParameters)) != 24)
@@ -73,6 +75,79 @@ namespace MotionControl.Adapter.MotionCard.Googol.Gen.Checks
                 return 0;
             }
             catch (Exception error) { Console.Error.WriteLine(error); return 1; }
+        }
+
+        /// <summary>使用替身检查直线段参数顺序、FIFO 与失败时不继续派发。</summary>
+        private static void CheckInterpolationCalls()
+        {
+            var fake = new FakeInterpolationSdk();
+            var command = new GenLinearInterpolationCommand(fake);
+            var prm = new GenNative.CoordinateParameters { Dimension = 2, Profile = new short[] { 1, 2, 0, 0, 0, 0, 0, 0 }, OriginPosition = new int[8], MaxVelocity = 100, MaxAcceleration = 1 };
+            command.ConfigureAndStart(1, 2, 0, prm, 1200, -400, 10, 0.1);
+            if (fake.Calls != "configure,clear,line,start" || fake.Mask != 2 || fake.X != 1200 || fake.Y != -400 || fake.EndVelocity != 0)
+                throw new InvalidOperationException("GEN 插补调用顺序或参数错误。");
+            fake = new FakeInterpolationSdk { ErrorAt = "line" };
+            command = new GenLinearInterpolationCommand(fake);
+            ExpectFailure(() => command.ConfigureAndStart(1, 2, 0, prm, 1200, -400, 10, 0.1), "77");
+            if (fake.Calls != "configure,clear,line") throw new InvalidOperationException("插补线段写入失败后仍启动。");
+            fake = new FakeInterpolationSdk();
+            command = new GenLinearInterpolationCommand(fake);
+            command.ConfigureAndStart(1, 2, 1, prm, 1200, -400, 10, 0.1);
+            if (fake.Mask != 2 || fake.Option != 2 || fake.Fifo != 1) throw new InvalidOperationException("GEN FIFO1 启动位或缓存编号错误。");
+            short running; int segment;
+            command.ReadStatus(1, 2, 1, out running, out segment);
+            if (running != 0 || segment != 1) throw new InvalidOperationException("GEN 坐标系状态读取错误。");
+            foreach (string errorAt in new[] { "configure", "clear", "start", "status" })
+            {
+                fake = new FakeInterpolationSdk { ErrorAt = errorAt };
+                command = new GenLinearInterpolationCommand(fake);
+                if (errorAt == "status") ExpectFailure(() => { short r; int s; command.ReadStatus(1, 2, 0, out r, out s); }, "77");
+                else ExpectFailure(() => command.ConfigureAndStart(1, 2, 0, prm, 1200, -400, 10, 0.1), "77");
+                if (errorAt == "configure" && fake.Calls != "configure" || errorAt == "clear" && fake.Calls != "configure,clear")
+                    throw new InvalidOperationException("GEN 前置步骤失败后仍继续调用 SDK。");
+            }
+        }
+
+        /// <summary>只记录调用、不访问 DLL 的 GEN 插补替身。</summary>
+        private sealed class FakeInterpolationSdk : IGenInterpolationSdk
+        {
+            public string Calls = "";
+            public string ErrorAt;
+            public short Mask;
+            public short Option, Fifo;
+            public int X, Y;
+            public double EndVelocity;
+            private short Add(string value) { Calls += (Calls.Length == 0 ? "" : ",") + value; return value == ErrorAt ? (short)77 : (short)0; }
+            public short SetCoordinate(short core, short coordinate, ref GenNative.CoordinateParameters prm) { return Add("configure"); }
+            public short Clear(short core, short coordinate, short fifo) { return Add("clear"); }
+            public short LineXY(short core, short coordinate, int x, int y, double velocity, double acceleration, double endVelocity, short fifo) { X=x; Y=y; EndVelocity=endVelocity; Fifo=fifo; return Add("line"); }
+            public short Start(short core, short mask, short option) { Mask=mask; Option=option; return Add("start"); }
+            public short Status(short core, short coordinate, out short running, out int segment, short fifo) { running=0; segment=1; return Add("status"); }
+        }
+
+        /// <summary>离线核对 GEN 手册定义的二维插补结构大小和入口；不加载厂商 DLL。</summary>
+        private static void CheckInterpolationNativeDeclarations()
+        {
+            var type = typeof(GenNative.CoordinateParameters);
+            if (Marshal.SizeOf(type) != 80 || Marshal.OffsetOf(type, "Profile").ToInt32() != 2
+                || Marshal.OffsetOf(type, "MaxVelocity").ToInt32() != 24
+                || Marshal.OffsetOf(type, "OriginPosition").ToInt32() != 44)
+                throw new InvalidOperationException("GEN 坐标参数结构与手册默认布局不匹配。");
+            foreach (string name in new[] { "GTN_SetCrdPrm", "GTN_CrdClear", "GTN_LnXY", "GTN_CrdStart", "GTN_CrdStatus" })
+            {
+                var method = typeof(GenNative).GetMethod(name);
+                if (method == null || method.ReturnType != typeof(short)) throw new InvalidOperationException("缺少 GEN 插补入口：" + name);
+                var import = (DllImportAttribute)Attribute.GetCustomAttribute(method, typeof(DllImportAttribute));
+                if (import == null || import.CallingConvention != CallingConvention.StdCall || import.Value != "gen.dll")
+                    throw new InvalidOperationException("GEN 插补入口的原生调用约定不正确：" + name);
+            }
+            var line = typeof(GenNative).GetMethod("GTN_LnXY").GetParameters();
+            if (line.Length != 8 || line[2].ParameterType != typeof(int) || line[3].ParameterType != typeof(int))
+                throw new InvalidOperationException("GEN XY 脉冲坐标必须使用 Windows 32 位 long。");
+            var status = typeof(GenNative).GetMethod("GTN_CrdStatus").GetParameters();
+            if (status.Length != 5 || status[2].ParameterType != typeof(short).MakeByRefType()
+                || status[3].ParameterType != typeof(int).MakeByRefType())
+                throw new InvalidOperationException("GEN 插补状态输出类型不匹配。");
         }
 
         /// <summary>未建立会话时，通过正式逻辑 IO 入口拒绝读取及写入输出。</summary>

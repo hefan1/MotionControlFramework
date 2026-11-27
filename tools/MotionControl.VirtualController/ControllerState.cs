@@ -57,6 +57,8 @@ namespace MotionControl.VirtualController
             JObject result;
             lock (_sync)
             {
+                EnforceLinearSafety();
+                RefreshCoordinatedMoves();
                 RefreshAxisSensors();
                 ExpireLeaseIfNeeded();
                 RefreshFeederSafetyGate();
@@ -69,6 +71,7 @@ namespace MotionControl.VirtualController
                 RefreshAxisSensors();
                 RefreshFeederSafetyGate();
                 RefreshRotaryClearancePlant();
+                EnforceLinearSafety();
             }
             // 故障仅影响该次应答，绝不持有状态锁等待，否则心跳和独立停轴也会被人为卡死。
             if (fault != null && fault.Mode == "delayBefore")
@@ -76,10 +79,13 @@ namespace MotionControl.VirtualController
                 Thread.Sleep(fault.DelayMilliseconds);
                 lock (_sync)
                 {
+                    EnforceLinearSafety();
+                    RefreshCoordinatedMoves();
                     RefreshAxisSensors();
                     ExpireLeaseIfNeeded();
                     RefreshFeederSafetyGate();
                     RefreshRotaryClearancePlant();
+                    EnforceLinearSafety();
                     if (RequiresLease(command)) RequireLease(request);
                     result = ExecuteLocked(command, request);
                     RefreshAxisSensors();
@@ -128,14 +134,20 @@ namespace MotionControl.VirtualController
                         _inputs[inputChannel] = RequireBool(request, "value");
                         return Ok();
                     case "readAxis": return new JObject { ["ok"] = true, ["axisState"] = Axis(request).Snapshot() };
-                    case "servo": Axis(request).SetServo(RequireBool(request, "value")); return Ok();
-                    case "home": Axis(request).Home(); return Ok();
-                    case "move": Axis(request).Move(RequireNumber(request, "position"), RequireNumber(request, "speed")); return Ok();
-                    case "jog": Axis(request).Jog(RequireNumber(request, "speed")); return Ok();
-                    case "stop": Axis(request).Stop(); return Ok();
+                    case "readAxisForLinear": return new JObject { ["ok"] = true, ["axisState"] = Axis(request).Snapshot() };
+                    case "servo": EnsureAxisNotInGroup(request); Axis(request).SetServo(RequireBool(request, "value")); return Ok();
+                    case "home": EnsureAxisNotInGroup(request); Axis(request).Home(); return Ok();
+                    case "move": EnsureAxisNotInGroup(request); Axis(request).Move(RequireNumber(request, "position"), RequireNumber(request, "speed")); return Ok();
+                    case "jog": EnsureAxisNotInGroup(request); Axis(request).Jog(RequireNumber(request, "speed")); return Ok();
+                    case "stop": StopGroupForAxis(RequireInt(request, "axis")); Axis(request).Stop(); return Ok();
+                    case "moveLinear": StartCoordinatedMove(request); return Ok();
+                    case "bindLinearSafety": BindLinearSafety(request); return Ok();
+                    case "invalidateLinearSafety": InvalidateLinearSafety(request); return Ok();
+                    case "stopLinear": return new JObject { ["ok"] = true, ["stoppedByRequest"] = StopCoordinatedMove(request) };
+                    case "readLinear": return ReadCoordinatedMove(request);
                     case "resetAlarm": Axis(request).ResetAlarm(); return Ok();
-                    case "setAxisAlarm": Axis(request).SetAlarm(RequireBool(request, "value")); return Ok();
-                    case "configureAxisSensors": EnsureClearanceModelsMutable(); ConfigureAxisSensors(request); return Ok();
+                    case "setAxisAlarm": StopGroupForAxis(RequireInt(request, "axis")); Axis(request).SetAlarm(RequireBool(request, "value")); return Ok();
+                    case "configureAxisSensors": EnsureAxisNotInGroup(request); EnsureClearanceModelsMutable(); ConfigureAxisSensors(request); return Ok();
                     case "readAxisSensors": return ReadAxisSensors(request);
                     case "setAxisSensorFault": SetAxisSensorFault(request); return Ok();
                     case "removeAxisSensors": EnsureClearanceModelsMutable(); RemoveAxisSensors(request); return Ok();
@@ -185,6 +197,11 @@ namespace MotionControl.VirtualController
                 case "writeOutput": return "channel";
                 case "readAxis":
                 case "stop": return "axis";
+                case "moveLinear":
+                case "bindLinearSafety":
+                case "invalidateLinearSafety":
+                case "readLinear":
+                case "stopLinear": return "axis";
                 default: throw new ArgumentException("不支持对命令注入故障：" + command);
             }
         }
@@ -195,6 +212,7 @@ namespace MotionControl.VirtualController
             string command = RequireString(request, "targetCommand");
             string indexField = FaultIndexField(command);
             int index = RequireInt(request, "targetIndex");
+            if ((command == "moveLinear" || command == "stopLinear" || command == "readLinear" || command == "bindLinearSafety" || command == "invalidateLinearSafety") && index != 0) throw new ArgumentOutOfRangeException("targetIndex", "插补故障目标索引固定为 0。");
             if (index < 0 || index >= (indexField == "axis" ? AxisCount : IoCount))
                 throw new ArgumentOutOfRangeException("targetIndex", "故障目标超出控制器通道范围。");
             string mode = RequireString(request, "mode");
@@ -234,11 +252,12 @@ namespace MotionControl.VirtualController
             string field;
             switch (command)
             {
+                case "moveLinear": case "stopLinear": case "readLinear": case "bindLinearSafety": case "invalidateLinearSafety": field = null; break;
                 case "readInput": case "readOutput": case "writeOutput": field = "channel"; break;
                 case "readAxis": case "stop": field = "axis"; break;
                 default: return null;
             }
-            int index = RequireInt(request, field);
+            int index = field == null ? 0 : RequireInt(request, field);
             string key = FaultKey(command, index);
             CommandFault fault;
             if (!_commandFaults.TryGetValue(key, out fault)) return null;
@@ -257,6 +276,12 @@ namespace MotionControl.VirtualController
                 case "servo":
                 case "home":
                 case "move":
+                case "moveLinear":
+                case "bindLinearSafety":
+                case "invalidateLinearSafety":
+                case "stopLinear":
+                case "readLinear":
+                case "readAxisForLinear":
                 case "jog":
                 case "stop":
                 case "resetAlarm":
@@ -269,6 +294,9 @@ namespace MotionControl.VirtualController
         private JObject AcquireLease()
         {
             if (_leaseId != null) throw new InvalidOperationException("运动控制会话已被占用。");
+            _coordinatedStates.Clear();
+            _linearEmergencyChannel = -1;
+            _linearSafetyGeneration = 0;
             _leaseId = Guid.NewGuid().ToString("N");
             _leaseDeadline = _leaseClock.Elapsed.TotalSeconds + LeaseTimeoutSeconds;
             return new JObject { ["ok"] = true, ["leaseId"] = _leaseId, ["timeoutMs"] = (int)(LeaseTimeoutSeconds * 1000) };
@@ -299,7 +327,7 @@ namespace MotionControl.VirtualController
         /// <summary>定期检查过期会话；即使客户端断开且不再发请求也会停止轴。</summary>
         private void CheckLease(object unused)
         {
-            lock (_sync) { RefreshAxisSensors(); ExpireLeaseIfNeeded(); RefreshFeederSafetyGate(); }
+            lock (_sync) { EnforceLinearSafety(); RefreshCoordinatedMoves(); RefreshAxisSensors(); ExpireLeaseIfNeeded(); RefreshFeederSafetyGate(); EnforceLinearSafety(); }
         }
 
         /// <summary>超时后立即使会话失效并停止所有轴。</summary>
@@ -312,8 +340,10 @@ namespace MotionControl.VirtualController
         /// <summary>安全收尾轴运动；DO 不变，避免猜测设备安全电平。</summary>
         private void StopAxesAndClearLease()
         {
+            StopAllCoordinatedMoves();
             foreach (VirtualAxis axis in _axes) axis.Stop();
             _leaseId = null;
+            _linearEmergencyChannel = -1;
             _leaseDeadline = 0;
         }
 

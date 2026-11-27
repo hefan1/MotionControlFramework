@@ -23,6 +23,10 @@ namespace MotionControl.Adapter.MotionCard.Virtual
         }
         /// <summary>设备流程使用的逻辑轴名称。</summary>
         public string Name { get { return _definition.Name; } }
+        /// <summary>控制器物理轴号。</summary>
+        internal int AxisNumber { get { return _definition.AxisNumber; } }
+        /// <summary>位置到位容差，工程单位。</summary>
+        internal double PositionTolerance { get { return _definition.PositionTolerance; } }
         /// <summary>发送带当前物理轴号的命令。</summary>
         private Task<Dictionary<string, object>> SendAsync(string command, CancellationToken token, double position = 0, double speed = 0, bool value = false)
         {
@@ -37,6 +41,17 @@ namespace MotionControl.Adapter.MotionCard.Virtual
         public async Task<AxisStatus> ReadStatusAsync(CancellationToken cancellationToken)
         {
             var response = await SendAsync("readAxis", cancellationToken).ConfigureAwait(false);
+            return ParseStatus(response);
+        }
+        /// <summary>按插补凭证的固定租约读取反馈，不能借用新的控制器会话。</summary>
+        internal async Task<AxisStatus> ReadStatusForLeaseAsync(string lease)
+        {
+            var response = await _card.SendAsync(new Dictionary<string, object> { ["command"] = "readAxisForLinear", ["axis"] = _definition.AxisNumber, ["leaseId"] = lease }, CancellationToken.None).ConfigureAwait(false);
+            return ParseStatus(response);
+        }
+        /// <summary>将控制器状态解码为轴反馈。</summary>
+        private static AxisStatus ParseStatus(Dictionary<string, object> response)
+        {
             var state = (Dictionary<string, object>)response["axisState"];
             return new AxisStatus(
                 Convert.ToDouble(state["position"]), Convert.ToDouble(state["velocity"]),
@@ -61,7 +76,7 @@ namespace MotionControl.Adapter.MotionCard.Virtual
             await WaitUntilStoppedAsync(null, true, cancellationToken).ConfigureAwait(false);
         }
         /// <summary>限制目标在设备已启用的软件限位范围内。</summary>
-        private void ValidateTarget(double position)
+        internal void ValidateTarget(double position)
         {
             if (double.IsNaN(position) || double.IsInfinity(position)) throw new ArgumentOutOfRangeException(nameof(position));
             if (_definition.SoftLimitEnabled == true && (position < _definition.MinimumPosition || position > _definition.MaximumPosition))

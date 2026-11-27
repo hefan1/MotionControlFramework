@@ -10,6 +10,8 @@ namespace MotionControl.TaskEngine.Definitions
         public List<AxisTarget> Targets { get; set; } = new List<AxisTarget>();
         /// <summary>协调路径的运动参数；本版只定义统一 mm 单位的直线轴组。</summary>
         public TaskMotionProfile Profile { get; set; }
+        /// <summary>本步骤超时时可触发的报警编码；旧任务未配置时为空。</summary>
+        public List<string> TimeoutAlarmCodes { get; set; } = new List<string>();
     }
 
     /// <summary>协调运动中一根逻辑轴的目标。</summary>

@@ -13,6 +13,42 @@ namespace MotionControl.VendorApi.Googol.Gen
         /// <summary>固高 GEN 接口依赖的原生库名称。</summary>
         private const string LibraryName = "gen.dll";
 
+        /// <summary>GEN 手册的坐标系参数；调用前须按目标 SDK 头文件核对 ABI 与轴映射。</summary>
+        [StructLayout(LayoutKind.Sequential)]
+        public struct CoordinateParameters
+        {
+            /// <summary>坐标维数。</summary>
+            public short Dimension;
+            /// <summary>八个规划轴到坐标轴的映射；长度必须为 8。</summary>
+            [MarshalAs(UnmanagedType.ByValArray, SizeConst = 8)] public short[] Profile;
+            /// <summary>最大合成速度，控制器脉冲每毫秒。</summary>
+            public double MaxVelocity;
+            /// <summary>最大合成加速度，控制器脉冲每平方毫秒。</summary>
+            public double MaxAcceleration;
+            /// <summary>最短匀速段时间，毫秒。</summary>
+            public short EvenTime;
+            /// <summary>是否设置坐标系原点。</summary>
+            public short SetOriginFlag;
+            /// <summary>八个坐标原点，控制器脉冲；长度必须为 8。</summary>
+            [MarshalAs(UnmanagedType.ByValArray, SizeConst = 8)] public int[] OriginPosition;
+        }
+
+        /// <summary>建立坐标系；使用前须核对目标 SDK 和全轴停止状态。</summary>
+        [DllImport(LibraryName, CallingConvention = CallingConvention.StdCall)]
+        public static extern short GTN_SetCrdPrm(short core, short coordinate, ref CoordinateParameters parameters);
+        /// <summary>清空坐标系指定 FIFO，属于有副作用的动作。</summary>
+        [DllImport(LibraryName, CallingConvention = CallingConvention.StdCall)]
+        public static extern short GTN_CrdClear(short core, short coordinate, short fifo);
+        /// <summary>向 FIFO 添加二维直线段；位置用脉冲，速度和加速度分别用脉冲/ms、脉冲/ms²。</summary>
+        [DllImport(LibraryName, CallingConvention = CallingConvention.StdCall)]
+        public static extern short GTN_LnXY(short core, short coordinate, int x, int y, double velocity, double acceleration, double endVelocity, short fifo);
+        /// <summary>按位掩码启动坐标系及其 FIFO。</summary>
+        [DllImport(LibraryName, CallingConvention = CallingConvention.StdCall)]
+        public static extern short GTN_CrdStart(short core, short mask, short option);
+        /// <summary>读取指定 FIFO 运行状态与完成段数；空闲不等同于轴反馈已到位。</summary>
+        [DllImport(LibraryName, CallingConvention = CallingConvention.StdCall)]
+        public static extern short GTN_CrdStatus(short core, short coordinate, out short running, out int segment, short fifo);
+
         /// <summary>打开 GEN 控制器，参数由设备项目配置。</summary>
         [DllImport(LibraryName, CallingConvention = CallingConvention.StdCall)]
         public static extern short GTN_Open(short channel, short parameter);

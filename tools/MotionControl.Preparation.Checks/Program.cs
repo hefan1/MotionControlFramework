@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.IO;
+using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
 using MotionControl.Framework.Contracts.Alarms;
@@ -11,16 +13,17 @@ using MotionControl.Framework.Contracts.Preparation;
 using MotionControl.Framework.Contracts.Safety;
 using MotionControl.Framework.Runtime.Alarms;
 using MotionControl.Framework.Runtime.Machine;
+using MotionControl.Framework.Runtime.Identity;
 
 namespace MotionControl.Preparation.Checks
 {
     /// <summary>通过独立假设备检查通用准备的命令权、依赖、停止与启动闸门，不连接真实设备。</summary>
-    internal static class Program
+    internal static partial class Program
     {
         /// <summary>执行全部检查并返回失败退出码。</summary>
-        private static int Main()
+        private static int Main(string[] args)
         {
-            try { RunAsync().GetAwaiter().GetResult(); Console.WriteLine("设备准备：19 组检查通过（仅内部逻辑检查）。"); return 0; }
+            try { if (args.Length > 0 && args[0] == "panel-mode") PanelModeChecksAsync().GetAwaiter().GetResult(); else if (args.Length > 0 && args[0] == "panel-alarm") PanelAlarmChecksAsync().GetAwaiter().GetResult(); else if (args.Length > 0 && args[0] == "panel-stop") PanelStopChecksAsync().GetAwaiter().GetResult(); else RunAsync().GetAwaiter().GetResult(); Console.WriteLine("设备准备检查通过（仅内部逻辑检查）。"); return 0; }
             catch (Exception error) { Console.Error.WriteLine(error); return 1; }
         }
 
@@ -46,6 +49,85 @@ namespace MotionControl.Preparation.Checks
             await OldAlarmTimeoutDoesNotAffectNewRunAsync();
             await OldPreparationStopDoesNotAffectNewRunAsync();
             await PreparationPreflightMarkerAsync();
+            await StopBeforeStartPermitAsync();
+            await StopWhileIdentityGateBlockedAsync();
+        }
+
+        /// <summary>会话锁迟滞时停止登记不能被启动线程间接阻塞，旧许可随后必须被拒绝。</summary>
+        private static async Task StopWhileIdentityGateBlockedAsync()
+        {
+            var fixture = new Fixture();
+            string root = Path.Combine(Path.GetTempPath(), "motion-stop-auth-" + Guid.NewGuid().ToString("N"));
+            var identity = new LocalIdentityService(root);
+            identity.Setup("test-admin", "test-password", "test-recovery");
+            identity.Login("test-admin", "test-password");
+            fixture.Runtime.OperatorIdentity = identity;
+            long version = identity.CurrentSession.Version;
+            long generation = fixture.Runtime.CaptureProductionStartGeneration();
+            object sessionGate = typeof(LocalIdentityService).GetField("sessionGate", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(identity);
+            using (var held = new ManualResetEventSlim())
+            using (var release = new ManualResetEventSlim())
+            {
+                Task holder = Task.Run(() => { lock (sessionGate) { held.Set(); release.Wait(); } });
+                Ensure(held.Wait(TimeSpan.FromSeconds(3)), "测试未取得会话锁。");
+                bool published = false;
+                Task pending = Task.Run(() => fixture.Runtime.ExecuteOperatorIfCurrent(version, IdentityPermission.Run,
+                    () => fixture.Runtime.ExecuteProductionStartIfCurrent(generation, () => published = true)));
+                Task<Task> stopCall = Task.Factory.StartNew(() => fixture.Runtime.StopAutomaticProductionAsync(CancellationToken.None),
+                    CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+                bool registered = stopCall.Wait(TimeSpan.FromSeconds(2));
+                release.Set();
+                await holder;
+                Ensure(registered, "停止登记等待了身份锁。");
+                try { await pending; throw new InvalidOperationException("停止登记后错误放行旧许可。"); }
+                catch (InvalidOperationException error) when (error.Message.Contains("停止请求")) { }
+                try { await await stopCall; }
+                catch (Exception error) { Console.WriteLine("未连接设备的停止反馈：" + error.Message); }
+                Ensure(!published, "停止登记后仍发布了旧许可。");
+            }
+        }
+
+        /// <summary>准备和 C# 启动排队期间收到停止，不得先发布动作许可。</summary>
+        private static async Task StopBeforeStartPermitAsync()
+        {
+            var preparing = new Fixture();
+            Task preparationStop = null;
+            var item = new Preparation("StopDuringPreflight", preparing)
+            { OnValidate = () => preparationStop = preparing.Runtime.StopAutomaticProductionAsync(CancellationToken.None) };
+            preparing.Runtime.ConfigurePreparations(new[] { item });
+            await preparing.ConnectAsync();
+            await RejectAsync(() => preparing.Runtime.PrepareAsync(null, CancellationToken.None), "预检期间停止后仍执行准备。");
+            if (preparationStop == null) throw new InvalidOperationException("测试未登记准备停止。");
+            try { await preparationStop; }
+            catch (Exception error) { Console.WriteLine("准备停止未确认：" + error.Message); }
+            Ensure(preparing.Log.Count == 0 && !preparing.Runtime.IsPreparing, "停止已登记却执行了准备动作。");
+
+            var directPreparation = new Fixture();
+            Task directStop = null;
+            var directItem = new Preparation("DirectStopDuringPreflight", directPreparation)
+            { OnValidate = () => directStop = directPreparation.Runtime.StopPreparationAsync(CancellationToken.None) };
+            directPreparation.Runtime.ConfigurePreparations(new[] { directItem });
+            await directPreparation.ConnectAsync();
+            await RejectAsync(() => directPreparation.Runtime.PrepareAsync(null, CancellationToken.None), "准备页停止预检后仍执行准备。");
+            if (directStop == null) throw new InvalidOperationException("测试未登记准备页停止。");
+            await directStop;
+            Ensure(directPreparation.Log.Count == 0 && !directPreparation.Runtime.IsPreparing, "准备页停止后仍发放准备许可。");
+
+            var running = new Fixture();
+            await running.ConnectAsync();
+            await running.Runtime.ResetAsync(CancellationToken.None);
+            Task stop = null;
+            int submitted = 0;
+            running.Runtime.StatusChanged += (sender, args) =>
+            {
+                if (running.Runtime.State == MachineRunState.Running && Interlocked.Exchange(ref submitted, 1) == 0)
+                    stop = running.Runtime.StopAutomaticProductionAsync(CancellationToken.None);
+            };
+            await RejectAsync(() => running.Runtime.StartAsync(CancellationToken.None), "启动许可前停止仍执行工位。");
+            if (stop == null) throw new InvalidOperationException("测试未登记生产停止。");
+            try { await stop; }
+            catch (Exception error) { Console.WriteLine("工位停止未确认：" + error.Message); }
+            Ensure(running.Flow.Executions == 0, "停止已登记却发放了 C# 工位许可。");
         }
 
         /// <summary>只读前提拒绝不能创建运行标记；标记后的条件变化仍保留保护。</summary>

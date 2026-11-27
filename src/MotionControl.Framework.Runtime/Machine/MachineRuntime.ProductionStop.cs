@@ -9,6 +9,93 @@ namespace MotionControl.Framework.Runtime.Machine
     /// <summary>区分暂停和结束本次自动生产；保留旧工步及现场资源供核查。</summary>
     public sealed partial class MachineRuntime
     {
+        /// <summary>短暂串行化停止登记与启动许可的发布，不等待设备或流程执行。</summary>
+        private readonly object _productionStartStopGate = new object();
+        /// <summary>停止登记代次；已经排队的旧启动不得在停止登记后发布。</summary>
+        private long _productionStopGeneration;
+        /// <summary>尚未结束的受控停止请求数。</summary>
+        private int _productionStopsPending;
+        /// <summary>手动轴停止或收尾未确认时保持闭锁，直到再次停止并读取到有效停稳反馈。</summary>
+        private int _panelStopUnconfirmed;
+        private int _panelStopsPending;
+        private long _panelStopFailureVersion;
+
+        /// <summary>顶栏停止先请求全部轴停止，再等待已受理手动动作退出并复核停稳。</summary>
+        public async Task StopPanelAsync(CancellationToken cancellationToken)
+        {
+            long failureVersion;
+            lock (_productionStartStopGate)
+            {
+                _productionStopGeneration++; _productionStopsPending++; _panelStopsPending++;
+                failureVersion = _panelStopFailureVersion;
+                Volatile.Write(ref _panelStopUnconfirmed, 1);
+            }
+            bool confirmed = false;
+            Guid? session = ConnectionSessionId;
+            try
+            {
+                EnsureConnectionSessionCurrent(session, "请求停止");
+                // 不等待命令锁，也不让调用方取消已受理的停止。
+                Task axes = StopPreparationAxesAsync();
+                var state = State;
+                Task production = IsClearing ? StopControlledClearanceAsync() :
+                    state == MachineRunState.Running || state == MachineRunState.Pausing || state == MachineRunState.Paused || IsPreparing
+                    ? StopAutomaticProductionAsync(CancellationToken.None) : Task.CompletedTask;
+                await Task.WhenAll(axes, production).ConfigureAwait(false);
+                var started = System.Diagnostics.Stopwatch.StartNew();
+                while (Volatile.Read(ref _activeManualOperationCount) != 0)
+                {
+                    if (started.Elapsed >= _pauseTimeout) throw new TimeoutException("手动动作仍在收尾，停稳未确认；请再次停止并检查控制器。");
+                    await Task.Delay(10).ConfigureAwait(false);
+                }
+                // 已登记的手动操作可能在首次停轴后才下发；全部退出后再次停轴确认。
+                await StopPreparationAxesAsync().ConfigureAwait(false);
+                using (var settlementTimeout = new CancellationTokenSource(_pauseTimeout))
+                {
+                    try { await _commandLock.WaitAsync(settlementTimeout.Token).ConfigureAwait(false); }
+                    catch (OperationCanceledException) { throw new TimeoutException("原设备命令仍在收尾，停稳未确认；请再次停止并检查控制器。"); }
+                    try
+                    {
+                        EnsureConnectionSessionCurrent(session, "确认停止");
+                        EnsureNoManualOperationsInProgress("确认停止");
+                        confirmed = true;
+                    }
+                    finally { _commandLock.Release(); }
+                }
+            }
+            finally
+            {
+                lock (_productionStartStopGate)
+                {
+                    _productionStopsPending--; _panelStopsPending--;
+                    if (!confirmed) _panelStopFailureVersion++;
+                    else if (_panelStopsPending == 0 && failureVersion == _panelStopFailureVersion)
+                        Volatile.Write(ref _panelStopUnconfirmed, 0);
+                }
+            }
+        }
+
+        /// <summary>捕获当前启动代次；停止收尾期间不接受新的启动请求。</summary>
+        public long CaptureProductionStartGeneration()
+        {
+            lock (_productionStartStopGate)
+            {
+                if (_productionStopsPending != 0) throw new InvalidOperationException("停止请求正在处理，不能启动设备。");
+                return _productionStopGeneration;
+            }
+        }
+
+        /// <summary>与停止登记原子比较；回调只可发布短时内存许可，不能等待设备。</summary>
+        public void ExecuteProductionStartIfCurrent(long generation, Action publish)
+        {
+            if (publish == null) throw new ArgumentNullException(nameof(publish));
+            lock (_productionStartStopGate)
+            {
+                if (_productionStopsPending != 0 || generation != _productionStopGeneration)
+                    throw new InvalidOperationException("启动等待期间收到停止请求，未发放启动许可。");
+                publish();
+            }
+        }
         /// <summary>最近一次停止反馈读取；超时后仍须等原始调用退出，不能抢先复位。</summary>
         private Task _stopFeedbackInFlight = Task.CompletedTask;
 
@@ -20,6 +107,14 @@ namespace MotionControl.Framework.Runtime.Machine
 
         /// <summary>冻结启动资格，受控暂停当前入口并复核轴和资源；不释放输出或清空工步。</summary>
         public async Task StopAutomaticProductionAsync(CancellationToken cancellationToken)
+        {
+            lock (_productionStartStopGate) { _productionStopGeneration++; _productionStopsPending++; }
+            try { await StopAutomaticProductionCoreAsync(cancellationToken).ConfigureAwait(false); }
+            finally { lock (_productionStartStopGate) _productionStopsPending--; }
+        }
+
+        /// <summary>停止已登记后执行原有安全收尾；失败与未知反馈按原路径保留。</summary>
+        private async Task StopAutomaticProductionCoreAsync(CancellationToken cancellationToken)
         {
             Guid? session = ConnectionSessionId;
             CancellationTokenSource preparation;
@@ -125,6 +220,8 @@ namespace MotionControl.Framework.Runtime.Machine
         /// <summary>停止反馈读取超时后，原始驱动调用未返回时不得复位、断卡或更换配置。</summary>
         private void EnsureStopFeedbackReadSettled()
         {
+            if (Volatile.Read(ref _panelStopUnconfirmed) != 0)
+                throw new InvalidOperationException("停止反馈未确认，请再次停止并检查控制器。");
             if (!Volatile.Read(ref _stopFeedbackInFlight).IsCompleted)
                 throw new InvalidOperationException("停止时的轴状态读取仍在进行，不能确认设备状态。");
         }

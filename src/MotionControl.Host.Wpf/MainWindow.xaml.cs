@@ -10,6 +10,7 @@ using System.Windows.Threading;
 using MotionControl.Framework.Contracts.Flow;
 using MotionControl.Framework.Wpf.ManualDebug;
 using MotionControl.Framework.Runtime.Machine;
+using MotionControl.Framework.Runtime.Identity;
 
 namespace MotionControl.Host.Wpf
 {
@@ -34,13 +35,13 @@ namespace MotionControl.Host.Wpf
         private readonly Dictionary<string, string[]> _pagesBySection = new Dictionary<string, string[]>
         {
             { "Home", new[] { "运行日志" } },
-            { "MotionControl", new[] { "设备总览", "设备准备", "工位运行", "轴监控", "IO监控", "当前报警", "轴手动", "流程调试", "轴映射配置", "IO映射", "安全联锁", "任务配置", "设备变量", "报警库", "设备工程" } },
+            { "MotionControl", new[] { "设备总览", "设备准备", "工位运行", "轴监控", "IO监控", "当前报警", "轴手动", "插补运动", "流程调试", "轴映射配置", "IO映射", "安全联锁", "任务配置", "设备变量", "报警库", "设备工程", "密码登录", "刷卡登录", "权限说明" } },
             { "Statistics", new[] { "产量统计", "节拍统计", "运行统计" } },
             { "Monitor", new string[0] },
             { "Manual", new[] { "气缸手动", "通讯调试" } },
             { "Settings", new[] { "通讯设置", "数据采集" } },
             { "Alarms", new[] { "报警统计", "操作日志" } },
-            { "Users", new[] { "密码登录", "刷卡登录", "权限管理" } },
+            { "Users", new[] { "密码登录", "刷卡登录", "权限说明" } },
             { "Help", new[] { "软件信息", "使用说明" } }
         };
 
@@ -110,6 +111,8 @@ namespace MotionControl.Host.Wpf
 
         /// <summary>防止启动、暂停和停止命令被重复点击。</summary>
         private bool _isMachineCommandRunning;
+        /// <summary>停止独立于启动命令登记；重复停止需要等待上一请求收尾。</summary>
+        private bool _isMachineStopRunning;
 
         /// <summary>自动启动的当前拦截原因；为空时仍需结合状态检查是否允许启动。</summary>
         private string _automaticStartBlockReason;
@@ -140,6 +143,8 @@ namespace MotionControl.Host.Wpf
         public MainWindow()
         {
             InitializeComponent();
+
+            InitializeIdentity();
 
             CurrentLanguage = "zh-CN";
             CreateOperationPages();
@@ -256,7 +261,8 @@ namespace MotionControl.Host.Wpf
                 {
                     string groupKey = pageResourceKey == "设备总览" ? "运动控制导航.运行监控"
                         : pageResourceKey == "轴手动" ? "运动控制导航.手动调试"
-                        : pageResourceKey == "轴映射配置" ? "运动控制导航.工程配置" : null;
+                        : pageResourceKey == "轴映射配置" ? "运动控制导航.工程配置"
+                        : pageResourceKey == "密码登录" ? "用户权限" : null;
                     if (groupKey != null)
                         SidebarNavigation.Children.Add(new TextBlock
                         {
@@ -511,6 +517,7 @@ namespace MotionControl.Host.Wpf
         {
             // 空分类没有可选择的页面，保留已显示的分类说明。
             if (string.IsNullOrEmpty(_currentPageResourceKey)) return;
+            if (TryShowIdentityPage()) return;
             if (TryShowOperationPage()) return;
             if (TryShowEquipmentProjectPage()) return;
             if (_taskConfigurationPage != null && IsCurrentPageInSection("Settings") && _currentPageResourceKey == "任务配置")
@@ -723,22 +730,36 @@ namespace MotionControl.Host.Wpf
         private async void MachineStartButton_Click(object sender, RoutedEventArgs e)
         {
             MachineRuntime runtime = _machineRuntime;
-            if (runtime == null || _isMachineCommandRunning)
-            {
-                return;
-            }
+            string issue = PanelStartIssue();
+            if (!string.IsNullOrWhiteSpace(issue)) { ShowPanelNotice(issue); return; }
 
             _isMachineCommandRunning = true;
             UpdateMachineStateDisplay();
             try
             {
+                long identityVersion = runtime.CaptureOperatorPermission(IdentityPermission.Run);
+                if (_softwareControllerSelected && !_motionCardSessionConnected)
+                    throw new InvalidOperationException("控制器未连接。");
+                if (runtime.State != MachineRunState.Ready)
+                    throw new InvalidOperationException("设备当前未就绪，请先查看设备状态并完成准备或复位。");
+                if (!_automaticStartReadinessKnown)
+                    throw new InvalidOperationException("启动条件尚未确认，请等待状态检查完成。");
+                if (!string.IsNullOrWhiteSpace(_automaticStartBlockReason))
+                    throw new InvalidOperationException(_automaticStartBlockReason);
                 if (runtime.ControlOwner == MachineControlOwner.TaskEngine)
                 {
                     var launcher = _taskMonitorPage as Tasks.TaskMonitorLauncher;
                     if (launcher == null) throw new InvalidOperationException("任务运行入口尚未就绪。");
-                    await launcher.RunFromHostAsync(true);
+                    if (!launcher.CanStartFromHost) throw new InvalidOperationException("当前任务会话尚不允许启动，请查看工位运行状态。");
+                    await launcher.RunFromHostAsync(true, identityVersion);
                 }
-                else await runtime.StartAsync(CancellationToken.None);
+                else
+                {
+                    // 保留按钮点击时的身份，运行时在最终发放启动许可前再次核验。
+                    if (runtime.ControlOwner != MachineControlOwner.StationFlows || runtime.StationFlows.Count == 0)
+                        throw new InvalidOperationException("当前设备没有可启动的工位流程。");
+                    await runtime.StartAsync(identityVersion, CancellationToken.None);
+                }
             }
             catch (Exception error)
             {
@@ -757,65 +778,33 @@ namespace MotionControl.Host.Wpf
             }
         }
 
-        /// <summary>从顶部暂停按钮请求工位受控退出当前步骤。</summary>
-        private async void MachinePauseButton_Click(object sender, RoutedEventArgs e)
-        {
-            await PauseMachineAsync("暂停");
-        }
-
         /// <summary>停止本次自动生产，保留现场并要求继续前明确核查。</summary>
         private async void MachineStopButton_Click(object sender, RoutedEventArgs e)
         {
+            FinishPanelConfirmation(false, false);
             MachineRuntime runtime = _machineRuntime;
-            if (runtime == null || _isMachineCommandRunning) return;
-            _isMachineCommandRunning = true;
-            UpdateMachineStateDisplay();
-            try { await runtime.StopAutomaticProductionAsync(CancellationToken.None); }
-            catch (Exception error) { ShowMachineCommandError("停止", error); }
-            finally { _isMachineCommandRunning = false; UpdateMachineStateDisplay(); }
-        }
-
-        /// <summary>串行执行页面的暂停请求，并报告 Runtime 返回的具体错误。</summary>
-        private async System.Threading.Tasks.Task PauseMachineAsync(string commandName)
-        {
-            MachineRuntime runtime = _machineRuntime;
-            if (runtime == null || _isMachineCommandRunning)
+            if (runtime == null || _isMachineStopRunning)
             {
+                ShowPanelNotice(runtime == null ? "控制器未连接，停稳未确认。" : "停止中，正在确认停稳。");
                 return;
             }
-
-            _isMachineCommandRunning = true;
+            ShowPanelNotice("停止中，正在确认停稳。");
+            _isMachineStopRunning = true;
             UpdateMachineStateDisplay();
             try
             {
-                if (runtime.IsPreparing) await runtime.StopPreparationAsync(CancellationToken.None);
-                else if (runtime.ControlOwner == MachineControlOwner.TaskEngine)
-                {
-                    var launcher = _taskMonitorPage as Tasks.TaskMonitorLauncher;
-                    if (launcher == null) throw new InvalidOperationException("任务运行入口尚未就绪。");
-                    await launcher.RunFromHostAsync(false);
-                }
-                else await runtime.PauseAsync(CancellationToken.None);
+                var stop = runtime.StopPanelAsync(CancellationToken.None);
+                _interpolationMotionPage?.StopPreview();
+                await stop;
+                if (ReferenceEquals(runtime, _machineRuntime)) ShowPanelNotice("停止反馈已确认，所有轴已停稳。");
             }
-            catch (Exception error)
-            {
-                ShowMachineCommandError(commandName, error);
-            }
-            finally
-            {
-                _isMachineCommandRunning = false;
-                UpdateMachineStateDisplay();
-            }
+            catch (Exception error) { ShowMachineCommandError("停止", error); }
+            finally { _isMachineStopRunning = false; UpdateMachineStateDisplay(); }
         }
 
-        /// <summary>将自动命令失败原因反馈给操作员，保留异常上下文以便排查。</summary>
         private void ShowMachineCommandError(string commandName, Exception error)
         {
-            MessageBox.Show(
-                GetLocalizedText(commandName) + "：" + error.Message,
-                GetLocalizedText("自动流程命令失败标题"),
-                MessageBoxButton.OK,
-                MessageBoxImage.Warning);
+            ShowPanelNotice(GetLocalizedText(commandName) + "：" + error.Message);
         }
 
         /// <summary>在界面线程上响应运行时状态变化并刷新整机状态显示。</summary>
@@ -866,7 +855,7 @@ namespace MotionControl.Host.Wpf
             }
         }
 
-        /// <summary>同步顶部和底部整机状态，并按运行状态启用或禁用整机复位。</summary>
+        /// <summary>同步顶部和底部整机状态，保持命令入口可用并由执行入口说明拒绝原因。</summary>
         private void UpdateMachineStateDisplay()
         {
             RefreshImportantExceptionSummary();
@@ -893,36 +882,9 @@ namespace MotionControl.Host.Wpf
             HeaderMessage.Text = GetLocalizedText("设备状态标题") + stateText;
             HeaderMessage.ToolTip = state == actualState ? _machineRuntime?.StateReason : null;
             UpdateAutomaticStartReadinessPages();
-            MachineResetButton.SetResourceReference(
-                ContentControl.ContentProperty,
-                _isResetting ? "整机复位中" : "整机复位");
             var taskLauncher = _taskMonitorPage as Tasks.TaskMonitorLauncher;
             taskLauncher?.RefreshMachineStateReason();
-            bool taskOwner = _machineRuntime != null && _machineRuntime.ControlOwner == MachineControlOwner.TaskEngine;
-            MachineResetButton.IsEnabled = !_isResetting
-                && !_isMachineCommandRunning
-                && _machineRuntime != null
-                && (!taskOwner || taskLauncher?.IsCommandInProgress != true)
-                && (state == MachineRunState.ResetRequired
-                    || state == MachineRunState.Paused
-                    || state == MachineRunState.Stopped
-                    || state == MachineRunState.Alarmed
-                    || (state == MachineRunState.Ready && taskOwner && taskLauncher?.NeedsResetFromHost == true));
-            MachineStartButton.IsEnabled = !_isResetting && !_isMachineCommandRunning
-                && _machineRuntime != null
-                && state == MachineRunState.Ready
-                && _automaticStartReadinessKnown
-                && string.IsNullOrWhiteSpace(_automaticStartBlockReason)
-                && (taskOwner ? taskLauncher?.CanStartFromHost == true
-                    : _machineRuntime.ControlOwner == MachineControlOwner.StationFlows && _machineRuntime.StationFlows.Count > 0);
-            MachinePauseButton.IsEnabled = !_isMachineCommandRunning
-                && _machineRuntime != null
-                && ((_machineRuntime.ControlOwner == MachineControlOwner.StationFlows && actualState == MachineRunState.Running)
-                    || (taskOwner && taskLauncher?.CanPauseFromHost == true) || _machineRuntime.IsPreparing);
-            MachineStopButton.IsEnabled = !_isMachineCommandRunning
-                && _machineRuntime != null
-                && ((_machineRuntime.ControlOwner == MachineControlOwner.StationFlows && (actualState == MachineRunState.Running || actualState == MachineRunState.Pausing || actualState == MachineRunState.Paused))
-                    || (taskOwner && taskLauncher?.CanStopFromHost == true) || _machineRuntime.IsPreparing);
+            RefreshOperatorPanel();
         }
 
         /// <summary>把同一份启动就绪结果同步到设备总览和流程状态页。</summary>
@@ -954,38 +916,48 @@ namespace MotionControl.Host.Wpf
         private async void MachineResetButton_Click(object sender, RoutedEventArgs e)
         {
             MachineRuntime runtime = _machineRuntime;
-            if (runtime == null || _isResetting)
-            {
-                return;
-            }
+            string issue = PanelResetIssue();
+            if (!string.IsNullOrWhiteSpace(issue)) { ShowPanelNotice(issue); return; }
 
             _isResetting = true;
             UpdateMachineStateDisplay();
             try
             {
+                // 对话框可能长时间打开；只有同一个身份确认后才能继续复位。
+                long identityVersion = runtime.CaptureOperatorPermission(IdentityPermission.Run);
+                if (_isMachineCommandRunning || _isMachineStopRunning) throw new InvalidOperationException("设备命令正在处理，请等待完成。");
+                if (_softwareControllerSelected && !_motionCardSessionConnected) throw new InvalidOperationException("控制器未连接。");
+                var taskLauncher = _taskMonitorPage as Tasks.TaskMonitorLauncher;
+                bool taskOwner = runtime.ControlOwner == MachineControlOwner.TaskEngine;
+                if (taskOwner && taskLauncher?.IsCommandInProgress == true) throw new InvalidOperationException("任务命令正在处理，请等待完成。");
+                if (runtime.State != MachineRunState.ResetRequired && runtime.State != MachineRunState.Paused
+                    && runtime.State != MachineRunState.Stopped && runtime.State != MachineRunState.Alarmed
+                    && !(runtime.State == MachineRunState.Ready && taskOwner && taskLauncher?.NeedsResetFromHost == true))
+                    throw new InvalidOperationException("当前设备状态不需要或不允许整机复位。");
                 bool confirmedStoppedProduction = false;
                 if (runtime.ProductionStopReviewRequired)
                 {
                     string message = GetLocalizedText("停止后核查提示");
-                    if (MessageBox.Show(message, GetLocalizedText("停止后核查标题"), MessageBoxButton.YesNo,
-                        MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+                    var session = runtime.ConnectionSessionId;
+                    var stopGeneration = runtime.CaptureProductionStartGeneration();
+                    if (!await ConfirmPanelActionAsync(GetLocalizedText("停止后核查标题"), message, GetLocalizedText("复位"))) return;
+                    if (!ReferenceEquals(runtime, _machineRuntime) || !runtime.IsConnectionSessionCurrent(session) ||
+                        runtime.CaptureProductionStartGeneration() != stopGeneration || !runtime.ProductionStopReviewRequired)
+                        throw new InvalidOperationException("设备或停止状态已变化，请重新核查。");
                     confirmedStoppedProduction = true;
                 }
+                runtime.EnsureOperatorPermission(identityVersion, IdentityPermission.Run);
                 var launcher = _taskMonitorPage as Tasks.TaskMonitorLauncher;
                 if (runtime.IsTaskEngineControlClaimed)
                 {
                     if (launcher == null) throw new InvalidOperationException("任务运行入口尚未就绪，不能核查并复位任务。");
-                    await launcher.ResetFromHostAsync(confirmedStoppedProduction);
+                    await launcher.ResetFromHostAsync(confirmedStoppedProduction, identityVersion);
                 }
-                else await runtime.ResetAsync(CancellationToken.None, confirmedStoppedProduction);
+                else await runtime.ResetAsync(CancellationToken.None, confirmedStoppedProduction, identityVersion);
             }
             catch (Exception error)
             {
-                MessageBox.Show(
-                    GetLocalizedText("整机复位失败内容") + error.Message,
-                    GetLocalizedText("整机复位失败标题"),
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Warning);
+                ShowMachineCommandError("复位", error);
             }
             finally
             {
@@ -1108,6 +1080,7 @@ namespace MotionControl.Host.Wpf
         /// </summary>
         private void MainWindow_Closed(object sender, EventArgs e)
         {
+            FinishPanelConfirmation(false, false);
             _clockTimer.Stop();
             if (_machineRuntime != null)
             {

@@ -72,6 +72,15 @@ namespace MotionControl.TaskEngine.Wpf.Monitoring
                 }
             }
             string description = descriptions.Count == 0 ? station.Detail : string.Join("；", descriptions);
+            if (station.Run != null)
+            {
+                if (station.Run.PauseStatus == TaskPauseStatus.Pending || station.Run.State == TaskRunState.Paused && station.Run.PauseStatus == TaskPauseStatus.NotPaused)
+                    description = "暂停中，等待动作停止确认" + (string.IsNullOrWhiteSpace(description) ? "" : "；" + description);
+                else if (station.Run.PauseStatus == TaskPauseStatus.Failed)
+                    description = "暂停失败，停止状态未确认" + (string.IsNullOrWhiteSpace(station.Run.PauseFailure) ? "" : "：" + station.Run.PauseFailure);
+                else if (station.Run.State == TaskRunState.Cancelling)
+                    description = "停止中，等待动作收尾" + (string.IsNullOrWhiteSpace(description) ? "" : "；" + description);
+            }
             return new StationOperationStatus(station.StationId, station.Name,
                 nodes.Count == 1 && pendingBranchNames.Count == 0 ? nodes[0].NodeId : null,
                 nodes.Count == 0 ? null : string.Join(" / ", nodes.Select(node => node.Name).Concat(pendingBranchNames)),
@@ -82,6 +91,8 @@ namespace MotionControl.TaskEngine.Wpf.Monitoring
         /// <summary>只使用工位阶段和该工位运行状态，不把整机状态复制给所有工位。</summary>
         private static StationOperationState ReadState(StationTaskSnapshot station, IReadOnlyList<TaskNodeSnapshot> nodes)
         {
+            if (station.Run?.PauseStatus == TaskPauseStatus.Pending || station.Run?.PauseStatus == TaskPauseStatus.Failed)
+                return StationOperationState.NotProvided;
             switch (station.State)
             {
                 case StationTaskState.Disabled: return StationOperationState.Disabled;
@@ -92,7 +103,9 @@ namespace MotionControl.TaskEngine.Wpf.Monitoring
                 case StationTaskState.Stopped: return StationOperationState.Stopped;
                 case StationTaskState.Executing:
                     if (station.Run == null) return StationOperationState.NotProvided;
-                    if (station.Run.State == TaskRunState.Paused) return StationOperationState.Paused;
+                    if (station.Run.State == TaskRunState.Cancelling) return StationOperationState.NotProvided;
+                    if (station.Run.State == TaskRunState.Paused)
+                        return station.Run.PauseStatus == TaskPauseStatus.Confirmed ? StationOperationState.Paused : StationOperationState.NotProvided;
                     if (nodes.Any(node => node.State == TaskNodeState.Waiting)) return StationOperationState.Waiting;
                     return StationOperationState.Running;
                 default: return StationOperationState.NotProvided;

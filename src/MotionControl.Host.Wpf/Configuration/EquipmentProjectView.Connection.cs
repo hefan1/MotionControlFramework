@@ -1,4 +1,5 @@
 using System;
+using MotionControl.Framework.Runtime.Identity;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Threading;
@@ -91,7 +92,7 @@ namespace MotionControl.Host.Wpf.Configuration
         /// <summary>请求 Host 连接；点击时执行实时准入，不靠灰按钮替代判断。</summary>
         private async void ConnectController_Click(object sender, RoutedEventArgs e)
         {
-            if (_busy || _restartRequired) return;
+            if (!CanBeginProjectAction()) return;
             if (_connectController == null) { await RunControllerOperationAsync(null, string.Empty); return; }
             try
             {
@@ -114,17 +115,21 @@ namespace MotionControl.Host.Wpf.Configuration
         /// <summary>防重复点击并显示实际操作结果；设备门禁和错误上下文仍由 Host 提供。</summary>
         private async Task RunControllerOperationAsync(Func<Task> operation, string success)
         {
-            if (_busy || _restartRequired) return;
+            if (!CanBeginProjectAction()) return;
             if (operation == null) { ShowStatus(T("当前未接入控制器操作。", "Controller operations are not available."), true); return; }
             _busy = true;
             UpdateButtons();
-            try { await operation(); ShowStatus(success, false); }
+            try { OperatorPermissionCheck.Capture(OperatorIdentity, IdentityPermission.Configure); await operation(); ShowStatus(success, false); }
             catch (Exception error) { ShowStatus(error.Message, true); }
             finally { _busy = false; RefreshConnectionText(); UpdateButtons(); }
         }
 
         /// <summary>打开现有轴映射页，导航本身不下发运动。</summary>
         private void AxisMapping_Click(object sender, RoutedEventArgs e)
-        { if (!_busy && !_restartRequired) _openAxisMapping?.Invoke(); }
+        {
+            if (!CanBeginProjectAction()) return;
+            if (_openAxisMapping == null) { ShowStatus(T("轴映射页面尚未接入。", "The axis mapping page is unavailable."), true); return; }
+            _openAxisMapping();
+        }
     }
 }

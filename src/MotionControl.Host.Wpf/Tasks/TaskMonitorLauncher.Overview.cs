@@ -4,6 +4,7 @@ using System.Linq;
 using MotionControl.Framework.Contracts.Flow;
 using MotionControl.Host.Wpf.Operation;
 using MotionControl.TaskEngine.Machine;
+using MotionControl.TaskEngine.Execution;
 using MotionControl.TaskEngine.Resources;
 using MotionControl.TaskEngine.Wpf.Monitoring;
 
@@ -49,7 +50,8 @@ namespace MotionControl.Host.Wpf.Tasks
                     Id = status.StationId,
                     Name = status.StationName,
                     IndependentState = status.State,
-                    StateText = _monitor.T(StationOperatorPresentation.StateKey(status.State)),
+                    StateText = station.Run?.PauseStatus == TaskPauseStatus.Pending || station.Run?.PauseStatus == TaskPauseStatus.Failed || station.State == StationTaskState.Executing && (station.Run?.State == TaskRunState.Cancelling || station.Run?.State == TaskRunState.Paused && station.Run.PauseStatus == TaskPauseStatus.NotPaused)
+                        ? row.State : _monitor.T(StationOperatorPresentation.StateKey(status.State)),
                     StateColor = row.Color,
                     CurrentStepId = status.StepId,
                     CurrentStep = status.StepName,
@@ -71,6 +73,13 @@ namespace MotionControl.Host.Wpf.Tasks
         {
             return IsControllerConnected() && _runtime.ControlOwner == MachineControlOwner.TaskEngine
                 && _session != null && _monitor != null && _monitor.FocusStationByName(name);
+        }
+
+        /// <summary>仅在当前发布的设备会话中定位原插补工步。</summary>
+        internal bool FocusConfiguredStep(string stationId, string taskId, string stepId)
+        {
+            return CurrentPublishedTaskSession != null && _monitor != null
+                && _monitor.FocusConfiguredStep(stationId, taskId, stepId);
         }
 
     }

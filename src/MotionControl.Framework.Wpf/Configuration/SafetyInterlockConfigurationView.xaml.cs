@@ -9,6 +9,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using MotionControl.Framework.Runtime.Configuration;
+using MotionControl.Framework.Runtime.Identity;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
@@ -17,6 +18,8 @@ namespace MotionControl.Framework.Wpf.Configuration
     /// <summary>单独配置软件急停联锁使用的逻辑 DI，不影响 DI/DO 映射保存。</summary>
     public partial class SafetyInterlockConfigurationView : UserControl, INotifyPropertyChanged
     {
+        /// <summary>Host 注入的人员身份，不随设备切换。</summary>
+        public LocalIdentityService OperatorIdentity { get; set; }
         /// <summary>安全联锁文件在设备配置目录中的固定位置。</summary>
         private const string SafetyInterlockFilePath = "HardwareConfig/SafetyInterlock.json";
 
@@ -60,12 +63,14 @@ namespace MotionControl.Framework.Wpf.Configuration
 
         /// <summary>当前选择的现场复位按钮 DI 逻辑名称。</summary>
         private string _resetInputName = string.Empty;
+        private string _modeSource = "none";
+        private string _startSource = "both";
 
         /// <summary>页面文字或配置状态变化时通知 WPF 更新绑定。</summary>
         public event PropertyChangedEventHandler PropertyChanged;
 
         /// <summary>正式 Host 在工程与设备命令互斥范围内保存并应用同一快照。</summary>
-        public Func<SafetyInterlockConfigurationDocument, Task<string>> SaveConfigurationAsync { get; set; }
+        public Func<SafetyInterlockConfigurationDocument, long, Task<string>> SaveConfigurationAsync { get; set; }
 
         /// <summary>配置保存并完成应用后通知其他页面。</summary>
         public event EventHandler ConfigurationSaved;
@@ -112,6 +117,9 @@ namespace MotionControl.Framework.Wpf.Configuration
             set { SetInputName(ref _resetInputName, value, nameof(ResetInputName)); }
         }
 
+        public string ModeSource { get { return _modeSource; } set { SetInputName(ref _modeSource, value, nameof(ModeSource)); } }
+        public string StartSource { get { return _startSource; } set { SetInputName(ref _startSource, value, nameof(StartSource)); } }
+
         /// <summary>最后成功载入或保存的四项配置副本；读取失败时不伪造新基准。</summary>
         private string[] _savedBindings;
         /// <summary>与最后成功版本比较，不代表配置已被硬件或监控采用。</summary>
@@ -119,7 +127,7 @@ namespace MotionControl.Framework.Wpf.Configuration
         /// <summary>根据真实基准显示未保存状态，缺基准时不声明已保存。</summary>
         public string UnsavedChangesSummary => (string)FindResource(!_savedBindingsKnown || _savedBindings == null ? "安全联锁修改基准未知" : HasUnsavedChanges ? "安全联锁有未保存修改" : "安全联锁无未保存修改");
         /// <summary>按原保存规则只去首尾空白，顺序固定为启动、暂停、复位及软件联锁。</summary>
-        private string[] CurrentBindingNames() => new[] { StartInputName, PauseInputName, ResetInputName, EmergencyStopInputName }.Select(name => (name ?? string.Empty).Trim()).ToArray();
+        private string[] CurrentBindingNames() => new[] { StartInputName, PauseInputName, ResetInputName, EmergencyStopInputName, ModeSource, StartSource }.Select(name => (name ?? string.Empty).Trim()).ToArray();
         /// <summary>成功载入或文件保存后接受实际版本副本，不改变保存通知。</summary>
         private void AcceptSavedBindings(string[] names)
         {
@@ -145,7 +153,7 @@ namespace MotionControl.Framework.Wpf.Configuration
             string saved = !_savedBindingsKnown || _savedBindings == null
                 ? (string)FindResource("安全联锁修改基准未知")
                 : string.Format((string)FindResource("安全联锁已载入绑定"), DescribeInput(_savedBindings[index]));
-            bool conflict = logicalName.Length > 0 && CurrentBindingNames().Count(item => string.Equals(item, logicalName, StringComparison.OrdinalIgnoreCase)) > 1;
+            bool conflict = logicalName.Length > 0 && CurrentBindingNames().Take(4).Count(item => string.Equals(item, logicalName, StringComparison.OrdinalIgnoreCase)) > 1;
             string prefix = conflict ? (string)FindResource("安全联锁本行冲突") + " · " : string.Empty;
             if (_savedBindingsKnown && _savedBindings != null && string.Equals(logicalName, _savedBindings[index], StringComparison.Ordinal)) return prefix + saved;
             return prefix + saved + "\n" + string.Format((string)FindResource("安全联锁草稿绑定"), DescribeInput(logicalName));
@@ -201,6 +209,8 @@ namespace MotionControl.Framework.Wpf.Configuration
             StartInputName = string.Empty;
             PauseInputName = string.Empty;
             ResetInputName = string.Empty;
+            ModeSource = "none";
+            StartSource = "both";
 
             try
             {
@@ -220,6 +230,8 @@ namespace MotionControl.Framework.Wpf.Configuration
                     StartInputName = configuration.StartInputName ?? string.Empty;
                     PauseInputName = configuration.PauseInputName ?? string.Empty;
                     ResetInputName = configuration.ResetInputName ?? string.Empty;
+                    ModeSource = configuration.ModeSource ?? "none";
+                    StartSource = configuration.StartSource ?? "both";
                 }
 
                 UpdateLoadedConfigurationStatus("安全联锁读取完成");
@@ -412,6 +424,9 @@ namespace MotionControl.Framework.Wpf.Configuration
         /// <summary>校验已选择的按钮和急停名称必须来自当前 DI 映射且互不重复。</summary>
         private bool TryValidateConfiguration(out string errorMessage)
         {
+            if (ModeSource != "none" && ModeSource != "screen" && ModeSource != "selector") { errorMessage = "手自动来源无效。"; return false; }
+            if (StartSource != "both" && StartSource != "field") { errorMessage = "启动来源无效。"; return false; }
+            if (StartSource == "field" && string.IsNullOrWhiteSpace(StartInputName)) { errorMessage = "仅机台启动时必须配置现场启动按钮。"; return false; }
             if (!_configurationCanBeSaved)
             {
                 errorMessage = (string)FindResource("安全联锁配置不可保存");
@@ -448,6 +463,9 @@ namespace MotionControl.Framework.Wpf.Configuration
         /// <summary>验证后保存设备按钮和安全联锁配置，不重连控制卡或改写 IO 映射。</summary>
         private async void SaveConfigurationButton_Click(object sender, RoutedEventArgs e)
         {
+            long identityVersion;
+            try { identityVersion = OperatorPermissionCheck.Capture(OperatorIdentity, IdentityPermission.Configure); }
+            catch (Exception error) { SetStatusText(error.Message); return; }
             if (!IsEnabled) return;
             string errorMessage;
             if (!TryValidateConfiguration(out errorMessage))
@@ -461,17 +479,20 @@ namespace MotionControl.Framework.Wpf.Configuration
                 EmergencyStopInputName = (EmergencyStopInputName ?? string.Empty).Trim(),
                 StartInputName = (StartInputName ?? string.Empty).Trim(),
                 PauseInputName = (PauseInputName ?? string.Empty).Trim(),
-                ResetInputName = (ResetInputName ?? string.Empty).Trim()
+                ResetInputName = (ResetInputName ?? string.Empty).Trim(),
+                ModeSource = ModeSource,
+                StartSource = StartSource
             };
 
             SetCurrentValue(IsEnabledProperty, false);
             try
             {
+                OperatorPermissionCheck.Ensure(OperatorIdentity, identityVersion, IdentityPermission.Configure);
                 string monitorError = null;
                 if (SaveConfigurationAsync == null)
                     _configurationStore.SaveJson(_machineId, SafetyInterlockFilePath, configuration);
-                else monitorError = await SaveConfigurationAsync(configuration);
-                AcceptSavedBindings(new[] { configuration.StartInputName, configuration.PauseInputName, configuration.ResetInputName, configuration.EmergencyStopInputName });
+                else monitorError = await SaveConfigurationAsync(configuration, identityVersion);
+                AcceptSavedBindings(CurrentBindingNames());
                 if (monitorError != null) SetStatus("安全联锁已保存但监控失败", monitorError);
                 else SetStatus(string.IsNullOrWhiteSpace(configuration.EmergencyStopInputName)
                     ? "安全联锁未配置"

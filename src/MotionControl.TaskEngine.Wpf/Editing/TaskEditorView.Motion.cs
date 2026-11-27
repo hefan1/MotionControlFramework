@@ -25,9 +25,11 @@ namespace MotionControl.TaskEngine.Wpf.Editing
         private void BuildMotion()
         {
             if (_selected is MoveAxisNode move) AddMotionRow(new AxisPositionTarget { AxisName = move.AxisName, Mode = move.Mode, Target = move.Target, Profile = move.Profile }, false);
-            else if (_selected is MoveAxisGroupNode group)
+            else if (_selected is MoveAxisGroupNode || _selected is CoordinatedMoveNode)
             {
-                Details.Children.Add(TaskEditingUi.Label(this, "全部轴到位后继续，不保证直线路径或同时到达"));
+                var coordinated = _selected as CoordinatedMoveNode;
+                var group = _selected as MoveAxisGroupNode;
+                Details.Children.Add(TaskEditingUi.Label(this, coordinated == null ? "全部轴到位后继续，不保证直线路径或同时到达" : "同一控制器的直线轴沿直线移动到绝对位置"));
                 Details.Children.Add(TaskEditingUi.Button(this, "添加轴目标", AddTarget));
                 _motionTargetsGrid = new DataGrid { IsReadOnly = true, AutoGenerateColumns = false, MaxHeight = 180, MinHeight = 80, Margin = new Thickness(0, 8, 0, 6), ColumnHeaderStyle = (Style)FindResource("编辑表头") };
                 string[] headers = { "逻辑轴", "目标来源", "目标", "单位" };
@@ -36,9 +38,17 @@ namespace MotionControl.TaskEngine.Wpf.Editing
                     _motionTargetsGrid.Columns.Add(new DataGridTextColumn { Header = T(headers[i]), Binding = new Binding(paths[i]), Width = i == 2 ? new DataGridLength(1, DataGridLengthUnitType.Star) : new DataGridLength(i == 3 ? 48 : 92) });
                 _motionTargetsGrid.SelectionChanged += MotionTargetSelected;
                 Details.Children.Add(_motionTargetsGrid);
-                Details.Children.Add(TaskEditingUi.Label(this, "选中一根轴，在下方填写该轴目标和独立参数"));
-                foreach (var target in group.Targets) AddMotionRow(target, true);
+                Details.Children.Add(TaskEditingUi.Label(this, coordinated == null ? "选中一根轴，在下方填写该轴目标和独立参数" : "选中一根轴，在下方填写目标位置"));
+                if (group != null) foreach (var target in group.Targets) AddMotionRow(target, true);
+                else foreach (var target in coordinated.Targets) AddMotionRow(new AxisPositionTarget { AxisName = target.AxisName, Mode = TaskMoveMode.Absolute, Target = target.Target, Profile = coordinated.Profile }, true);
                 RefreshMotionTargets(_motionRows.FirstOrDefault());
+                if (coordinated != null)
+                {
+                    AddField("PathSpeed", "合成速度(mm/s)", TaskEditingUi.Text(coordinated.Profile?.Speed.ToString(CultureInfo.InvariantCulture)));
+                    AddField("PathAcceleration", "合成加速度(mm/s²)", TaskEditingUi.Text(coordinated.Profile?.Acceleration.ToString(CultureInfo.InvariantCulture)));
+                    AddField("PathDeceleration", "合成减速度(mm/s²)", TaskEditingUi.Text(coordinated.Profile?.Deceleration.ToString(CultureInfo.InvariantCulture)));
+                    AddTimeoutAlarmField(coordinated.TimeoutAlarmCodes);
+                }
             }
             else if (_selected is AxisCommandNode command)
             {
@@ -79,8 +89,16 @@ namespace MotionControl.TaskEngine.Wpf.Editing
             if (group)
             {
                 panel.Children.Add(row.Unit);
-                panel.Children.Add(TaskEditingUi.FieldsSideBySide(this, new[] { "速度", "加速度", "减速度" }, new FrameworkElement[] { row.Speed, row.Acceleration, row.Deceleration }));
-                panel.Children.Add(TaskEditingUi.FieldsSideBySide(this, new[] { "逻辑轴", "定位方式" }, new FrameworkElement[] { row.Axis, row.Mode }));
+                if (!(_selected is CoordinatedMoveNode))
+                {
+                    panel.Children.Add(TaskEditingUi.FieldsSideBySide(this, new[] { "速度", "加速度", "减速度" }, new FrameworkElement[] { row.Speed, row.Acceleration, row.Deceleration }));
+                    panel.Children.Add(TaskEditingUi.FieldsSideBySide(this, new[] { "逻辑轴", "定位方式" }, new FrameworkElement[] { row.Axis, row.Mode }));
+                }
+                else
+                {
+                    panel.Children.Add(TaskEditingUi.Label(this, "逻辑轴"));
+                    panel.Children.Add(row.Axis);
+                }
                 panel.Children.Add(TaskEditingUi.Label(this, "目标来源和值"));
                 panel.Children.Add(row.Value);
             }
@@ -188,6 +206,14 @@ namespace MotionControl.TaskEngine.Wpf.Editing
                 command.AxisName = ((ComboBox)_fields["Axis"]).SelectedItem as string ?? "";
                 command.Command = (TaskAxisCommand)((ComboBox)_fields["Command"]).SelectedValue;
                 command.StopMode = command.Command == TaskAxisCommand.Stop ? (AxisStopMode?)((ComboBox)_fields["Stop"]).SelectedValue : null; return;
+            }
+            if (_selected is CoordinatedMoveNode coordinated)
+            {
+                var coordinatedTargets = _motionRows.Select(row => new AxisTarget { AxisName = row.Axis.SelectedItem as string ?? "", Target = row.Value.Read() }).ToList();
+                var profile = new TaskMotionProfile { Speed = TaskEditingUi.Number((TextBox)_fields["PathSpeed"], "合成速度"), Acceleration = TaskEditingUi.Number((TextBox)_fields["PathAcceleration"], "合成加速度"), Deceleration = TaskEditingUi.Number((TextBox)_fields["PathDeceleration"], "合成减速度") };
+                var alarms = ((TaskAlarmSelector)_fields["TimeoutAlarms"]).SelectedCodes.ToList();
+                coordinated.Targets = coordinatedTargets; coordinated.Profile = profile; coordinated.TimeoutAlarmCodes = alarms;
+                return;
             }
             var targets = _motionRows.Select(row => new AxisPositionTarget { AxisName = row.Axis.SelectedItem as string ?? "", Mode = (TaskMoveMode)row.Mode.SelectedValue,
                 Target = row.Value.Read(), Profile = new TaskMotionProfile { Speed = TaskEditingUi.Number(row.Speed, "速度"), Acceleration = TaskEditingUi.Number(row.Acceleration, "加速度"), Deceleration = TaskEditingUi.Number(row.Deceleration, "减速度") } }).ToList();

@@ -109,6 +109,63 @@ namespace MotionControl.Framework.Runtime.Machine
         /// <summary>当前已安装准备配置的代次，独立于连接和控制权。</summary>
         public long PreparationConfigurationVersion { get { lock (_preparationSync) return _preparationConfigurationVersion; } }
 
+        /// <summary>读取本次准备的动作说明及配置代次，不执行准备或设备读写。</summary>
+        public IReadOnlyList<string> ReadPreparationActions(string stationId, out long configurationVersion)
+        {
+            lock (_preparationSync)
+            {
+                configurationVersion = _preparationConfigurationVersion;
+                var selected = SelectPreparations(stationId);
+                if (selected.Length == 0) throw new InvalidOperationException("当前设备未配置准备项目。");
+                var descriptions = new List<string>();
+                foreach (var item in selected)
+                {
+                    var preview = item as IPreparationActionPreview;
+                    var actions = preview?.PreparationActions;
+                    if (actions == null || actions.Count == 0 || actions.Any(string.IsNullOrWhiteSpace))
+                        throw new InvalidOperationException(item.StationName + " 未提供可核对的准备动作，请由设备工程配置。");
+                    descriptions.Add(item.StationName + "：" + string.Join("；", actions));
+                }
+                return descriptions.AsReadOnly();
+            }
+        }
+
+        /// <summary>确认前只读检查现场；提交时仍由准备命令锁内再次执行完整准入。</summary>
+        public async Task CheckPreparationBeforeConfirmationAsync(string stationId, Guid? session,
+            long preparationVersion, MachineControlOwner owner, long observationVersion, long identityVersion, CancellationToken token)
+        {
+            EnsureOperatorPermission(identityVersion, Identity.IdentityPermission.Run);
+            if (!IsConnectionSessionCurrent(session) || ControlOwner != owner || PreparationConfigurationVersion != preparationVersion
+                || observationVersion < 0 || SafetyObservationVersion != observationVersion)
+                throw new InvalidOperationException("设备准备范围或反馈已变化，请重新查看。");
+            string modeIssue = GetPanelPreparationModeIssue();
+            if (!string.IsNullOrWhiteSpace(modeIssue)) throw new InvalidOperationException(modeIssue);
+            EnsureNoPreparationInProgress("检查设备准备");
+            EnsureRecoveryTrusted();
+            lock (_preparationSync)
+                if (_preparationProductionStarted) throw new InvalidOperationException("当前生产会话已运行，请先结束并核查。");
+            EnsurePreparationOrClearanceState("当前设备状态不允许准备。");
+            if (_flowScheduler.IsRunning) throw new InvalidOperationException("生产流程尚未退出，不能准备设备。");
+            EnsureNoManualOperationsInProgress("准备设备");
+            if (!IsEmergencyStopMonitoringConfigured()) throw new InvalidOperationException("急停反馈未配置，不能准备设备。");
+            if (await _safetyStatus.ReadEmergencyStopActiveAsync(token).ConfigureAwait(false))
+                throw new InvalidOperationException("急停输入仍有效，不能准备设备。");
+            _alarmService.EnsureStopAlarmConditionsRecovered();
+            if (_alarmService.HasLatchedStopAlarm) throw new InvalidOperationException("停机报警尚未复位，不能准备设备。");
+            await EnsurePreparationAxesStoppedAsync(token, true).ConfigureAwait(false);
+            IStationPreparation[] selected;
+            lock (_preparationSync) selected = SelectPreparations(stationId);
+            if (selected.Length == 0) throw new InvalidOperationException("当前入口未配置对应的工位准备流程。");
+            foreach (var item in selected.Where(item => item.Dependencies.Count == 0))
+                await item.ValidateStartAsync(token).ConfigureAwait(false);
+            EnsureOperatorPermission(identityVersion, Identity.IdentityPermission.Run);
+            modeIssue = GetPanelPreparationModeIssue();
+            if (!string.IsNullOrWhiteSpace(modeIssue)) throw new InvalidOperationException(modeIssue);
+            if (!IsConnectionSessionCurrent(session) || ControlOwner != owner || PreparationConfigurationVersion != preparationVersion
+                || SafetyObservationVersion != observationVersion)
+                throw new InvalidOperationException("设备准备范围或反馈已变化，请重新查看。");
+        }
+
         /// <summary>在同一把准备锁中取得传递前置项与所属配置代次；顺序与准备提交一致。</summary>
         public IReadOnlyList<StationPreparationSnapshot> ReadPreparationSelection(string stationId, out long configurationVersion)
         {
@@ -188,7 +245,7 @@ namespace MotionControl.Framework.Runtime.Machine
         /// <summary>准备只接受提交时的连接周期；排队或装载配置期间重连须重新发起。</summary>
         public Task PrepareAsync(string stationId, Guid? expectedSession, CancellationToken cancellationToken)
         {
-            return PrepareCoreAsync(stationId, expectedSession, null, null, null, cancellationToken);
+            return PrepareCoreAsync(stationId, expectedSession, null, null, null, null, null, cancellationToken);
         }
 
         /// <summary>操作员提交的范围须与已确认的准备定义、入口及安全观察代次一致。</summary>
@@ -196,13 +253,31 @@ namespace MotionControl.Framework.Runtime.Machine
             MachineControlOwner expectedOwner, long expectedObservationVersion, CancellationToken cancellationToken)
         {
             return PrepareCoreAsync(stationId, expectedSession, expectedPreparationVersion, expectedOwner,
-                expectedObservationVersion, cancellationToken);
+                expectedObservationVersion, null, null, cancellationToken);
+        }
+
+        /// <summary>人工请求的准备范围和身份均绑定点击时会话，并在执行前复核。</summary>
+        public Task PrepareAsync(string stationId, Guid? expectedSession, long expectedPreparationVersion,
+            MachineControlOwner expectedOwner, long expectedObservationVersion, long identityVersion, CancellationToken cancellationToken)
+        {
+            return PrepareCoreAsync(stationId, expectedSession, expectedPreparationVersion, expectedOwner,
+                expectedObservationVersion, identityVersion, null, cancellationToken);
+        }
+
+        /// <summary>确认期间收到停止时，不得重新取得启动代次并继续准备。</summary>
+        public Task PrepareAsync(string stationId, Guid? expectedSession, long expectedPreparationVersion,
+            MachineControlOwner expectedOwner, long expectedObservationVersion, long identityVersion, long stopGeneration, CancellationToken cancellationToken)
+        {
+            return PrepareCoreAsync(stationId, expectedSession, expectedPreparationVersion, expectedOwner,
+                expectedObservationVersion, identityVersion, stopGeneration, cancellationToken);
         }
 
         /// <summary>在命令锁内复核提交上下文，再执行原有完整准备门禁。</summary>
         private async Task PrepareCoreAsync(string stationId, Guid? expectedSession, long? expectedPreparationVersion,
-            MachineControlOwner? expectedOwner, long? expectedObservationVersion, CancellationToken cancellationToken)
+            MachineControlOwner? expectedOwner, long? expectedObservationVersion, long? identityVersion, long? expectedStopGeneration, CancellationToken cancellationToken)
         {
+            long stopGeneration = expectedStopGeneration ?? CaptureProductionStartGeneration();
+            ExecuteProductionStartIfCurrent(stopGeneration, () => { });
             Task operation;
             await _commandLock.WaitAsync(cancellationToken).ConfigureAwait(false);
             try
@@ -213,6 +288,7 @@ namespace MotionControl.Framework.Runtime.Machine
                         || SafetyObservationVersion != expectedObservationVersion.Value)))
                     throw new InvalidOperationException("设备准备范围或会话已变化，请重新核对后提交回零。");
                 EnsureNoPreparationInProgress("启动另一项准备");
+                EnsureStopFeedbackReadSettled();
                 EnsureRecoveryTrusted();
                 lock (_preparationSync)
                     if (_preparationProductionStarted)
@@ -223,6 +299,8 @@ namespace MotionControl.Framework.Runtime.Machine
                 EnsureNoManualOperationsInProgress("准备设备");
                 if (!IsConnectionSessionCurrent(expectedSession))
                     throw new InvalidOperationException("控制器连接会话未确认或已变化，不能准备设备。");
+                string modeIssue = GetPanelPreparationModeIssue();
+                if (!string.IsNullOrWhiteSpace(modeIssue)) throw new InvalidOperationException(modeIssue);
                 if (!IsEmergencyStopMonitoringConfigured()) throw new InvalidOperationException("设备准备必须配置有效的急停输入。");
                 if (await UpdateEmergencyStopAlarmAsync(cancellationToken).ConfigureAwait(false))
                     throw new InvalidOperationException("急停输入仍有效，不能准备设备。");
@@ -245,6 +323,7 @@ namespace MotionControl.Framework.Runtime.Machine
                 // 预检可能等待外部条件；写标记前再次拒绝已发生的取消、状态变化和停机报警。
                 // 标记回调涉及磁盘和恢复锁，不能放入报警原子门禁；写入后仍保留原有最终门禁。
                 cancellationToken.ThrowIfCancellationRequested();
+                if (identityVersion.HasValue) EnsureOperatorPermission(identityVersion.Value, Identity.IdentityPermission.Run);
                 EnsureConnectionSessionCurrent(expectedSession, "写入设备准备标记");
                 lock (_statusLock)
                 {
@@ -263,22 +342,27 @@ namespace MotionControl.Framework.Runtime.Machine
                     // 顺序与既有状态检查一致：先持状态锁，再持报警门禁；门禁内只发布内存状态。
                     preparationGate.ExecuteWhenNoStopAlarm(() =>
                     {
-                        lock (_preparationSync)
+                        Action publish = () => ExecuteProductionStartIfCurrent(stopGeneration, () =>
                         {
-                            _preparing = true;
-                            _activePreparationIds = selected.Select(item => item.StationId).ToArray();
-                            _preparationConnectionSession = expectedSession;
-                            _preparationStopUnconfirmed = false;
-                            _preparationProductionStarted = false;
-                            _preparationCancellation = new CancellationTokenSource();
-                            _preparationCancellationTask = Task.CompletedTask;
-                            _preparationStopRequested = false;
-                            foreach (IStationPreparation item in selected)
-                                if (!_preparationStates[item.StationId].IsPrepared)
-                                    _preparationStates[item.StationId] = new StationPreparationSnapshot(item.StationId,
-                                        item.StationName, StationPreparationState.Waiting, "等待准备", "等待前序工位和条件检查。");
-                        }
-                        ApplyStateTransition(MachineRunState.Preparing, "开始设备准备");
+                            lock (_preparationSync)
+                            {
+                                _preparing = true;
+                                _activePreparationIds = selected.Select(item => item.StationId).ToArray();
+                                _preparationConnectionSession = expectedSession;
+                                _preparationStopUnconfirmed = false;
+                                _preparationProductionStarted = false;
+                                _preparationCancellation = new CancellationTokenSource();
+                                _preparationCancellationTask = Task.CompletedTask;
+                                _preparationStopRequested = false;
+                                foreach (IStationPreparation item in selected)
+                                    if (!_preparationStates[item.StationId].IsPrepared)
+                                        _preparationStates[item.StationId] = new StationPreparationSnapshot(item.StationId,
+                                            item.StationName, StationPreparationState.Waiting, "等待准备", "等待前序工位和条件检查。");
+                            }
+                            ApplyStateTransition(MachineRunState.Preparing, "开始设备准备");
+                        });
+                        if (identityVersion.HasValue) ExecuteOperatorIfCurrent(identityVersion.Value, Identity.IdentityPermission.Run, publish);
+                        else publish();
                     });
                 }
                 RaiseStatusChanged();
@@ -313,7 +397,10 @@ namespace MotionControl.Framework.Runtime.Machine
         /// <summary>停止准备并等待步骤退出及所有轴停稳；超时仍保持占用，禁止继续动作。</summary>
         public async Task StopPreparationAsync(CancellationToken cancellationToken)
         {
-            await StopPreparationAsync(cancellationToken, null).ConfigureAwait(false);
+            // 先登记停止：准备尚在预检、尚未发布 IsPreparing 时也必须撤销旧许可。
+            lock (_productionStartStopGate) { _productionStopGeneration++; _productionStopsPending++; }
+            try { await StopPreparationAsync(cancellationToken, null).ConfigureAwait(false); }
+            finally { lock (_productionStartStopGate) _productionStopsPending--; }
         }
 
         /// <summary>报警触发的停止只作用于原准备令牌，不能跨到随后开始的新准备。</summary>

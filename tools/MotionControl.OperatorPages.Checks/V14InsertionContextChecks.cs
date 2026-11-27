@@ -48,8 +48,17 @@ namespace MotionControl.OperatorPages.Checks
                     || list.Items.Cast<ListBoxItem>().Any(item => !(item.Content is Button)))
                     throw new InvalidOperationException("常用目录或直接添加卡片入口不符合原型");
                 category.SelectedValue = "全部";
-                if (list.Items.Count != 20 || list.Items.Cast<ListBoxItem>().Any(item => (string)item.Tag == "CoordinatedMove"))
-                    throw new InvalidOperationException("目录暴露未接入的步骤或丢失现有类型");
+                if (list.Items.Count != 21 || list.Items.Cast<ListBoxItem>().Count(item => (string)item.Tag == "CoordinatedMove") != 1)
+                    throw new InvalidOperationException("目录未提供直线插补配置或丢失现有步骤类型");
+                var factory = typeof(TaskEditorView).Assembly.GetType("MotionControl.TaskEngine.Wpf.Editing.TaskEditorNodes")
+                    .GetMethod("New", BindingFlags.Static | BindingFlags.NonPublic);
+                var coordinated = factory.Invoke(null, new object[] { "CoordinatedMove" }) as CoordinatedMoveNode;
+                if (coordinated == null || coordinated.Targets.Count != 2)
+                    throw new InvalidOperationException("目录不能建立直线插补草稿。");
+                var issues = new MotionControl.TaskEngine.Validation.TaskDeviceCapabilityValidator().ValidateNode("test", coordinated,
+                    MotionControl.TaskEngine.MachineDevice.MachineTaskDevice.ExecutionCapabilities);
+                if (!issues.Any(issue => issue.Field == "Capability.CoordinatedMove"))
+                    throw new InvalidOperationException("未接入的正式设备未拒绝直线插补任务。");
                 var search = (TextBox)dialog.FindName("SearchBox");
                 search.Text = "MoveAxis";
                 if (text.Text != english || list.Items.Count != 2)

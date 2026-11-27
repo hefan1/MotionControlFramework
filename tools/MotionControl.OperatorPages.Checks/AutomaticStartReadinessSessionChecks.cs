@@ -30,7 +30,8 @@ namespace MotionControl.OperatorPages.Checks
             var safety = new PendingSafety();
             var inputs = new LogicalIoEmergencyStopStatus(safety, "DI-A");
             var alarms = new MachineAlarmService();
-            var runtime = new MachineRuntime(new MotionCardGroup(new[] { card }), new[] { new IdleFlow() }, alarms, inputs);
+            var flow = new IdleFlow();
+            var runtime = new MachineRuntime(new MotionCardGroup(new[] { card }), new[] { flow }, alarms, inputs);
             var window = new MainWindow();
             ((DispatcherTimer)typeof(MainWindow).GetField("_clockTimer", Fields).GetValue(window)).Stop();
             var start = (Button)window.FindName("MachineStartButton");
@@ -41,13 +42,13 @@ namespace MotionControl.OperatorPages.Checks
                 await runtime.ResetAsync(token);
                 window.SetMachineRuntime(runtime);
                 await Refresh(window);
-                Require(start.IsEnabled, "同连接且急停明确释放时启动提示仍受阻。");
+                Require(start.IsEnabled && IsStartAllowed(window, runtime), "同连接且急停明确释放时启动提示仍受阻。");
 
                 var delayed = safety.DelayNext();
                 Task first = Refresh(window);
                 int readCount = safety.ReadCount;
                 await Refresh(window);
-                Require(!first.IsCompleted && !start.IsEnabled && readCount == safety.ReadCount, "页面重入或未知时允许启动。");
+                Require(!first.IsCompleted && start.IsEnabled && !IsStartAllowed(window, runtime) && readCount == safety.ReadCount, "页面重入、未知状态或按钮反馈不符合预期。");
                 Guid? previous = runtime.ConnectionSessionId;
                 await runtime.DisconnectAsync(token);
                 await runtime.ConnectAsync(token);
@@ -55,9 +56,9 @@ namespace MotionControl.OperatorPages.Checks
                 Require(previous != runtime.ConnectionSessionId, "内存控制器重连未改变会话。");
                 delayed.SetResult(true);
                 await first;
-                Require(!start.IsEnabled && !alarms.HasLatchedStopAlarm, "旧连接有效急停污染了新连接。");
+                Require(start.IsEnabled && !IsStartAllowed(window, runtime) && !alarms.HasLatchedStopAlarm, "旧连接有效急停污染了新连接。");
                 await Refresh(window);
-                Require(start.IsEnabled, "新连接未能重新获得自己的就绪结论。");
+                Require(start.IsEnabled && IsStartAllowed(window, runtime), "新连接未能重新获得自己的就绪结论。");
 
                 delayed = safety.DelayNext();
                 first = Refresh(window);
@@ -78,7 +79,7 @@ namespace MotionControl.OperatorPages.Checks
                 runtime.ReleaseTaskEngineControl(owner);
                 delayed.SetResult(false);
                 await first;
-                Require(!start.IsEnabled, "控制权往返后复用了旧成功读数。");
+                Require(start.IsEnabled && !IsStartAllowed(window, runtime), "控制权往返后复用了旧成功读数。");
 
                 delayed = safety.DelayNext();
                 first = Refresh(window);
@@ -86,7 +87,7 @@ namespace MotionControl.OperatorPages.Checks
                 await runtime.SaveSafetyInputConfigurationAsync(() => inputs.UpdateEmergencyStopInputName("DI-A"), token);
                 delayed.SetResult(true);
                 await first;
-                Require(!start.IsEnabled && !alarms.HasLatchedStopAlarm, "急停 DI 切换并恢复原名称后采用了旧读数。");
+                Require(start.IsEnabled && !IsStartAllowed(window, runtime) && !alarms.HasLatchedStopAlarm, "急停 DI 切换并恢复原名称后采用了旧读数。");
 
                 delayed = safety.DelayNext();
                 var manual = runtime.GetManualOperationBlockReasonAsync(token);
@@ -104,7 +105,7 @@ namespace MotionControl.OperatorPages.Checks
                 finally { delayed.TrySetResult(false); mapping.TrySetResult(true); }
                 await apply;
                 await Refresh(window);
-                Require(start.IsEnabled, "在线变更结束后未重新接受当前来源。");
+                Require(start.IsEnabled && IsStartAllowed(window, runtime), "在线变更结束后未重新接受当前来源。");
 
                 delayed = safety.DelayNext();
                 manual = runtime.GetManualOperationBlockReasonAsync(token);
@@ -130,16 +131,17 @@ namespace MotionControl.OperatorPages.Checks
                 finally { delayed.TrySetResult(true); startRead.TrySetResult(false); }
                 try { await startCommand; throw new Exception("急停锁存后启动未被禁止。"); }
                 catch (InvalidOperationException) { }
+                Require(flow.ExecutionCount == 0, "启动被急停拦截后仍执行了工位步骤。");
                 await runtime.ResetAsync(token);
 
                 delayed = safety.DelayNext();
                 first = Refresh(window);
                 delayed.SetException(new InvalidOperationException("当前急停读取失败"));
                 await first;
-                Require(!start.IsEnabled && alarms.Alarms.Any(a => a.ConditionActive), "当前会话急停读取失败未保留停机报警。");
+                Require(start.IsEnabled && !IsStartAllowed(window, runtime) && alarms.Alarms.Any(a => a.ConditionActive), "当前会话急停读取失败未保留停机报警。");
                 await runtime.ResetAsync(token);
                 await Refresh(window);
-                Require(start.IsEnabled, "复位后当前会话有效反馈没有恢复就绪提示。");
+                Require(start.IsEnabled && IsStartAllowed(window, runtime), "复位后当前会话有效反馈没有恢复就绪提示。");
 
                 delayed = safety.DelayNext();
                 first = Refresh(window);
@@ -152,7 +154,7 @@ namespace MotionControl.OperatorPages.Checks
                 Require(!string.IsNullOrWhiteSpace(await fresh) && alarms.Alarms.Any(a => a.ConditionActive), "新连接真实急停未生效。");
                 delayed.SetResult(false);
                 await first;
-                Require(alarms.Alarms.Any(a => a.ConditionActive) && !start.IsEnabled, "旧成功清除了新连接的急停条件。");
+                Require(alarms.Alarms.Any(a => a.ConditionActive) && start.IsEnabled && !IsStartAllowed(window, runtime), "旧成功清除了新连接的急停条件。");
 
                 await runtime.DisconnectAsync(token);
                 Require(!string.IsNullOrWhiteSpace(await runtime.GetAutomaticStartBlockReasonAsync(token)),
@@ -166,7 +168,7 @@ namespace MotionControl.OperatorPages.Checks
                     window.SetMachineRuntime(empty);
                     await Refresh(window);
                     Require(((string)reason.GetValue(window)).Contains("尚未配置自动工位")
-                        && !start.IsEnabled, "未配置工位显示为一直检查或允许启动。");
+                        && start.IsEnabled && !IsStartAllowed(window, empty), "未配置工位显示为一直检查或允许启动。");
                 }
                 finally { await empty.DisconnectAsync(token); }
             }
@@ -306,6 +308,14 @@ namespace MotionControl.OperatorPages.Checks
             return (Task)typeof(MainWindow).GetMethod("RefreshAutomaticStartReadinessAsync", Fields).Invoke(window, null);
         }
 
+        /// <summary>读取页面实际准入判断；按钮始终可点击，执行时仍复核这些条件。</summary>
+        private static bool IsStartAllowed(MainWindow window, MachineRuntime runtime)
+        {
+            bool known = (bool)typeof(MainWindow).GetField("_automaticStartReadinessKnown", Fields).GetValue(window);
+            string reason = (string)typeof(MainWindow).GetField("_automaticStartBlockReason", Fields).GetValue(window);
+            return runtime.State == MachineRunState.Ready && known && string.IsNullOrWhiteSpace(reason);
+        }
+
         /// <summary>报告具体失败的会话保护条件。</summary>
         private static void Require(bool valid, string description)
         {
@@ -361,12 +371,14 @@ namespace MotionControl.OperatorPages.Checks
         /// <summary>允许内存复位，明确禁止执行任何工步。</summary>
         private sealed class IdleFlow : IStationFlow
         {
+            /// <summary>记录是否错误执行工位步骤。</summary>
+            public int ExecutionCount { get; private set; }
             /// <summary>工位测试名称。</summary>
             public string StationName { get { return "就绪检查工位"; } }
             /// <summary>未执行任何工步。</summary>
             public string CurrentStepName { get { return "待机"; } }
             /// <summary>测试禁止启动工位。</summary>
-            public Task ExecuteCurrentStepAsync(CancellationToken token) { throw new InvalidOperationException("禁止执行"); }
+            public Task ExecuteCurrentStepAsync(CancellationToken token) { ExecutionCount++; throw new InvalidOperationException("禁止执行"); }
             /// <summary>只确认测试工位初始状态。</summary>
             public Task ResetAsync(CancellationToken token) { return Task.CompletedTask; }
         }

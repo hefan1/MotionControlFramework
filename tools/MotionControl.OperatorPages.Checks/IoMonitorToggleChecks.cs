@@ -25,6 +25,7 @@ namespace MotionControl.OperatorPages.Checks
             var safety = new SafeInput();
             var runtime = new MachineRuntime(new MotionCardGroup(new IMotionCard[] { card }),
                 new IStationFlow[0], new MachineAlarmService(), safety);
+            runtime.OperatorIdentity = TestIdentity.Engineer();
             runtime.ConnectAsync(CancellationToken.None).GetAwaiter().GetResult();
             try
             {

@@ -34,7 +34,9 @@ namespace MotionControl.VirtualAdapter.Checks
             try
             {
                 // 只通过现有软件控制器 API 检查运动语义，不创建内存假轴。
-                if (args.Length == 2 && args[0] == "--controller-api")
+                if (args.Length == 2 && args[0] == "--coordinated")
+                    CheckCoordinatedAsync(int.Parse(args[1])).GetAwaiter().GetResult();
+                else if (args.Length == 2 && args[0] == "--controller-api")
                 {
                     int port = int.Parse(args[1]);
                     RunControllerApi(port);
@@ -42,6 +44,8 @@ namespace MotionControl.VirtualAdapter.Checks
                     CheckTaskCommandOperationsAsync(port).GetAwaiter().GetResult();
                     CheckRuntimeTransitionsAsync(port).GetAwaiter().GetResult();
                 }
+                else if (args.Length == 2 && args[0] == "--panel-alarm")
+                    CheckPanelAlarmAsync(int.Parse(args[1])).GetAwaiter().GetResult();
                 else if (args.Length == 2 && args[0] == "--runtime-transitions")
                     CheckRuntimeTransitionsAsync(int.Parse(args[1])).GetAwaiter().GetResult();
                 else if (args.Length == 3 && args[0] == "--multi-controller-api")

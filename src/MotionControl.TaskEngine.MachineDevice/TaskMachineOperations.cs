@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using MotionControl.Framework.Runtime.Machine;
+using MotionControl.Framework.Runtime.Identity;
 using MotionControl.TaskEngine.Machine;
 
 namespace MotionControl.TaskEngine.MachineDevice
@@ -51,7 +52,15 @@ namespace MotionControl.TaskEngine.MachineDevice
         }
 
         /// <summary>按原顺序校验任务条件、复位 Runtime、复位工步；每个异步阶段返回后复核原身份。</summary>
-        public async Task ResetAsync(bool confirmedStoppedProduction = false)
+        public Task ResetAsync(bool confirmedStoppedProduction = false)
+        { return ResetCoreAsync(confirmedStoppedProduction, null); }
+
+        /// <summary>人工任务复位在各个设备复位下发前保留并复核点击时身份。</summary>
+        public Task ResetAsync(bool confirmedStoppedProduction, long identityVersion)
+        { return ResetCoreAsync(confirmedStoppedProduction, identityVersion); }
+
+        /// <summary>执行原会话的复位序列，身份失效时保留已发生动作的故障证据。</summary>
+        private async Task ResetCoreAsync(bool confirmedStoppedProduction, long? identityVersion)
         {
             EnterCommand();
             try
@@ -60,8 +69,13 @@ namespace MotionControl.TaskEngine.MachineDevice
                 await _machine.ValidateResetPrerequisitesAsync().ConfigureAwait(false);
                 EnsureCurrent();
                 if (_runtime.State != MachineRunState.Ready)
-                    await _runtime.ResetAsync(CancellationToken.None, confirmedStoppedProduction).ConfigureAwait(false);
+                {
+                    if (identityVersion.HasValue)
+                        await _runtime.ResetAsync(CancellationToken.None, confirmedStoppedProduction, identityVersion.Value).ConfigureAwait(false);
+                    else await _runtime.ResetAsync(CancellationToken.None, confirmedStoppedProduction).ConfigureAwait(false);
+                }
                 EnsureCurrent();
+                if (identityVersion.HasValue) _runtime.EnsureOperatorPermission(identityVersion.Value, IdentityPermission.Run);
                 await _machine.ResetAsync().ConfigureAwait(false);
                 EnsureCurrent();
             }
@@ -71,22 +85,31 @@ namespace MotionControl.TaskEngine.MachineDevice
         /// <summary>先建立原连接的整机安全许可，再启动任务；后续失败须尝试暂停原任务并锁存故障。</summary>
         public Task StartAsync()
         {
-            return StartCoreAsync(false);
+            return StartCoreAsync(false, null);
         }
+
+        /// <summary>人工启动须在最终任务许可发布前复核原身份。</summary>
+        public Task StartAsync(long identityVersion) { return StartCoreAsync(false, identityVersion); }
 
         /// <summary>使用正式启动准入建立单步会话，各工位随后等待自己的执行许可。</summary>
         public Task StartStepDebugAsync()
         {
-            return StartCoreAsync(true);
+            return StartCoreAsync(true, null);
         }
 
+        /// <summary>人工进入单步模式须复核原调试身份。</summary>
+        public Task StartStepDebugAsync(long identityVersion) { return StartCoreAsync(true, identityVersion); }
+
         /// <summary>两种启动方式共用连接、准备、急停监控与失败收尾。</summary>
-        private async Task StartCoreAsync(bool stepDebug)
+        private async Task StartCoreAsync(bool stepDebug, long? identityVersion)
         {
+            long stopGeneration = _runtime.CaptureProductionStartGeneration();
             EnterCommand();
             try
             {
                 EnsureCurrent();
+                string modeIssue = stepDebug ? _runtime.GetPanelDebugModeIssue() : _runtime.GetPanelStartModeIssue(identityVersion.HasValue);
+                if (modeIssue != null) throw new InvalidOperationException(modeIssue);
                 var snapshot = _machine.GetSnapshot();
                 if (snapshot.HasStarted && snapshot.IsStepDebug != stepDebug)
                     throw new InvalidOperationException("当前任务会话已固定执行模式。请在原模式继续，或停止、核查并重新读取任务。");
@@ -95,15 +118,27 @@ namespace MotionControl.TaskEngine.MachineDevice
                     await Task.Run(() => _machine.ValidateStepDebugStartPrerequisites()).ConfigureAwait(false);
                     EnsureCurrent();
                 }
-                await _runtime.BeginTaskEngineRunAsync(_connection, _device, CancellationToken.None).ConfigureAwait(false);
+                await _runtime.BeginTaskEngineRunAsync(_connection, _device, stopGeneration, stepDebug, CancellationToken.None).ConfigureAwait(false);
                 bool taskStartAttempted = false;
                 try
                 {
                     EnsureCurrent();
-                    // 调用开始后即按可能部分启动处理，不能漏掉失败收尾。
-                    taskStartAttempted = true;
-                    if (stepDebug) _machine.StartStepDebug();
-                    else _machine.Start();
+                    Action<Action> guard = publish =>
+                    {
+                        Action guardedPublish = () => _runtime.ExecuteProductionStartIfCurrent(stopGeneration, () =>
+                        {
+                            string issue = stepDebug ? _runtime.GetPanelDebugModeIssue() : _runtime.GetPanelStartModeIssue(identityVersion.HasValue);
+                            if (issue != null) throw new InvalidOperationException(issue);
+                            // 最终门禁已通过，回调可能部分启动，失败时必须尝试暂停。
+                            taskStartAttempted = true;
+                            publish();
+                        });
+                        if (identityVersion.HasValue) _runtime.ExecuteOperatorIfCurrent(identityVersion.Value,
+                            stepDebug ? IdentityPermission.FlowDebug : IdentityPermission.Run, guardedPublish);
+                        else guardedPublish();
+                    };
+                    if (stepDebug) _machine.StartStepDebug(guard);
+                    else _machine.Start(guard);
                     _runtime.ConfirmTaskEngineProductionStarted();
                     EnsureCurrent();
                 }
@@ -126,11 +161,19 @@ namespace MotionControl.TaskEngine.MachineDevice
         /// <summary>仅在原连接仍持权且整机运行许可有效时提交当前工位的单步许可。</summary>
         public Task ReleaseDebugStepAsync(string stationId, string stepId)
         {
-            return Task.Run(() => ReleaseDebugStep(stationId, stepId));
+            long stopGeneration = _runtime.CaptureProductionStartGeneration();
+            return Task.Run(() => ReleaseDebugStep(stationId, stepId, null, stopGeneration));
+        }
+
+        /// <summary>单步等待工作线程后复核点击时身份。</summary>
+        public Task ReleaseDebugStepAsync(string stationId, string stepId, long identityVersion)
+        {
+            long stopGeneration = _runtime.CaptureProductionStartGeneration();
+            return Task.Run(() => ReleaseDebugStep(stationId, stepId, identityVersion, stopGeneration));
         }
 
         /// <summary>在后台提交，不占用界面线程等待控制器反馈。</summary>
-        private void ReleaseDebugStep(string stationId, string stepId)
+        private void ReleaseDebugStep(string stationId, string stepId, long? identityVersion, long stopGeneration)
         {
             EnterCommand();
             try
@@ -140,7 +183,12 @@ namespace MotionControl.TaskEngine.MachineDevice
                     || _runtime.IsPreparing || _runtime.ProductionStopReviewRequired
                     || !string.IsNullOrWhiteSpace(_runtime.RecoveryBlockReason))
                     throw new InvalidOperationException("整机运行许可已失效，不能执行单步；请查看当前整机状态。");
-                _machine.ReleaseDebugStep(stationId, stepId);
+                _machine.ReleaseDebugStep(stationId, stepId, publish =>
+                {
+                    Action guardedPublish = () => _runtime.ExecuteProductionStartIfCurrent(stopGeneration, publish);
+                    if (identityVersion.HasValue) _runtime.ExecuteOperatorIfCurrent(identityVersion.Value, IdentityPermission.FlowDebug, guardedPublish);
+                    else guardedPublish();
+                });
             }
             finally { _commandGate.Release(); }
         }

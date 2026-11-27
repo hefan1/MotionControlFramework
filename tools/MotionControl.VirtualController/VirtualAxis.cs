@@ -21,6 +21,8 @@ namespace MotionControl.VirtualController
         private bool _servo;
         /// <summary>当前是否正执行有限行程运动。</summary>
         private bool _positioning;
+        /// <summary>轴由共享时钟的插补组更新，不允许单轴时钟重复推进。</summary>
+        private bool _groupControlled;
         /// <summary>当前有限行程是否为回零。</summary>
         private bool _homing;
         /// <summary>自进程启动后是否成功回零。</summary>
@@ -152,6 +154,7 @@ namespace MotionControl.VirtualController
         /// <summary>根据经过时间计算位置，防止跨越目标点。</summary>
         private void Update()
         {
+            if (_groupControlled) return;
             double now = _clock.Elapsed.TotalSeconds;
             if (_velocity != 0)
             {
@@ -171,6 +174,42 @@ namespace MotionControl.VirtualController
                 else _position = next;
             }
             _lastSeconds = now;
+        }
+
+        /// <summary>检查插补启动条件并返回逻辑坐标。</summary>
+        public double PrepareGroup(double target)
+        {
+            EnsureCanStart();
+            if (_sensorRule != null) throw new NotSupportedException("插补暂不支持带硬限位传感器模型的轴，已拒绝运动。");
+            if (!_homed) throw new InvalidOperationException("轴未回零，不能插补。");
+            if (double.IsNaN(target) || double.IsInfinity(target)) throw new ArgumentOutOfRangeException(nameof(target));
+            CheckSensorDirection(target + _coordinateOffset - _position);
+            return _position - _coordinateOffset;
+        }
+
+        /// <summary>由组统一时钟设置位置，发生限位时返回 false。</summary>
+        public bool SetGroupPosition(double position, double target, double velocity, bool finished)
+        {
+            double physical = position + _coordinateOffset;
+            _groupControlled = true;
+            _target = target + _coordinateOffset;
+            _positioning = !finished;
+            _velocity = velocity;
+            if (_sensorRule != null && HandleSensorMotion(physical)) return false;
+            _position = physical;
+            if (finished) { _velocity = 0; _positioning = false; _groupControlled = false; }
+            _lastSeconds = _clock.Elapsed.TotalSeconds;
+            return !_alarm;
+        }
+
+        /// <summary>停止组内该轴并恢复单轴时钟。</summary>
+        public void EndGroup()
+        {
+            _groupControlled = false;
+            _velocity = 0;
+            _positioning = false;
+            _target = _position;
+            _lastSeconds = _clock.Elapsed.TotalSeconds;
         }
     }
 }

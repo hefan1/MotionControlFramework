@@ -14,13 +14,17 @@ namespace MotionControl.TaskEngine.Device
         /// <summary>是否支持资源范围的进入和退出条件，不表示持续硬件安全监控。</summary>
         public bool SupportsInterlockConditions { get; private set; }
 
+        /// <summary>设备明确接入了插补命令和安全收尾。</summary>
+        public bool SupportsCoordinatedMotion { get; private set; }
+
         /// <summary>由 Host 装配代码或设备实现声明当前实际能力，不读取用户可修改的支持开关。</summary>
-        public TaskDeviceCapabilities(string backendName, bool supportsAxisGroupMove, bool supportsInterlockConditions)
+        public TaskDeviceCapabilities(string backendName, bool supportsAxisGroupMove, bool supportsInterlockConditions, bool supportsCoordinatedMotion = false)
         {
             if (string.IsNullOrWhiteSpace(backendName)) throw new ArgumentException("任务能力来源不能为空。", nameof(backendName));
             BackendName = backendName;
             SupportsAxisGroupMove = supportsAxisGroupMove;
             SupportsInterlockConditions = supportsInterlockConditions;
+            SupportsCoordinatedMotion = supportsCoordinatedMotion;
         }
 
         /// <summary>读取设备明确实现的可选能力；旧设备没有声明时保守报告不支持。</summary>
@@ -29,9 +33,11 @@ namespace MotionControl.TaskEngine.Device
             if (device == null) throw new ArgumentNullException(nameof(device));
             var group = device as ITaskAxisGroupSupport;
             var interlock = device as ITaskInterlockSupport;
+            var coordinated = device as ITaskCoordinatedMotion;
             return new TaskDeviceCapabilities(device.GetType().Name,
                 group != null && group.SupportsAxisGroupMove,
-                interlock != null && interlock.SupportsInterlockConditions);
+                interlock != null && interlock.SupportsInterlockConditions,
+                coordinated != null && coordinated.SupportsCoordinatedMotion);
         }
     }
 }

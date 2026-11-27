@@ -90,8 +90,11 @@ namespace MotionControl.TaskEngine.Machine
             StartCore(false);
         }
 
+        /// <summary>调用方在最终内存启动许可提交时施加自己的并发门禁。</summary>
+        public void Start(Action<Action> publishGuard) { StartCore(false, null, publishGuard); }
+
         /// <summary>普通启动和单步调试使用相同的准备、收尾和报警准入。</summary>
-        private void StartCore(bool stepDebug, StepDebugResumeCheck debugResume = null)
+        private void StartCore(bool stepDebug, StepDebugResumeCheck debugResume = null, Action<Action> publishGuard = null)
         {
             lock (_sync)
             {
@@ -106,8 +109,8 @@ namespace MotionControl.TaskEngine.Machine
                 // 只在报警服务锁内提交内存许可，不访问设备或等待后台任务。
                 startGate.ExecuteWhenNoStopAlarm(() =>
                 {
-                    _isStepDebug = stepDebug;
-                    CommitStart();
+                    Action publish = () => { _isStepDebug = stepDebug; CommitStart(); };
+                    if (publishGuard == null) publish(); else publishGuard(publish);
                 });
             }
         }

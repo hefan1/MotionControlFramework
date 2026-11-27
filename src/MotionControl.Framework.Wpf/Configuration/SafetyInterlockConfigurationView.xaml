@@ -46,6 +46,20 @@
                         <TextBlock Text="{DynamicResource 整机操作按钮输入}" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,12"/>
 
                     <Border Background="White" BorderBrush="#D9E0E8" BorderThickness="1" CornerRadius="4" Padding="12" Margin="0,0,0,8">
+                        <StackPanel>
+                            <TextBlock Text="{DynamicResource 模式来源}" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                            <ComboBox SelectedValue="{Binding ModeSource, Mode=TwoWay}" SelectedValuePath="Tag" Style="{StaticResource SafetyInterlockComboBox}">
+                                <ComboBoxItem Content="{DynamicResource 模式未配置}" Tag="none"/><ComboBoxItem Content="{DynamicResource 模式屏幕选择}" Tag="screen"/><ComboBoxItem Content="{DynamicResource 模式实体旋钮未接入}" Tag="selector"/>
+                            </ComboBox>
+                            <TextBlock Text="{DynamicResource 模式旋钮保护提示}" TextWrapping="Wrap" Foreground="#765515" Margin="0,6,0,8"/>
+                            <TextBlock Text="{DynamicResource 启动来源}" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                            <ComboBox SelectedValue="{Binding StartSource, Mode=TwoWay}" SelectedValuePath="Tag" Style="{StaticResource SafetyInterlockComboBox}">
+                                <ComboBoxItem Content="{DynamicResource 启动来源屏幕或机台}" Tag="both"/><ComboBoxItem Content="{DynamicResource 启动来源仅机台}" Tag="field"/>
+                            </ComboBox>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Background="White" BorderBrush="#D9E0E8" BorderThickness="1" CornerRadius="4" Padding="12" Margin="0,0,0,8">
                         <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
                             <StackPanel Margin="0,0,16,0">
                                 <TextBlock x:Name="StartInputLabel" Text="{DynamicResource 现场启动按钮}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,8"/>

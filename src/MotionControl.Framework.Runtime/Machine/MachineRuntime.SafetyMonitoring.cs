@@ -59,7 +59,7 @@ namespace MotionControl.Framework.Runtime.Machine
                                 : IsStationReadinessCurrent(readinessSession, observationVersion.Value);
                             if (!valid) throw new InvalidOperationException(ReadinessContextChanged);
                         }
-                        _alarmService.ReportCondition(EmergencyStopAlarm, "整机急停输入", active, message);
+                        _alarmService.ReportCondition(EmergencyStopAlarm, EmergencyStopInputSource, active, message);
                     }
                 }
                 finally
@@ -73,12 +73,12 @@ namespace MotionControl.Framework.Runtime.Machine
                 {
                     if (_connectionSessionId != resetSession)
                         throw new InvalidOperationException("控制器连接会话已变化，不能提交整机复位的急停反馈。");
-                    _alarmService.ReportCondition(EmergencyStopAlarm, "整机急停输入", active, message);
+                    _alarmService.ReportCondition(EmergencyStopAlarm, EmergencyStopInputSource, active, message);
                 }
             }
             else
             {
-                _alarmService.ReportCondition(EmergencyStopAlarm, "整机急停输入", active, message);
+                _alarmService.ReportCondition(EmergencyStopAlarm, EmergencyStopInputSource, active, message);
             }
             if (failure != null) throw new InvalidOperationException("已配置的急停 DI 状态读取失败，软件联锁已禁止动作。", failure);
             return active;
@@ -121,7 +121,7 @@ namespace MotionControl.Framework.Runtime.Machine
                             .ConfigureAwait(false);
                         _alarmService.ReportCondition(
                             EmergencyStopAlarm,
-                            "整机急停输入",
+                            EmergencyStopInputSource,
                             active,
                             active ? "运行期间检测到急停输入有效。" : "急停输入已恢复。");
                         if (active)
@@ -137,7 +137,7 @@ namespace MotionControl.Framework.Runtime.Machine
                     {
                         _alarmService.ReportCondition(
                             EmergencyStopAlarm,
-                            "整机急停输入",
+                            EmergencyStopInputSource,
                             true,
                             "运行期间已配置的急停 DI 被移除、映射无效或读取失败，按软件联锁配置停机。原因：" + readError.Message);
                         return;

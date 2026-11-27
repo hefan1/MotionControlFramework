@@ -18,6 +18,7 @@ namespace MotionControl.OperatorPages.Checks
             {
                 var page = new TaskConfigurationView(files.Configuration, "TaskEditorPreview", () => "测试更新拦截",
                     () => "等待复位", () => new[] { "真实工位甲" }, () => null);
+                page.OperatorIdentity = TestIdentity.Engineer();
                 var list = page.FindName("StationListCard") as FrameworkElement;
                 var detail = page.FindName("StationSettingsCard") as FrameworkElement;
                 Require(list != null && detail != null, "工位安排缺少列表或选中工位设置区域。");
@@ -133,6 +134,7 @@ namespace MotionControl.OperatorPages.Checks
             {
                 var page = new TaskConfigurationView(files.Configuration, "TaskEditorPreview", () => null,
                     () => "等待复位", () => new[] { new string('工', 1000) }, () => new string('拦', 300));
+                page.OperatorIdentity = TestIdentity.Engineer();
                 ((Expander)page.FindName("SourceDetailsExpander")).IsExpanded = true;
                 ((Expander)page.FindName("RuntimeDetailsExpander")).IsExpanded = true;
                 var scroll = (ScrollViewer)page.FindName("ConfigurationStatusScroll");

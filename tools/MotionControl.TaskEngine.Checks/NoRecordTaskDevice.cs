@@ -12,7 +12,7 @@ using MotionControl.TaskEngine.Resources;
 namespace MotionControl.TaskEngine.Checks
 {
     /// <summary>只转发任务必需设备能力，不实现逐件记录接口，用于验证记录可选。</summary>
-    internal sealed class NoRecordTaskDevice : ITaskDevice, ITaskInterlockSupport
+    internal class NoRecordTaskDevice : ITaskDevice, ITaskInterlockSupport
     {
         /// <summary>实际提供内存运动和 IO 的设备。</summary>
         private readonly InMemoryTaskDevice _device;

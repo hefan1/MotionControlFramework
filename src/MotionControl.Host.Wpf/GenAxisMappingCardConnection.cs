@@ -14,7 +14,7 @@ using MotionControl.Framework.Wpf.Configuration;
 namespace MotionControl.Host.Wpf
 {
     /// <summary>按设备工程显式映射组装固高 GEN EtherCAT 控制卡。</summary>
-    public sealed class GenAxisMappingCardConnection : IMotionCardHostConnection
+    public sealed class GenAxisMappingCardConnection : IMotionCardHostConnection, IOperatorCheckedControllerConnection
     {
         /// <summary>本连接器选择的 SDK 家族，不代表已经验证厂商卡型。</summary>
         private static readonly IReadOnlyList<MotionCardSelectionOption> CardOptions =
@@ -79,18 +79,22 @@ namespace MotionControl.Host.Wpf
         }
 
         /// <summary>在工程配置门禁和连接门禁下装载并连接卡。</summary>
-        public async Task ConnectAsync(MotionCardSettingsDocument settings, CancellationToken cancellationToken)
+        public Task ConnectAsync(MotionCardSettingsDocument settings, CancellationToken cancellationToken)
+        { return ConnectAsync(settings, null, cancellationToken); }
+
+        /// <summary>连接门和配置检查后复核人工请求身份。</summary>
+        public async Task ConnectAsync(MotionCardSettingsDocument settings, Action checkOperator, CancellationToken cancellationToken)
         {
             using (await HostProjectOperationGate.EnterConnectAsync(store, machineId, cancellationToken).ConfigureAwait(false))
             {
                 await lifecycleGate.WaitAsync(cancellationToken).ConfigureAwait(false);
-                try { await ConnectCoreAsync(settings, cancellationToken).ConfigureAwait(false); }
+                try { await ConnectCoreAsync(settings, cancellationToken, false, checkOperator).ConfigureAwait(false); }
                 finally { lifecycleGate.Release(); }
             }
         }
 
         /// <summary>校验配置并连接；失败时保留未清理的原会话。</summary>
-        private async Task ConnectCoreAsync(MotionCardSettingsDocument settings, CancellationToken cancellationToken, bool validateOnly = false)
+        private async Task ConnectCoreAsync(MotionCardSettingsDocument settings, CancellationToken cancellationToken, bool validateOnly = false, Action checkOperator = null)
         {
             if (settings == null) throw new ArgumentNullException(nameof(settings));
             if (card != null)
@@ -217,6 +221,7 @@ namespace MotionControl.Host.Wpf
             var candidate = new GenMotionCard(selection.ControllerId, config.Channel.Value, config.Parameter.Value,
                 config.Core.Value, genAxes, genInputs, genOutputs);
             if (validateOnly) return;
+            checkOperator?.Invoke();
             card = candidate;
             try
             {

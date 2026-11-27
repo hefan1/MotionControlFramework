@@ -60,7 +60,7 @@ namespace MotionControl.TaskEngine.Wpf.Views
             RecordNote.Text = diagnostic == null ? T("尚无执行采样") : T("最后执行采样") + " "
                 + diagnostic.CapturedAtUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss")
                 + ((row.Snapshot.State == TaskNodeState.Completed || row.Snapshot.State == TaskNodeState.Cancelled) ? " · " + T("历史记录") : string.Empty);
-            bool motion = node is MoveAxisNode || node is MoveAxisGroupNode;
+            bool motion = node is MoveAxisNode || node is MoveAxisGroupNode || node is CoordinatedMoveNode;
             ItemColumn.Header = T(motion ? "轴" : "项目");
             ExpectedColumn.Header = T(motion ? "接受的终点" : "目标或期望");
             ActualColumn.Header = T(motion ? "采样位置" : "采样值");
@@ -244,7 +244,7 @@ namespace MotionControl.TaskEngine.Wpf.Views
                 case "WaitInput": return T("等待输入"); case "WaitOutput": return T("等待读回输出"); case "ReadInput": return T("读取输入到变量"); case "ReadInputWord": return T("读取锁存编码"); case "WaitAxisPosition": return T("等待轴到位"); case "WaitExclusiveInputs": return T("等待互斥输入"); case "WaitCondition": return T("等待条件");
                 case "WriteRecord": return T("保存记录"); case "SetOutput": return T("设置输出"); case "SetVariable": return T("变量赋值");
                 case "MoveAxis": return T("单轴定位"); case "MoveAxisGroup": return T("多轴分别定位");
-                case "AxisCommand": return T("轴命令"); case "CoordinatedMove": return T("协调插补未接入");
+                case "AxisCommand": return T("轴命令"); case "CoordinatedMove": return T("多轴直线插补");
                 default: return node.Kind;
             }
         }

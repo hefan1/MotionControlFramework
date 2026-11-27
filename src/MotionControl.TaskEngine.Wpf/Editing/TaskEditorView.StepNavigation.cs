@@ -97,6 +97,8 @@ namespace MotionControl.TaskEngine.Wpf.Editing
             }
             else if (node is MoveAxisGroupNode group && group.Targets != null)
                 reference = string.Join(" / ", group.Targets.Where(target => target != null).Select(target => target.AxisName));
+            else if (node is CoordinatedMoveNode coordinated && coordinated.Targets != null)
+                reference = string.Join(" / ", coordinated.Targets.Where(target => target != null).Select(target => target.AxisName));
             else if (node is AxisCommandNode axis) reference = axis.AxisName;
             else if (node is WaitAxisPositionNode position) reference = position.AxisName;
             else if (node is WaitInputNode input) reference = SignalStepTarget(input.InputName, input.Expected);

@@ -23,6 +23,10 @@ namespace MotionControl.TaskEngine.Machine
             StartCore(true, ReadStepDebugResumeCheck());
         }
 
+        /// <summary>先完成调试交接采样，再在最终许可提交时进入调用方并发门禁。</summary>
+        public void StartStepDebug(Action<Action> publishGuard)
+        { StartCore(true, ReadStepDebugResumeCheck(), publishGuard); }
+
         /// <summary>正式 Host 在 Runtime 进入运行状态之前检查是否仍可继续原调试步骤。</summary>
         public void ValidateStepDebugStartPrerequisites()
         {
@@ -56,6 +60,10 @@ namespace MotionControl.TaskEngine.Machine
 
         /// <summary>授权指定工位当前实际等待的一个步骤，无缓冲队列；动作完成和等待原因通过快照观察。</summary>
         public void ReleaseDebugStep(string stationId, string expectedStepId)
+        { ReleaseDebugStep(stationId, expectedStepId, null); }
+
+        /// <summary>在最终步骤许可处复核外部停止代次和人工会话。</summary>
+        public void ReleaseDebugStep(string stationId, string expectedStepId, Action<Action> publishGuard)
         {
             StationExecutionControl station;
             lock (_sync)
@@ -75,10 +83,14 @@ namespace MotionControl.TaskEngine.Machine
                     throw new InvalidOperationException("报警服务无法核对步骤执行许可。");
                 startGate.ExecuteWhenNoStopAlarm(() =>
                 {
-                    station.PendingDebugStep = null;
-                    station.AuthorizedDebugRun = station.CurrentRun;
-                    station.Detail = "已授权执行：" + pending.NodeName;
-                    pending.Release.TrySetResult(true);
+                    Action publish = () =>
+                    {
+                        station.PendingDebugStep = null;
+                        station.AuthorizedDebugRun = station.CurrentRun;
+                        station.Detail = "已授权执行：" + pending.NodeName;
+                        pending.Release.TrySetResult(true);
+                    };
+                    if (publishGuard == null) publish(); else publishGuard(publish);
                 });
             }
         }

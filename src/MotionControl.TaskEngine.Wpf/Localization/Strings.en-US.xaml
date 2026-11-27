@@ -287,4 +287,11 @@
  <sys:String x:Key="任务监控.原始等待说明">Original wait description</sys:String>
  <sys:String x:Key="任务监控.原始失败原因">Original failure reason</sys:String>
  <sys:String x:Key="任务监控.等待单步许可">Waiting for step permit</sys:String>
+ <sys:String x:Key="任务监控.多轴直线插补">Coordinated linear move</sys:String>
+ <sys:String x:Key="任务监控.沿直线到达所有轴目标">Reach all axis targets along a straight path</sys:String>
+ <sys:String x:Key="任务监控.合成速度">Path speed</sys:String>
+ <sys:String x:Key="任务监控.合成加减速度">Path acceleration / deceleration</sys:String>
+ <sys:String x:Key="任务监控.暂停中，等待动作停止确认">Pausing; waiting for motion stop confirmation</sys:String>
+ <sys:String x:Key="任务监控.暂停失败，停止状态未确认">Pause failed; stop state is unconfirmed</sys:String>
+ <sys:String x:Key="任务监控.停止中，等待动作收尾">Stopping; waiting for motion cleanup</sys:String>
 </ResourceDictionary>

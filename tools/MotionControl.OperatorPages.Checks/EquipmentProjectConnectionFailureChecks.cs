@@ -23,7 +23,10 @@ namespace MotionControl.OperatorPages.Checks
             var app = (App)FormatterServices.GetUninitializedObject(typeof(App));
             var connection = new ProbeConnection();
             SetField(app, "_cardConnection", connection);
-            SetField(app, "_mainWindow", FormatterServices.GetUninitializedObject(typeof(MainWindow)));
+            var window = (MainWindow)FormatterServices.GetUninitializedObject(typeof(MainWindow));
+            // 测试人工连接时先建立隔离工程师身份，继续检查连接已存在但 Runtime 初始化失败的真实分支。
+            SetField(window, "<IdentityService>k__BackingField", TestIdentity.Engineer());
+            SetField(app, "_mainWindow", window);
             SetField(app, "_configurationStore", new MachineConfigurationStore(Path.Combine(Path.GetTempPath(), "ConnectionFailureCheck-" + Guid.NewGuid().ToString("N"))));
             ExpectFailure(() => ((Task)typeof(App).GetMethod("ConnectEquipmentProjectControllerAsync", BindingFlags.Instance | BindingFlags.NonPublic)
                 .Invoke(app, null)).GetAwaiter().GetResult(), "运行时");

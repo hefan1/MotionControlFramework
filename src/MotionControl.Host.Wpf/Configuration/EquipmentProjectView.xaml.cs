@@ -8,12 +8,15 @@ using System.Windows.Media;
 using Microsoft.Win32;
 using MotionControl.EquipmentProjects;
 using MotionControl.Framework.Runtime.Configuration;
+using MotionControl.Framework.Runtime.Identity;
 
 namespace MotionControl.Host.Wpf.Configuration
 {
     /// <summary>当前设备的工程创建、控制器连接、配置导入导出及备份查看页面。</summary>
     public partial class EquipmentProjectView : UserControl
     {
+        /// <summary>Host 注入的本机身份，不跟随设备工程切换。</summary>
+        public LocalIdentityService OperatorIdentity { get; set; }
         /// <summary>负责导入导出及文件一致性校验的单机工程服务。</summary>
         private readonly MachineProjectPackageService _service;
         /// <summary>可选的当前设备持久历史，不提供时保留未接入状态。</summary>
@@ -192,7 +195,7 @@ namespace MotionControl.Host.Wpf.Configuration
         /// <summary>选择目标路径并在后台导出已保存的工程配置。</summary>
         private async void Export_Click(object sender, RoutedEventArgs e)
         {
-            if (_busy || _restartRequired) return;
+            if (!CanBeginProjectAction()) return;
             var picker = new SaveFileDialog { Filter = T("设备工程包|*.mcpkg.json|JSON 文件|*.json|所有文件|*.*", "Equipment project|*.mcpkg.json|JSON files|*.json|All files|*.*"),
                 DefaultExt = ".mcpkg.json", AddExtension = true, FileName = "Machine01.mcpkg.json" };
             if (picker.ShowDialog(Window.GetWindow(this)) != true) return;
@@ -211,7 +214,10 @@ namespace MotionControl.Host.Wpf.Configuration
         /// <summary>将已导出的正式工程包登记为独立设备，再请求正常关闭并打开新工程。</summary>
         private async void Import_Click(object sender, RoutedEventArgs e)
         {
-            if (_busy || _restartRequired) return;
+            if (!CanBeginProjectAction()) return;
+            long identityVersion;
+            try { identityVersion = OperatorPermissionCheck.Capture(OperatorIdentity, IdentityPermission.Configure); }
+            catch (Exception error) { ShowStatus(error.Message, true); return; }
             if (_openProject == null || _createImportedProjectService == null)
             {
                 ShowStatus(T("当前未接入独立设备导入入口。", "The independent equipment import service is unavailable."), true);
@@ -227,14 +233,15 @@ namespace MotionControl.Host.Wpf.Configuration
             {
                 using (await _acquireApplyGate())
                 {
+                    OperatorPermissionCheck.Ensure(OperatorIdentity, identityVersion, IdentityPermission.Configure);
                     blocked = _getApplyBlockedReason(false);
                     if (!string.IsNullOrWhiteSpace(blocked)) throw new InvalidOperationException(blocked);
                     string projectsDirectory = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                         "MotionControlFramework", "EquipmentProjects");
                     System.IO.Directory.CreateDirectory(projectsDirectory);
-                    imported = await Task.Run(() => new MachineProjectCreationService().Import(picker.FileName,
+                    imported = await Task.Run(() => { OperatorPermissionCheck.Ensure(OperatorIdentity, identityVersion, IdentityPermission.Configure); return new MachineProjectCreationService().Import(picker.FileName,
                         projectsDirectory, _createImportedProjectService,
-                        destination => Dispatcher.Invoke(() => _validateProjectDestination(destination))));
+                        destination => Dispatcher.Invoke(() => _validateProjectDestination(destination))); });
                     _createdProjectFile = imported.ProjectFilePath;
                     CreatedProjectPanel.Visibility = Visibility.Visible;
                     CreatedProjectSummary.Text = T("设备工程已导入：", "Equipment project imported: ") + imported.MachineName;
@@ -247,7 +254,7 @@ namespace MotionControl.Host.Wpf.Configuration
                 ShowStatus(T("导入设备失败：", "Equipment import failed: ") + error.Message, true);
             }
             finally { _busy = false; UpdateButtons(); }
-            if (imported != null && IsVisible) OpenProjectFile(imported.ProjectFilePath, true);
+            if (imported != null && IsVisible) OpenProjectFile(imported.ProjectFilePath, true, identityVersion);
         }
 
         /// <summary>显示服务返回的工程差异；选择未变化时也刷新文件说明语言，不向文件写入内容。</summary>
@@ -342,7 +349,7 @@ namespace MotionControl.Host.Wpf.Configuration
         /// <summary>只读列出本设备导入前的备份，不自动还原配置。</summary>
         private async void Backups_Click(object sender, RoutedEventArgs e)
         {
-            if (_busy || _restartRequired) return;
+            if (!CanBeginProjectAction()) return;
             _busy = true; UpdateButtons();
             try
             {
@@ -359,7 +366,11 @@ namespace MotionControl.Host.Wpf.Configuration
         /// <summary>在控制器已断开且状态可信时，经确认备份并应用所预览的工程。</summary>
         private async void Apply_Click(object sender, RoutedEventArgs e)
         {
-            if (_busy || _restartRequired || _preview == null) return;
+            if (!CanBeginProjectAction()) return;
+            if (_preview == null) { ShowStatus(T("请先选择并检查设备工程。", "Select and review an equipment project first."), true); return; }
+            long identityVersion;
+            try { identityVersion = OperatorPermissionCheck.Capture(OperatorIdentity, IdentityPermission.Configure); }
+            catch (Exception error) { ShowStatus(error.Message, true); return; }
             string blocked = _getApplyBlockedReason(false);
             if (!string.IsNullOrWhiteSpace(blocked)) { ShowStatus(blocked, true); return; }
             var answer = MessageBox.Show(Window.GetWindow(this),
@@ -369,7 +380,7 @@ namespace MotionControl.Host.Wpf.Configuration
             if (answer != MessageBoxResult.Yes) return;
             blocked = _getApplyBlockedReason(false);
             if (!string.IsNullOrWhiteSpace(blocked)) { ShowStatus(blocked, true); return; }
-            await ApplyConfirmedAsync();
+            await ApplyProjectCandidateAsync(_preview, false, identityVersion);
         }
 
         /// <summary>确认后获取同一工程排他门，再次核查许可，仅对真正执行的 Apply 记录结果。</summary>
@@ -377,7 +388,7 @@ namespace MotionControl.Host.Wpf.Configuration
         { return ApplyProjectCandidateAsync(_preview, false); }
 
         /// <summary>应用已确认的候选，空白配置载入也走相同的 Host 排他门。</summary>
-        private async Task ApplyProjectCandidateAsync(MachineProjectPreview preview, bool initialLoad)
+        private async Task ApplyProjectCandidateAsync(MachineProjectPreview preview, bool initialLoad, long? originalIdentityVersion = null)
         {
             if (_busy || _restartRequired || preview == null) return;
             Window owner = Window.GetWindow(this);
@@ -385,11 +396,13 @@ namespace MotionControl.Host.Wpf.Configuration
             IDisposable gate = null;
             try
             {
+                long identityVersion = originalIdentityVersion ?? OperatorPermissionCheck.Capture(OperatorIdentity, IdentityPermission.Configure);
                 if (owner != null) owner.IsEnabled = false;
                 gate = await _acquireApplyGate();
+                OperatorPermissionCheck.Ensure(OperatorIdentity, identityVersion, IdentityPermission.Configure);
                 string blocked = _getApplyBlockedReason(false);
                 if (!string.IsNullOrWhiteSpace(blocked)) throw new InvalidOperationException(blocked);
-                await ApplyAndReportAsync(preview, initialLoad);
+                await ApplyAndReportAsync(preview, initialLoad, identityVersion);
             }
             catch (Exception error)
             {
@@ -414,24 +427,32 @@ namespace MotionControl.Host.Wpf.Configuration
         /// <summary>通过正常窗口关闭路径退出；不结束进程或跳过安全收尾。</summary>
         private void Close_Click(object sender, RoutedEventArgs e) { Window.GetWindow(this)?.Close(); }
 
-        /// <summary>按当前状态控制可重复执行的页面操作。</summary>
+        /// <summary>页面入口仍可点击；需要重启时明确拒绝，繁忙时保留防重保护。</summary>
+        private bool CanBeginProjectAction()
+        {
+            if (_busy) { ShowStatus(T("设备工程操作正在处理，请等待完成。", "An equipment project operation is in progress."), true); return false; }
+            if (_restartRequired) { ShowStatus(T("设备工程已变更，请关闭并重新打开软件后再操作。", "The equipment project changed. Reopen the application first."), true); return false; }
+            return true;
+        }
+
+        /// <summary>保留异步处理中防重；设备状态拒绝原因在点击入口显示。</summary>
         private void UpdateButtons()
         {
             if (ApplyButton == null) return;
-            ExportButton.IsEnabled = !_busy && !_restartRequired;
-            SaveProjectButton.IsEnabled = _saveProject != null && !_busy && !_restartRequired;
-            ConnectControllerButton.IsEnabled = !_busy && !_restartRequired;
-            DisconnectControllerButton.IsEnabled = !_busy && !_restartRequired;
-            AxisMappingButton.IsEnabled = !_busy && !_restartRequired;
-            NewProjectButton.IsEnabled = _openProject != null && !_busy && !_restartRequired;
-            OpenProjectButton.IsEnabled = _openProject != null && !_busy && !_restartRequired;
-            OpenCreatedProjectButton.IsEnabled = _openProject != null && !_busy && !_restartRequired;
-            ImportButton.IsEnabled = !_busy && !_restartRequired;
+            ExportButton.IsEnabled = !_busy;
+            SaveProjectButton.IsEnabled = _saveProject != null && !_busy;
+            ConnectControllerButton.IsEnabled = !_busy;
+            DisconnectControllerButton.IsEnabled = !_busy;
+            AxisMappingButton.IsEnabled = !_busy;
+            NewProjectButton.IsEnabled = !_busy;
+            OpenProjectButton.IsEnabled = !_busy;
+            OpenCreatedProjectButton.IsEnabled = !_busy;
+            ImportButton.IsEnabled = !_busy;
             RefreshInitialLoadButton();
-            ControllerButton.IsEnabled = _controllerDialogFactory != null && !_busy && !_restartRequired;
+            ControllerButton.IsEnabled = !_busy;
             SoftwareControllerChoice.IsEnabled = HardwareControllerChoice.IsEnabled = ControllerButton.IsEnabled;
-            BackupsButton.IsEnabled = !_busy && !_restartRequired;
-            ApplyButton.IsEnabled = !_busy && !_restartRequired && _preview != null;
+            BackupsButton.IsEnabled = !_busy;
+            ApplyButton.IsEnabled = !_busy;
             ApplyButton.Content = _preview?.IsControllerChange == true ? T("应用控制器配置", "Apply controller configuration")
                 : T("应用导入", "Apply import");
             CloseButton.Visibility = _restartRequired ? Visibility.Visible : Visibility.Collapsed;

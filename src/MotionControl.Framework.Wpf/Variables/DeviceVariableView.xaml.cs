@@ -9,6 +9,7 @@ using System.Windows.Controls;
 using System.Windows.Threading;
 using MotionControl.Framework.Contracts.Variables;
 using MotionControl.Framework.Runtime.Configuration;
+using MotionControl.Framework.Runtime.Identity;
 using MotionControl.Framework.Runtime.Machine;
 using MotionControl.Framework.Runtime.Variables;
 
@@ -17,6 +18,8 @@ namespace MotionControl.Framework.Wpf.Variables
     /// <summary>显示、维护并监控当前单机的全局设备变量。</summary>
     public partial class DeviceVariableView : UserControl, INotifyPropertyChanged
     {
+        /// <summary>Host 注入的独立人员身份，用于设备变量配置保存。</summary>
+        public LocalIdentityService OperatorIdentity { get; set; }
         /// <summary>运行时与设备流程共用的变量表。</summary>
         private readonly IDeviceVariableStore _variableStore;
 
@@ -568,6 +571,9 @@ namespace MotionControl.Framework.Wpf.Variables
         /// <summary>核对变量身份、实时状态及定义，确认后更新当前值。</summary>
         private void WriteVariableValue(DeviceVariableRow target, string inputText)
         {
+            long identityVersion;
+            try { identityVersion = OperatorPermissionCheck.Capture(OperatorIdentity, IdentityPermission.Manual); }
+            catch (Exception error) { StatusText.Text = error.Message; return; }
             if (!EnsureVisibleVariableTarget()) return;
             if (!CanWriteCurrentValue())
             {
@@ -661,6 +667,8 @@ namespace MotionControl.Framework.Wpf.Variables
             }
 
             string errorMessage;
+            try { OperatorPermissionCheck.Ensure(OperatorIdentity, identityVersion, IdentityPermission.Manual); }
+            catch (Exception error) { StatusText.Text = error.Message; return; }
             if (!_variableStore.TrySetOperatorValue(
                 targetName,
                 normalizedValue,
@@ -744,6 +752,7 @@ namespace MotionControl.Framework.Wpf.Variables
             DateTimeOffset fileCompletedUtc;
             try
             {
+                OperatorPermissionCheck.Capture(OperatorIdentity, IdentityPermission.Configure);
                 _configurationStore.SaveJson(_machineId, "Parameters/DeviceVariables.json", document);
                 fileCompletedUtc = DateTimeOffset.UtcNow;
             }

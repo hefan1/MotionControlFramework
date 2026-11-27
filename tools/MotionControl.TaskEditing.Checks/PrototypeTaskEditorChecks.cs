@@ -87,12 +87,29 @@ namespace MotionControl.TaskEditing.Checks
                 foreach (ListBoxItem item in types.Items)
                     Assert(factory.Invoke(null, new object[] { item.Tag }) is TaskNode, "目录提供了正式工厂不支持的步骤。");
                 CheckDelayCreationDefaults(test, factory);
-                Assert(types.Items.Count == 20, "全部目录丢失现有支持类型。");
+                CheckCoordinatedMoveEditing(test.Store.LoadCatalog(draft), factory);
+                Assert(types.Items.Count == 21 && types.Items.Cast<ListBoxItem>().Any(item => (string)item.Tag == "CoordinatedMove"), "全部目录缺少直线插补或现有类型。");
                 category.SelectedValue = "常用";
                 Render((FrameworkElement)dialog.Content, "step-catalog-flow-zh", 580, 500);
                 dialog.Close();
                 CheckAppendStepPlacement(test);
             }
+        }
+
+        /// <summary>插补可新建、编辑合成参数并保存目标，不将它转换为独立轴定位。</summary>
+        private static void CheckCoordinatedMoveEditing(MotionControl.TaskEngine.Catalog.TaskResourceCatalog catalog, MethodInfo factory)
+        {
+            var node = (CoordinatedMoveNode)factory.Invoke(null, new object[] { "CoordinatedMove" });
+            var definition = new TaskDefinition { TaskId = "Interpolation", Name = "直线", Root = new SequenceNode { Id = "root", Name = "流程", Children = new System.Collections.Generic.List<TaskNode> { node } } };
+            var editor = new TaskEditorView(definition, catalog, () => catalog, new TaskDefinition[0]);
+            var fields = (System.Collections.Generic.Dictionary<string, FrameworkElement>)typeof(TaskEditorView)
+                .GetField("_fields", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(editor);
+            Assert(fields.ContainsKey("PathSpeed") && fields.ContainsKey("TimeoutAlarms"), "直线插补未提供合成参数和超时报警。");
+            ((TextBox)fields["PathSpeed"]).Text = "35";
+            var tryRead = typeof(TaskEditorView).GetMethod("TryRead", BindingFlags.NonPublic | BindingFlags.Instance);
+            Assert((bool)tryRead.Invoke(editor, null), "直线插补表单无法读回。");
+            var saved = (CoordinatedMoveNode)((SequenceNode)editor.Definition.Root).Children.Single();
+            Assert(saved.Targets.Count == 2 && saved.Profile.Speed == 35, "直线插补目标或合成速度未保存。");
         }
 
         /// <summary>长步骤名和引用对象在窄列表中完整换行，不改变原选择或草稿。</summary>

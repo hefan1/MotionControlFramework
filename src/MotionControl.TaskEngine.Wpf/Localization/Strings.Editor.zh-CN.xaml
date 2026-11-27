@@ -412,4 +412,10 @@
  <sys:String x:Key="任务编辑.当前未选中任务">当前未选中任务</sys:String>
  <sys:String x:Key="任务编辑.当前选中任务格式">当前选中：{0}</sys:String>
  <sys:String x:Key="任务编辑.选中任务不在筛选结果">（不在筛选结果中）</sys:String>
+ <sys:String x:Key="任务编辑.多轴直线插补">多轴直线插补</sys:String>
+ <sys:String x:Key="任务编辑.同一控制器的直线轴沿直线移动到绝对位置">同一控制器的直线轴沿直线移动到绝对位置</sys:String>
+ <sys:String x:Key="任务编辑.选中一根轴，在下方填写目标位置">选中一根轴，在下方填写目标位置</sys:String>
+ <sys:String x:Key="任务编辑.合成速度(mm/s)">合成速度(mm/s)</sys:String>
+ <sys:String x:Key="任务编辑.合成加速度(mm/s²)">合成加速度(mm/s²)</sys:String>
+ <sys:String x:Key="任务编辑.合成减速度(mm/s²)">合成减速度(mm/s²)</sys:String>
 </ResourceDictionary>

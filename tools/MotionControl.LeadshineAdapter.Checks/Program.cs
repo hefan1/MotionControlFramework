@@ -29,6 +29,8 @@ namespace MotionControl.LeadshineAdapter.Checks
                 var homes = new Dictionary<string, LeadshineHomeProfile> { ["X"] = new LeadshineHomeProfile(33, 1, 2, 1, 1, 0) };
                 var nodes = new Dictionary<string, LeadshineAxisNodeAddress> { ["X"] = new LeadshineAxisNodeAddress(1, 0) };
                 var card = new LeadshineBusMotionCard("card", 0, 2, new[] { axis }, equivalents, homes, new[] { input }, new[] { output }, nodes);
+                CheckUnverifiedInterpolationIsUnavailable(card);
+                CheckInterpolationSdkBoundary();
                 IAxis logicalAxis = card.Axes.Single();
                 var token = CancellationToken.None;
                 ExpectFailure(() => logicalAxis.ReadStatusAsync(token).GetAwaiter().GetResult());
@@ -58,6 +60,65 @@ namespace MotionControl.LeadshineAdapter.Checks
                 Console.Error.WriteLine(error);
                 return 1;
             }
+        }
+
+        /// <summary>核对插补路径参数换算、调用顺序与厂商错误传播；不连接控制器。</summary>
+        private static void CheckInterpolationSdkBoundary()
+        {
+            var sdk = new FakeInterpolationSdk();
+            var command = new LeadshineLinearInterpolationCommand(sdk);
+            command.Send(2, 1, new ushort[] { 3, 7 }, new double[] { 12, 20 }, new AxisMotionProfile(20, 40, 10));
+            if (sdk.Sequence != "profile,line" || sdk.Card != 2 || sdk.Coordinate != 1
+                || sdk.AccelerationTime != 0.5 || sdk.DecelerationTime != 2
+                || sdk.Axes[0] != 3 || sdk.Axes[1] != 7 || sdk.Positions[1] != 20 || sdk.Mode != 1)
+                throw new Exception("雷赛插补参数或调用顺序错误。");
+            sdk = new FakeInterpolationSdk { ProfileResult = -3 };
+            ExpectFailure(() => new LeadshineLinearInterpolationCommand(sdk).Send(2, 1, new ushort[] { 3, 7 }, new double[] { 12, 20 }, new AxisMotionProfile(20, 40, 10)));
+            if (sdk.Sequence != "profile") throw new Exception("雷赛插补曲线设置失败后仍发送了运动。");
+            sdk = new FakeInterpolationSdk { LineResult = -4 };
+            ExpectFailure(() => new LeadshineLinearInterpolationCommand(sdk).Send(2, 1, new ushort[] { 3, 7 }, new double[] { 12, 20 }, new AxisMotionProfile(20, 40, 10)));
+            if (sdk.Sequence != "profile,line") throw new Exception("雷赛插补发送失败前未执行预期调用。");
+            sdk = new FakeInterpolationSdk { DoneResult = 0 };
+            var control = new LeadshineLinearInterpolationCommand(sdk);
+            if (control.IsCoordinateStopped(2, 1)) throw new Exception("坐标系运动中被误认为已停稳。");
+            sdk.DoneResult = 1;
+            if (!control.IsCoordinateStopped(2, 1)) throw new Exception("坐标系停止状态解析错误。");
+            sdk.DoneResult = -1;
+            ExpectFailure(() => control.IsCoordinateStopped(2, 1));
+            sdk.StopResult = -2;
+            ExpectFailure(() => control.StopCoordinate(2, 1));
+            sdk.StopResult = 0;
+            control.StopCoordinate(2, 1);
+            if (sdk.StopMode != 0) throw new Exception("雷赛坐标系未使用受控减速停止模式。");
+            sdk = new FakeInterpolationSdk();
+            try { new LeadshineLinearInterpolationCommand(sdk).Send(2, 1, new ushort[] { 3, 3 }, new double[] { 12, 20 }, new AxisMotionProfile(20, 40, 10)); }
+            catch (ArgumentException) { if (sdk.Sequence == null) return; throw; }
+            throw new Exception("重复插补轴未在调用 SDK 前拒绝。");
+        }
+
+        /// <summary>只记录插补参数，不调用硬件。</summary>
+        private sealed class FakeInterpolationSdk : ILeadshineInterpolationSdk
+        {
+            public string Sequence;
+            public ushort Card, Coordinate, Mode;
+            public ushort[] Axes;
+            public double[] Positions;
+            public double AccelerationTime, DecelerationTime;
+            public short ProfileResult, LineResult, DoneResult, StopResult;
+            public ushort StopMode;
+            public short SetProfile(ushort card, ushort coordinate, double speed, double accelerationTime, double decelerationTime)
+            { Sequence = "profile"; Card = card; Coordinate = coordinate; AccelerationTime = accelerationTime; DecelerationTime = decelerationTime; return ProfileResult; }
+            public short LineAbsolute(ushort card, ushort coordinate, ushort[] axes, double[] positions, ushort mode)
+            { Sequence += ",line"; Axes = axes; Positions = positions; Mode = mode; return LineResult; }
+            public short CheckCoordinateDone(ushort card, ushort coordinate) { return DoneResult; }
+            public short StopCoordinate(ushort card, ushort coordinate, ushort stopMode) { StopMode = stopMode; return StopResult; }
+        }
+
+        /// <summary>未完成组动作派发、单轴互斥及停车验证前，禁止向框架声明雷赛插补能力。</summary>
+        private static void CheckUnverifiedInterpolationIsUnavailable(LeadshineBusMotionCard card)
+        {
+            if ((object)card is ICoordinatedMotionCard)
+                throw new Exception("雷赛插补尚未完成 SDK、组停车和命令竞争验证，不能向框架公开插补能力。");
         }
 
         /// <summary>验证指令与反馈坐标偏差、非有限值均按容差处理。</summary>

@@ -24,6 +24,7 @@ namespace MotionControl.MachineDevice.Checks
             PendingClearanceCannotRecoverAsync().GetAwaiter().GetResult();
             ClearanceRecordFailureBlocksStartAsync().GetAwaiter().GetResult();
             ClearanceMonitorStartupFailureCanBeInspectedAsync().GetAwaiter().GetResult();
+            ClearanceTimedOutWriteIsSettledBeforeCleanupAsync().GetAwaiter().GetResult();
             ClearanceRecoveryRequiresAllDeclaredInputs();
             ClearanceSharedResourceUsesApprovedFeedbackAsync().GetAwaiter().GetResult();
             ClearanceUnmappedAxisDoesNotBlockConnectionAsync().GetAwaiter().GetResult();
@@ -162,7 +163,7 @@ namespace MotionControl.MachineDevice.Checks
                 await runtime.StartControlledClearanceAsync("zone", CancellationToken.None);
                 Ensure(SpinWait.SpinUntil(() => axis.Moving, 5000), "清料轴未开始。");
                 Ensure(device.Resources.IsReserved("Zone:Rotary"), "共享区域未独占。");
-                try { await runtime.StopControlledClearanceAsync(); } catch (InvalidOperationException) { }
+                try { await runtime.StopPanelAsync(CancellationToken.None); } catch (InvalidOperationException) { }
                 try { await runtime.ClearanceCompletion; } catch (InvalidOperationException) { }
                 Ensure(SpinWait.SpinUntil(() => runtime.IsClearanceStopSettled, 5000), "共享区域停止尚未结算。");
                 io.InputValue = false;
@@ -397,12 +398,13 @@ namespace MotionControl.MachineDevice.Checks
         {
             string root = Path.Combine(Path.GetTempPath(), "mcf-clearance-lifecycle-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(root);
+            MotionControl.TaskEngine.MachineDevice.MachineTaskDevice device = null;
             try
             {
                 var axis = new FakeAxis("X");
                 var io = new FakeLogicalIo { InputValue = true };
                 var safety = new FakeSafetyStatus();
-                var device = CreateDevice(axis, io, out _, out MachineRuntime runtime,
+                device = CreateDevice(axis, io, out _, out MachineRuntime runtime,
                     journal: new TaskResourceJournal(root, "M1"), safety: safety, pauseTimeout: TimeSpan.FromMilliseconds(500));
                 int before = 0, after = 0;
                 MotionControl.Framework.Contracts.Alarms.MachineAlarmDefinition testAlarm = null;
@@ -563,7 +565,84 @@ namespace MotionControl.MachineDevice.Checks
                 }
                 if (scenario.EndsWith("订阅异常")) Ensure(receivedStatus > 0, "异常订阅者阻断了后续状态通知。");
             }
-            finally { Directory.Delete(root, true); }
+            finally
+            {
+                // 启动超时不等于资源凭证后台写入已结束；先等待本测试发起的持久化，再删除隔离目录。
+                if (device != null)
+                {
+                    await SettleClearanceTestWritesAsync(device.Resources);
+                }
+                Directory.Delete(root, true);
+            }
+        }
+
+        /// <summary>等待本测试已发起的普通与清料资源记录写入，不能把超时当作磁盘操作已结束。</summary>
+        private static async Task SettleClearanceTestWritesAsync(TaskResourceCoordinator resources)
+        {
+            await resources.SettleJournalWritesAsync();
+            const System.Reflection.BindingFlags fields = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            var sync = typeof(TaskResourceCoordinator).GetField("_sync", fields).GetValue(resources);
+            Task clearanceWrite = null;
+            lock (sync)
+            {
+                var lease = typeof(TaskResourceCoordinator).GetField("_clearance", fields).GetValue(resources);
+                if (lease != null) clearanceWrite = (Task)lease.GetType().GetField("JournalWrite", fields).GetValue(lease);
+            }
+            if (clearanceWrite != null) await clearanceWrite;
+        }
+
+        /// <summary>故意阻塞资源记录并触发启动超时，证明清理等待写入且原始超时未被覆盖。</summary>
+        private static async Task ClearanceTimedOutWriteIsSettledBeforeCleanupAsync()
+        {
+            string root = Path.Combine(Path.GetTempPath(), "mcf-clearance-timeout-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(root);
+            var journal = new TaskResourceJournal(root, "M1");
+            var axis = new FakeAxis("X");
+            var io = new FakeLogicalIo { InputValue = true };
+            var device = CreateDevice(axis, io, out _, out MachineRuntime runtime,
+                journal: journal, pauseTimeout: TimeSpan.FromMilliseconds(100));
+            const System.Reflection.BindingFlags fields = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            var journalSync = typeof(TaskResourceJournal).GetField("_sync", fields).GetValue(journal);
+            var locked = new ManualResetEventSlim();
+            var release = new ManualResetEventSlim();
+            Thread holder = null;
+            try
+            {
+                runtime.SetClearanceRecordCallbacks(() => { }, () => { }, _ => { });
+                runtime.ConfigureControlledClearanceProfiles(new[] { TestClearanceProfile() });
+                await runtime.ConnectAsync(CancellationToken.None);
+                await runtime.ResetAsync(CancellationToken.None);
+                device.ClaimMachine(new object());
+                var blocked = device.Resources.Enqueue("old", "T", "工位", "n", "动作", "e", new[] { "Axis:X" });
+                Ensure(SpinWait.SpinUntil(() => device.Resources.TryAcquire(blocked, out _), 5000), "原资源记录未完成。");
+                device.Resources.Block(blocked, "待确认");
+                holder = new Thread(() => { lock (journalSync) { locked.Set(); release.Wait(); } }) { IsBackground = true };
+                holder.Start();
+                Ensure(locked.Wait(TimeSpan.FromSeconds(3)), "未进入受控磁盘写入延迟窗口。");
+                try
+                {
+                    await runtime.StartControlledClearanceAsync("test", CancellationToken.None);
+                    throw new InvalidOperationException("记录写入尚未完成却允许清料启动。");
+                }
+                catch (TimeoutException error)
+                {
+                    Ensure(error.Message.Contains("清料资源记录尚未完成"), "启动超时原因不正确：" + error.Message);
+                }
+                Ensure(axis.MoveCalls == 0, "清料记录超时时仍下发了运动。");
+                Task cleanup = SettleClearanceTestWritesAsync(device.Resources);
+                Ensure(!cleanup.IsCompleted, "资源记录仍阻塞，但清理错误地认为已完成。");
+                release.Set();
+                await cleanup;
+            }
+            finally
+            {
+                release.Set();
+                if (holder != null && !holder.Join(TimeSpan.FromSeconds(5))) throw new TimeoutException("测试资源锁未释放。");
+                await SettleClearanceTestWritesAsync(device.Resources);
+                Directory.Delete(root, true);
+                release.Dispose();
+                locked.Dispose();
+            }
         }
 
         /// <summary>设备端必须持权并持久化新增保护范围；失败不能释放原隔离。</summary>

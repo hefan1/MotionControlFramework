@@ -12,12 +12,15 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using MotionControl.Framework.Runtime.Configuration;
+using MotionControl.Framework.Runtime.Identity;
 
 namespace MotionControl.Framework.Wpf.Configuration
 {
     /// <summary>编辑并保存单台设备的控制卡选择和物理轴映射。</summary>
     public partial class AxisMappingConfigurationView : UserControl, INotifyPropertyChanged
     {
+        /// <summary>Host 注入的人员身份，断卡配置同样需要校验。</summary>
+        public LocalIdentityService OperatorIdentity { get; set; }
         /// <summary>设备轴参数 JSON 在 MachineId 目录中的相对路径。</summary>
         private const string AxisParametersFilePath = "HardwareConfig/AxisParameters.json";
 
@@ -518,6 +521,9 @@ namespace MotionControl.Framework.Wpf.Configuration
         /// <summary>保存轴映射；适配器支持且物理轴集合未变时在线应用，否则确认后重新连接。</summary>
         private async void SaveConfigurationButton_Click(object sender, RoutedEventArgs e)
         {
+            long identityVersion;
+            try { identityVersion = OperatorPermissionCheck.Capture(OperatorIdentity, IdentityPermission.Configure); }
+            catch (Exception error) { MessageBox.Show(error.Message, "权限不足", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
             if (!_configurationCanBeSaved || _hardwareConfigurationReadOnly)
             {
                 return;
@@ -577,6 +583,7 @@ namespace MotionControl.Framework.Wpf.Configuration
             {
                 async Task SaveAndApplyAsync()
                 {
+                    OperatorPermissionCheck.Ensure(OperatorIdentity, identityVersion, IdentityPermission.Configure);
                     _configurationStore.SaveJson(_machineId, MotionCardsFilePath, _cardConfiguration);
                     _configurationStore.SaveJson(_machineId, AxisParametersFilePath, _configuration);
                     configurationSaved = true;

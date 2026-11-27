@@ -28,12 +28,18 @@ namespace MotionControl.TaskEngine.Checks
             var machine = new TaskMachineController(configuration, new[] { init, first, second }, device);
             Machines.Add(machine);
             machine.Reset();
+            CheckAssert.Throws(() => machine.StartStepDebug(publish => { throw new System.InvalidOperationException("停止已登记"); }),
+                "启动许可被门禁拒绝时不能进入单步模式。");
             machine.StartStepDebug();
             await Until(() => machine.GetSnapshot().Initialization?.PendingDebugStepId != null, "初始化未停在首步。");
             var snapshot = machine.GetSnapshot();
             CheckAssert.True(snapshot.IsStepDebug && !snapshot.InitializationCompleted && device.ReadOutput("Vacuum") == false
                 && State(machine, "A").PendingDebugStepId == null && State(machine, "B").PendingDebugStepId == null,
                 "进入调试提前执行初始化或放行了生产工位。");
+            CheckAssert.Throws(() => machine.ReleaseDebugStep(snapshot.Initialization.StationId, snapshot.Initialization.PendingDebugStepId,
+                publish => { throw new System.InvalidOperationException("停止已登记"); }), "停止后不能发放单步许可。");
+            CheckAssert.True(machine.GetSnapshot().Initialization.PendingDebugStepId == snapshot.Initialization.PendingDebugStepId
+                && device.ReadOutput("Vacuum") == false, "单步门禁拒绝后仍执行或清除了待执行步骤。");
             machine.ReleaseDebugStep(snapshot.Initialization.StationId, snapshot.Initialization.PendingDebugStepId);
             await Until(() => State(machine, "A").PendingDebugStepId != null && State(machine, "B").PendingDebugStepId != null, "初始化后未放行工位。");
             var firstStep = State(machine, "A");

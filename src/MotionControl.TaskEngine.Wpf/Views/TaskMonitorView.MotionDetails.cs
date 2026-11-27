@@ -26,7 +26,21 @@ namespace MotionControl.TaskEngine.Wpf.Views
                     fields.Add(Field("执行范围", T("仅内存轴，不模拟厂商回零信号")));
                 AxisReferences(command.AxisName, references);
             }
-            else if (node is CoordinatedMoveNode) fields.Add(Field("执行范围", T("协调插补未接入")));
+            else if (node is CoordinatedMoveNode coordinated)
+            {
+                fields.Add(Field("完成条件", T("沿直线到达所有轴目标")));
+                foreach (var target in coordinated.Targets)
+                {
+                    parameters.Add(Field("轴", target.AxisName));
+                    parameters.Add(Field("目标来源", BindingText(target.Target, references) + " mm"));
+                    AxisReferences(target.AxisName, references);
+                }
+                if (coordinated.Profile != null)
+                {
+                    parameters.Add(Field("合成速度", coordinated.Profile.Speed.ToString(CultureInfo.InvariantCulture) + " mm/s"));
+                    parameters.Add(Field("合成加减速度", coordinated.Profile.Acceleration + " / " + coordinated.Profile.Deceleration + " mm/s²"));
+                }
+            }
         }
 
         /// <summary>每根轴独立展示单位、目标来源和工艺速度，手动页速度不代替工艺速度。</summary>

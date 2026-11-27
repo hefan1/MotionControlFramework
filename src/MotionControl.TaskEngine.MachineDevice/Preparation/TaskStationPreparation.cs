@@ -12,7 +12,7 @@ using MotionControl.TaskEngine.Preparation;
 namespace MotionControl.TaskEngine.MachineDevice.Preparation
 {
     /// <summary>把一次任务准备适配为框架通用工位准备；只使用现有会话设备，不创建第二控制器。</summary>
-    public sealed class TaskStationPreparation : IStationPreparation
+    public sealed class TaskStationPreparation : IStationPreparation, IPreparationActionPreview
     {
         /// <summary>已冻结的工位准备定义。</summary>
         private readonly TaskStationPreparationDefinition _definition;
@@ -34,6 +34,8 @@ namespace MotionControl.TaskEngine.MachineDevice.Preparation
         public string StationName => _definition.Name;
         /// <summary>当前工位之前必须准备好的工位标识。</summary>
         public IReadOnlyCollection<string> Dependencies => _definition.Dependencies.AsReadOnly();
+        /// <summary>显示当前任务会话中冻结的实际准备步骤。</summary>
+        public IReadOnlyList<string> PreparationActions => _machine.ReadPreparationTaskActions(_definition.TaskId);
 
         /// <summary>开始前核对会话未生产、无在制品且关联轴停稳；不把未知信号当作安全。</summary>
         public Task ValidateStartAsync(CancellationToken cancellationToken)

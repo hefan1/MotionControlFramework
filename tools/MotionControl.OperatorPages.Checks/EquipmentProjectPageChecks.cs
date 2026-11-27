@@ -25,10 +25,28 @@ namespace MotionControl.OperatorPages.Checks
             int gateCalls = 0, restartCalls = 0;
             var page = new EquipmentProjectView(service, applying => null,
                 () => { gateCalls++; return Task.FromResult<IDisposable>(null); }, () => restartCalls++);
+            page.OperatorIdentity = TestIdentity.Engineer();
             Assert(((Button)page.FindName("ExportButton")).Content.ToString() == "导出设备配置", "导出入口未显示。");
             Assert(((Button)page.FindName("ImportButton")).Content.ToString() == "导入设备配置", "导入预览入口未显示。");
             Assert(((Button)page.FindName("BackupsButton")).Content.ToString() == "查看备份", "备份入口未显示。");
-            Assert(!((Button)page.FindName("ApplyButton")).IsEnabled, "没有预览时不应允许应用。");
+            var apply = (Button)page.FindName("ApplyButton");
+            Assert(apply.IsEnabled, "没有预览时入口仍应可点击并说明原因。");
+            apply.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert(((TextBlock)page.FindName("StatusText")).Text.Contains("请先选择") && gateCalls == 0,
+                "没有预览时未说明原因或错误进入工程应用门。");
+            var restartField = typeof(EquipmentProjectView).GetField("_restartRequired", BindingFlags.Instance | BindingFlags.NonPublic);
+            var updateButtons = typeof(EquipmentProjectView).GetMethod("UpdateButtons", BindingFlags.Instance | BindingFlags.NonPublic);
+            restartField.SetValue(page, true); updateButtons.Invoke(page, null);
+            Assert(apply.IsEnabled, "需要重启时操作入口应可点击。");
+            apply.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert(((TextBlock)page.FindName("StatusText")).Text.Contains("重新打开") && gateCalls == 0,
+                "需要重启时未说明原因或错误进入工程应用门。");
+            var busyField = typeof(EquipmentProjectView).GetField("_busy", BindingFlags.Instance | BindingFlags.NonPublic);
+            busyField.SetValue(page, true); updateButtons.Invoke(page, null);
+            apply.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert(!apply.IsEnabled && gateCalls == 0 && ((TextBlock)page.FindName("StatusText")).Text.Contains("正在处理"),
+                "在途工程事务没有防重复入口或缺少拒绝原因。");
+            busyField.SetValue(page, false); restartField.SetValue(page, false); updateButtons.Invoke(page, null);
             Assert(((StackPanel)page.FindName("CandidateFilePanel")).Visibility == Visibility.Collapsed
                 && !((Expander)page.FindName("FileContentsExpander")).IsExpanded,
                 "未选工程时不应铺开文件内容；原始文件应按需展开。");
@@ -210,6 +228,7 @@ namespace MotionControl.OperatorPages.Checks
         {
             var service = new MachineProjectPackageService(new MachineConfigurationStore(root), "Machine01", new[] { "Demo" }, new[] { "Virtual" });
             var page = new EquipmentProjectView(service, applying => null, () => Task.FromResult<IDisposable>(null), () => { });
+            page.OperatorIdentity = TestIdentity.Engineer();
             MethodInfo setFactory = typeof(EquipmentProjectView).GetMethod("SetControllerDialogFactory", BindingFlags.Instance | BindingFlags.NonPublic);
             Type factoryType = setFactory.GetParameters()[0].ParameterType;
             Delegate factory = System.Linq.Expressions.Expression.Lambda(factoryType,

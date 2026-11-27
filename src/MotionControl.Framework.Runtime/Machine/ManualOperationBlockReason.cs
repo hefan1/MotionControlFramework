@@ -25,6 +25,9 @@ namespace MotionControl.Framework.Runtime.Machine
         EmergencyStopStatusUnavailable,
 
         /// <summary>旧自动流程尚未完成或无法确认安全收尾；仍允许专用受控停止。</summary>
-        AutomaticFlowUnsettled
+        AutomaticFlowUnsettled,
+
+        /// <summary>当前实际手动模式未确认。</summary>
+        ManualModeNotConfirmed
     }
 }

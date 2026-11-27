@@ -75,25 +75,39 @@
         </Style>
 
         <Style x:Key="MachineCommandButton" TargetType="Button">
-            <Setter Property="Width" Value="79" />
-            <Setter Property="Height" Value="58" />
+            <Setter Property="MinWidth" Value="60" />
+            <Setter Property="Height" Value="40" />
+            <Setter Property="Padding" Value="11,0" />
             <Setter Property="Margin" Value="6,0,0,0" />
             <Setter Property="FontSize" Value="13" />
             <Setter Property="Foreground" Value="#40536A" />
-            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="BorderBrush" Value="#C9D5E3" />
+            <Setter Property="Background" Value="White" />
+            <Setter Property="ToolTipService.ShowOnDisabled" Value="True" />
+            <Setter Property="ToolTipService.InitialShowDelay" Value="200" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Surface" Background="{TemplateBinding Background}" CornerRadius="3"
-                                BorderThickness="1" BorderBrush="Transparent">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        <Border x:Name="Surface" Background="{TemplateBinding Background}" CornerRadius="4"
+                                BorderThickness="1" BorderBrush="{TemplateBinding BorderBrush}" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter x:Name="CommandLabel" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                              TextElement.Foreground="{TemplateBinding Foreground}"/>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Surface" Property="Opacity" Value="0.88"/></Trigger>
                             <Trigger Property="IsPressed" Value="True"><Setter TargetName="Surface" Property="Opacity" Value="0.76"/></Trigger>
                             <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Surface" Property="BorderBrush" Value="#26384D"/></Trigger>
-                            <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Surface" Property="Opacity" Value="0.42"/></Trigger>
+                            <Trigger Property="Tag" Value="Unavailable">
+                                <Setter TargetName="Surface" Property="Background" Value="#EEF1F4"/>
+                                <Setter TargetName="CommandLabel" Property="TextElement.Foreground" Value="#536271"/>
+                            </Trigger>
+                            <Trigger Property="Tag" Value="Selected">
+                                <Setter TargetName="Surface" Property="Background" Value="#E1EDFB"/>
+                                <Setter TargetName="Surface" Property="BorderBrush" Value="#7BA9D6"/>
+                                <Setter Property="Foreground" Value="#155C9D"/>
+                                <Setter Property="FontWeight" Value="Bold"/>
+                            </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
@@ -149,45 +163,45 @@
                                Foreground="#26384D" TextAlignment="Center" TextWrapping="Wrap"
                                VerticalAlignment="Center"
                                HorizontalAlignment="Center" />
+                    <TextBlock x:Name="MachineModeStatus" FontSize="11" Foreground="#46617A"
+                               TextAlignment="Center" TextTrimming="CharacterEllipsis" />
+                    <TextBlock x:Name="PanelNotice" Visibility="Collapsed" FontSize="12" Foreground="#754518"
+                               TextAlignment="Center" TextWrapping="Wrap" MaxHeight="34"
+                               ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"
+                               AutomationProperties.LiveSetting="Polite" />
                     </StackPanel>
                 </Border>
 
                 <StackPanel Grid.Column="2"
                             Orientation="Horizontal"
                             VerticalAlignment="Center">
-                    <Button x:Name="MachineStartButton" Content="{DynamicResource 启动}"
+                    <Button x:Name="MachineManualModeButton" Content="{DynamicResource 手动}"
+                            MinWidth="44" Padding="8,0" Margin="0" Style="{StaticResource MachineCommandButton}"
+                            Click="MachineManualMode_Click" />
+                    <Button x:Name="MachineAutoModeButton" Content="{DynamicResource 自动}"
+                            MinWidth="44" Padding="8,0" Margin="-1,0,4,0" Style="{StaticResource MachineCommandButton}"
+                            Click="MachineAutoMode_Click" />
+                    <Button x:Name="MachineStartButton" Content="{DynamicResource 面板启动}"
                             Background="#2375D1" Foreground="White"
                             Style="{StaticResource MachineCommandButton}"
                             Click="MachineStartButton_Click"
                             ToolTip="{DynamicResource 自动启动提示}" />
-                    <Button x:Name="MachinePauseButton" Content="{DynamicResource 暂停}"
-                            Background="#FFF0CA" Foreground="#795519"
+                    <Button x:Name="MachineStopButton" Content="{DynamicResource 面板停止}"
+                            Background="#F8DAD7" Foreground="#7C302B" BorderBrush="#DFAAA4"
                             Style="{StaticResource MachineCommandButton}"
-                            Click="MachinePauseButton_Click"
-                            ToolTip="{DynamicResource 自动暂停提示}" />
-                    <Button x:Name="MachineStopButton"
-                            Background="#EE9C98" Foreground="#692F2D"
+                            Click="MachineStopButton_Click" ToolTip="{DynamicResource 自动停止提示}" />
+                    <Button x:Name="MachineResetButton" Content="{DynamicResource 复位}"
                             Style="{StaticResource MachineCommandButton}"
-                            Click="MachineStopButton_Click"
-                            ToolTip="{DynamicResource 自动停止提示}"
-                            AutomationProperties.Name="{DynamicResource 顶部受控停止说明}">
-                        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                            <TextBlock Text="{DynamicResource 停止}" FontSize="13" HorizontalAlignment="Center" />
-                            <TextBlock Text="{DynamicResource 顶部停止待核查}" FontSize="11" HorizontalAlignment="Center" />
-                        </StackPanel>
-                    </Button>
-                    <Button x:Name="MachineResetButton"
-                            Content="{DynamicResource 整机复位}"
-                            Background="#E4EEFA" Foreground="#215D9E"
-                            IsEnabled="False"
-                            Style="{StaticResource MachineCommandButton}"
-                            Click="MachineResetButton_Click"
-                            ToolTip="{DynamicResource 整机复位提示}" />
+                            Click="MachineResetButton_Click" ToolTip="{DynamicResource 整机复位提示}" />
+                    <Button x:Name="MachineInitializeButton" Content="{DynamicResource 初始化}"
+                            Style="{StaticResource MachineCommandButton}" Click="PanelInitialize_Click" />
+                    <Button x:Name="MachineClearAlarmsButton" Content="{DynamicResource 清除报警}"
+                            Style="{StaticResource MachineCommandButton}" Click="PanelClearAlarms_Click" />
                 </StackPanel>
             </Grid>
         </Border>
 
-        <Grid Grid.Row="1">
+        <Grid Grid.Row="1" x:Name="PanelWorkArea">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="168" />
                 <ColumnDefinition Width="*" />
@@ -277,6 +291,23 @@
             </Border>
         </Grid>
 
+        <!-- 只覆盖作业区。即使在核查或初始化确认期间，顶栏停止仍能受理。 -->
+        <Grid x:Name="PanelConfirmation" Grid.Row="1" Visibility="Collapsed" Background="#480F2035"
+              KeyboardNavigation.TabNavigation="Local" PreviewKeyDown="PanelConfirmation_KeyDown">
+            <Border MaxWidth="520" Margin="20" Padding="22" Background="White" BorderBrush="#CDD8E5" BorderThickness="1"
+                    CornerRadius="6" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <StackPanel>
+                    <TextBlock x:Name="PanelConfirmTitle" FontSize="18" FontWeight="SemiBold" Foreground="#26384D" />
+                    <ScrollViewer MaxHeight="360" Margin="0,12" VerticalScrollBarVisibility="Auto">
+                        <TextBlock x:Name="PanelConfirmMessage" TextWrapping="Wrap" Foreground="#40536A" />
+                    </ScrollViewer>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                        <Button x:Name="PanelCancelButton" Content="{DynamicResource 取消}" Style="{StaticResource MachineCommandButton}" Click="PanelCancel_Click" />
+                        <Button x:Name="PanelConfirmButton" Background="#2375D1" Foreground="White" Style="{StaticResource MachineCommandButton}" Click="PanelConfirm_Click" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </Grid>
         <Border Grid.Row="2"
                 Background="White"
                 BorderBrush="#D5D9DC"
@@ -292,7 +323,7 @@
 
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                     <TextBlock Text="{DynamicResource 当前用户}" Foreground="#555C61" />
-                    <TextBlock Text="{DynamicResource 未登录}" Foreground="#25282B" />
+                    <TextBlock x:Name="CurrentIdentityText" Text="{DynamicResource 未登录}" Foreground="#25282B" />
                     <TextBlock x:Name="ImportantExceptionSummary" Margin="14,0,0,0" MaxWidth="250" TextTrimming="CharacterEllipsis" Foreground="#8B4B21" />
                 </StackPanel>
 

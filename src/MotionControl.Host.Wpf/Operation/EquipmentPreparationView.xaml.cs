@@ -14,6 +14,7 @@ using System.Windows.Threading;
 using MotionControl.Framework.Contracts.Preparation;
 using MotionControl.Framework.Contracts.Flow;
 using MotionControl.Framework.Runtime.Machine;
+using MotionControl.Framework.Runtime.Identity;
 
 namespace MotionControl.Host.Wpf.Operation
 {
@@ -22,6 +23,8 @@ namespace MotionControl.Host.Wpf.Operation
     {
         /// <summary>当前正式设备上下文；断线后清空。</summary>
         private MachineRuntime _runtime;
+        /// <summary>最近一次准备范围读取是否失败；不得将读取错误当成可装载的空范围。</summary>
+        private bool _preparationScopeReadFailed;
         /// <summary>本页新增提示使用当前界面语言。</summary>
         private bool _english;
         /// <summary>Host 已读取的自动启动拦截原因，不代替回零前置条件。</summary>
@@ -32,6 +35,11 @@ namespace MotionControl.Host.Wpf.Operation
         private readonly Func<Task> _ensureConfiguration;
         /// <summary>只核对已发布任务会话，不装载任务或建立控制权。</summary>
         private readonly Func<MachineRuntime, Guid?, bool> _hasPublishedTaskSession;
+        private readonly Func<string, string, string, Task<bool>> _confirmPreparation;
+        private MachineRuntime _previewRuntime;
+        private Guid? _previewSession;
+        private MachineControlOwner _previewOwner;
+        private long _previewVersion = -1;
         /// <summary>进入已有监控或生产页面的导航回调。</summary>
         private readonly Action<string> _navigate;
         /// <summary>稳定的工位行，刷新时保持操作员选择。</summary>
@@ -83,10 +91,16 @@ namespace MotionControl.Host.Wpf.Operation
         /// <summary>由 Host 提供只读的任务会话身份，区分当前任务定义与设备原准备配置。</summary>
         public EquipmentPreparationView(Func<Task> ensureConfiguration, Action<string> navigate,
             Func<MachineRuntime, Guid?, bool> hasPublishedTaskSession)
+            : this(ensureConfiguration, navigate, hasPublishedTaskSession, null) { }
+
+        /// <summary>确认由 Host 提供非模态入口，停止仍保持可操作。</summary>
+        public EquipmentPreparationView(Func<Task> ensureConfiguration, Action<string> navigate,
+            Func<MachineRuntime, Guid?, bool> hasPublishedTaskSession, Func<string, string, string, Task<bool>> confirmPreparation)
         {
             InitializeComponent();
             _ensureConfiguration = ensureConfiguration;
             _hasPublishedTaskSession = hasPublishedTaskSession;
+            _confirmPreparation = confirmPreparation;
             _navigate = navigate;
             _visibleRows = CollectionViewSource.GetDefaultView(_rows);
             _visibleRows.Filter = MatchesPreparationSearch;
@@ -101,6 +115,8 @@ namespace MotionControl.Host.Wpf.Operation
         /// <summary>换连接时清除旧准备显示；不会从磁盘恢复已回零标志。</summary>
         public void SetRuntime(MachineRuntime runtime)
         {
+            _previewRuntime = null;
+            InitializationPreviewPanel.Visibility = Visibility.Collapsed;
             _runtime = runtime;
             _startBlockReason = null;
             _startReadinessChecking = false;
@@ -158,6 +174,10 @@ namespace MotionControl.Host.Wpf.Operation
         /// <summary>将 Runtime 快照转换为简单的工位、状态和动作显示。</summary>
         private void Refresh()
         {
+            if (_previewRuntime != null && (!ReferenceEquals(_previewRuntime, _runtime)
+                || !_previewRuntime.IsConnectionSessionCurrent(_previewSession) || _previewRuntime.ControlOwner != _previewOwner
+                || _previewRuntime.PreparationConfigurationVersion != _previewVersion))
+            { _previewRuntime = null; InitializationPreviewPanel.Visibility = Visibility.Collapsed; }
             if (_refreshing) return;
             _refreshing = true;
             try { RefreshCore(); }
@@ -170,6 +190,7 @@ namespace MotionControl.Host.Wpf.Operation
             if (SummaryText == null) return;
             // 准备流程可包含让位、输入核对和回零；按钮名称不把设备配置限定为轴回零。
             PrepareAllButton.Content = PageText("准备全部", "Prepare all");
+            InitializationPreviewTitle.Text = PageText("本次初始化的准备动作", "Configured initialization actions");
             PrepareSelectedButton.Content = PageText("准备所选", "Prepare selected");
             ReturnToPreparationButton.Content = PageText("返回设备准备", "Back to preparation");
             RefreshStartConditionsButton.Content = PageText("重新读取条件", "Refresh conditions");
@@ -210,6 +231,7 @@ namespace MotionControl.Host.Wpf.Operation
                     connected = false;
             }
             bool scopeTrusted = connected && snapshots != null;
+            _preparationScopeReadFailed = scopeError != null;
             bool scopeChanged = !_rowScopeTrusted || !scopeTrusted || !ReferenceEquals(_rowRuntime, observedRuntime)
                 || _rowSession != session || _rowOwner != owner || _rowVersion != stationListVersion
                 || _rowObservationVersion != observationVersion;
@@ -295,12 +317,10 @@ namespace MotionControl.Host.Wpf.Operation
                 DiagnosticText.Text += (DiagnosticText.Text.Length == 0 ? string.Empty : "\n\n") + scopeError;
             DiagnosticExpander.Visibility = string.IsNullOrWhiteSpace(DiagnosticText.Text) ? Visibility.Collapsed : Visibility.Visible;
             ReadOnlyChecksText.Text = BuildReadOnlyChecks(connected);
-            bool canPrepare = connected && !preparing && !recoveryBlocked && !_commandInProgress
-                && (_runtime.State == MachineRunState.Ready || _runtime.State == MachineRunState.ResetRequired || _runtime.State == MachineRunState.Paused);
-            PrepareAllButton.IsEnabled = canPrepare && scopeError == null
-                && (_rows.Count > 0 || _runtime.ControlOwner == MotionControl.Framework.Contracts.Flow.MachineControlOwner.TaskEngine);
-            PrepareSelectedButton.IsEnabled = canPrepare && scopeTrusted && StationsGrid.SelectedItem != null;
-            StopPreparationButton.IsEnabled = preparing;
+            // 状态不允许时仍可点击，真正提交前在 PrepareAsync 复核并说明原因。
+            PrepareAllButton.IsEnabled = true;
+            PrepareSelectedButton.IsEnabled = true;
+            StopPreparationButton.IsEnabled = true;
             StopPreparationButton.Visibility = preparing ? Visibility.Visible : Visibility.Collapsed;
             StopPreparationButton.Content = T(clearing ? "停止清料" : "停止回零");
             var selected = StationsGrid.SelectedItem as PreparationRow;
@@ -515,16 +535,56 @@ namespace MotionControl.Host.Wpf.Operation
         { if (_visibleRows != null) Refresh(); }
         /// <summary>重新取得当前连接的准备记录，不读取硬件或提交准备。</summary>
         private void RefreshPreparation_Click(object sender, RoutedEventArgs e) { Refresh(); }
+        /// <summary>读取当前设备的准备动作供顶栏查看，不发出准备命令。</summary>
+        public async Task PreviewInitializationAsync()
+        {
+            var runtime = _runtime;
+            if (runtime == null || _commandInProgress) { SetError(new InvalidOperationException("设备未连接或准备命令正在处理。")); Refresh(); return; }
+            Guid? session = runtime.ConnectionSessionId;
+            var owner = runtime.ControlOwner;
+            try
+            {
+                long identity = runtime.CaptureOperatorPermission(IdentityPermission.Run);
+                if (!runtime.IsConnectionSessionCurrent(session)) throw new InvalidOperationException("设备连接未确认。");
+                if (_ensureConfiguration != null) await _ensureConfiguration();
+                runtime.EnsureOperatorPermission(identity, IdentityPermission.Run);
+                if (!ReferenceEquals(runtime, _runtime) || !runtime.IsConnectionSessionCurrent(session) || runtime.ControlOwner != owner
+                    || (owner == MachineControlOwner.TaskEngine && _hasPublishedTaskSession?.Invoke(runtime, session) != true))
+                    throw new InvalidOperationException("设备或任务会话已变化，请重新查看。");
+                long observation = runtime.SafetyObservationVersion;
+                var actions = runtime.ReadPreparationActions(null, out long version);
+                if (!runtime.IsConnectionSessionCurrent(session) || runtime.ControlOwner != owner || observation < 0
+                    || runtime.SafetyObservationVersion != observation || runtime.PreparationConfigurationVersion != version)
+                    throw new InvalidOperationException("设备反馈或准备配置已变化，请重新查看。");
+                _previewRuntime = runtime; _previewSession = session; _previewOwner = owner; _previewVersion = version;
+                InitializationPreviewText.Text = string.Join("\n", actions);
+                InitializationPreviewPanel.Visibility = Visibility.Visible;
+                _error = null; _diagnostic = null;
+            }
+            catch (Exception error) { _previewRuntime = null; InitializationPreviewPanel.Visibility = Visibility.Collapsed; SetError(error); }
+            Refresh();
+        }
         /// <summary>按框架依赖关系准备所有已配置工位。</summary>
         private async void PrepareAll_Click(object sender, RoutedEventArgs e) { await PrepareAsync(null); }
         /// <summary>准备选中工位及其前置工位。</summary>
         private async void PrepareSelected_Click(object sender, RoutedEventArgs e)
-        { var row = StationsGrid.SelectedItem as PreparationRow; if (row != null) await PrepareAsync(row.Id); }
+        {
+            var row = StationsGrid.SelectedItem as PreparationRow;
+            if (row != null) await PrepareAsync(row.Id);
+            else { SetError(new InvalidOperationException(PageText("请先选择准备工位。", "Select a station first."))); Refresh(); }
+        }
 
         /// <summary>提交独立准备命令，成功后停留本页，不自动进入生产。</summary>
         private async Task PrepareAsync(string stationId)
         {
-            if (_runtime == null || _commandInProgress) return;
+            if (_runtime == null || _commandInProgress)
+            {
+                SetError(new InvalidOperationException(_runtime == null
+                    ? PageText("设备未连接，不能准备。", "The device is not connected.")
+                    : PageText("准备命令正在处理，请等待完成。", "A preparation command is already in progress.")));
+                Refresh();
+                return;
+            }
             var commandRuntime = _runtime;
             var commandSession = commandRuntime.ConnectionSessionId;
             var commandOwner = commandRuntime.ControlOwner;
@@ -537,6 +597,17 @@ namespace MotionControl.Host.Wpf.Operation
             _commandInProgress = true; _error = null; _diagnostic = null; DiagnosticExpander.IsExpanded = false; Refresh();
             try
             {
+                long identityVersion = commandRuntime.CaptureOperatorPermission(IdentityPermission.Run);
+                long stopGeneration = commandRuntime.CaptureProductionStartGeneration();
+                if (!commandRuntime.IsConnectionSessionCurrent(commandSession))
+                    throw new InvalidOperationException(PageText("控制器连接会话未确认，请重新连接后提交回零。", "Controller session unconfirmed. Reconnect before requesting homing."));
+                if (commandRuntime.IsPreparing || !string.IsNullOrWhiteSpace(commandRuntime.RecoveryBlockReason))
+                    throw new InvalidOperationException(PageText("设备正在准备或恢复信息未确认，请先核对设备状态。", "Preparation is active or recovery status is unconfirmed."));
+                if (commandRuntime.State != MachineRunState.Ready && commandRuntime.State != MachineRunState.ResetRequired && commandRuntime.State != MachineRunState.Paused)
+                    throw new InvalidOperationException(PageText("当前设备状态不允许准备。", "The current device state does not allow preparation."));
+                if (_preparationScopeReadFailed || (stationId != null && !_rowScopeTrusted)
+                    || (stationId == null && _rows.Count == 0 && commandOwner != MachineControlOwner.TaskEngine))
+                    throw new InvalidOperationException(PageText("准备范围未确认或没有配置准备工位，请先核对。", "The preparation scope is unconfirmed or empty."));
                 if (!selectedScopeValid)
                     throw new InvalidOperationException(PageText("所选准备范围已变化，请重新选择工位。", "The selected preparation scope changed. Select the station again."));
                 if (!commandRuntime.IsConnectionSessionCurrent(commandSession))
@@ -555,8 +626,31 @@ namespace MotionControl.Host.Wpf.Operation
                     || commandRuntime.SafetyObservationVersion != safetyVersion)
                     throw new InvalidOperationException(PageText("设备准备范围或会话已变化，请重新核对后提交回零。",
                         "The preparation scope or session changed. Review it before requesting homing."));
+                var actions = commandRuntime.ReadPreparationActions(stationId, out long previewVersion);
+                if (previewVersion != preparationVersion)
+                    throw new InvalidOperationException("准备配置已变化，请重新查看动作。");
+                if (_confirmPreparation == null)
+                    throw new InvalidOperationException("初始化确认入口不可用，未执行准备。");
+                await commandRuntime.CheckPreparationBeforeConfirmationAsync(stationId, commandSession, preparationVersion,
+                    commandOwner, safetyVersion, identityVersion, CancellationToken.None);
+                commandRuntime.ExecuteProductionStartIfCurrent(stopGeneration, () => { });
+                bool confirmed = await _confirmPreparation(PageText("确认初始化", "Confirm initialization"),
+                    PageText("请核对本次配置动作：\n", "Review configured actions:\n") + string.Join("\n", actions)
+                    + PageText("\n确认后执行准备；条件分支按现场条件选择，变量目标在执行时取值。", "\nConfirmation starts preparation; branches and variable targets use current values at execution."),
+                    PageText("确认初始化", "Confirm initialization"));
+                if (!confirmed) return;
+                commandRuntime.ExecuteProductionStartIfCurrent(stopGeneration, () => { });
+                commandRuntime.EnsureOperatorPermission(identityVersion, IdentityPermission.Run);
+                if (!ReferenceEquals(commandRuntime, _runtime) || !commandRuntime.IsConnectionSessionCurrent(commandSession)
+                    || commandRuntime.ControlOwner != commandOwner || commandRuntime.PreparationConfigurationVersion != preparationVersion
+                    || commandRuntime.SafetyObservationVersion != safetyVersion
+                    || (commandOwner == MachineControlOwner.TaskEngine && _hasPublishedTaskSession?.Invoke(commandRuntime, commandSession) != true))
+                    throw new InvalidOperationException("设备、准备范围或反馈已变化，请重新查看并确认。");
+                var confirmedActions = commandRuntime.ReadPreparationActions(stationId, out long confirmedVersion);
+                if (confirmedVersion != preparationVersion || !actions.SequenceEqual(confirmedActions))
+                    throw new InvalidOperationException("准备动作已变化，请重新查看并确认。");
                 await commandRuntime.PrepareAsync(stationId, commandSession, preparationVersion, commandOwner,
-                    safetyVersion, CancellationToken.None);
+                    safetyVersion, identityVersion, stopGeneration, CancellationToken.None);
             }
             catch (OperationCanceledException) { _error = T("回零已停止，请检查当前机构状态后重新回零。"); }
             catch (Exception error) { SetError(error); }
@@ -566,7 +660,7 @@ namespace MotionControl.Host.Wpf.Operation
         /// <summary>请求统一受控停止，等待 Runtime 确认动作退出。</summary>
         private async void StopPreparation_Click(object sender, RoutedEventArgs e)
         {
-            if (_runtime == null) return;
+            if (_runtime == null) { SetError(new InvalidOperationException(PageText("设备未连接，无法确认准备停止。", "The device is not connected; preparation stop is unconfirmed."))); Refresh(); return; }
             try { await _runtime.StopPreparationAsync(CancellationToken.None); }
             catch (Exception error) { SetError(error); }
             Refresh();

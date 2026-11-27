@@ -78,6 +78,7 @@ namespace MotionControl.TaskMonitor.Checks
                 await Until(() => session.Machine.GetSnapshot().Stations.Single(station => station.StationId == "inspect").Run.Nodes.Single(node => node.NodeId == "clamped").Diagnostics.Values[0].Satisfied == null);
                 session.Machine.Pause();
                 var stationSnapshot = session.Machine.GetSnapshot().Stations.Single(station => station.StationId == "inspect");
+                CheckPauseProjection(stationSnapshot, session.Library);
                 var tree = TaskStepTree.Build("Inspect", session.Library);
                 TaskStepTree.Update(tree, stationSnapshot.Run, TaskMachineState.Paused, text => text);
                 Assert(TaskStepTree.Flatten(tree).Single(row => row.Node.Id == "clamped").StateText == "Paused", "暂停未覆盖活动节点。");
@@ -95,6 +96,44 @@ namespace MotionControl.TaskMonitor.Checks
             }
             finally { await CloseExampleSessionAsync(session, requireBlockedClose); }
             Assert(session.Machine.GetSnapshot().State == TaskMachineState.Closed, "会话没有收尾。");
+        }
+
+        /// <summary>暂停状态只能在停止已确认后显示为已暂停，失败时保留原始原因。</summary>
+        private static void CheckPauseProjection(StationTaskSnapshot original, IReadOnlyDictionary<string, TaskDefinition> library)
+        {
+            foreach (var status in new[] { TaskPauseStatus.NotPaused, TaskPauseStatus.Pending, TaskPauseStatus.Failed, TaskPauseStatus.Confirmed })
+            {
+              foreach (var runState in new[] { TaskRunState.Paused, TaskRunState.Cancelling })
+              {
+               foreach (var stationState in status == TaskPauseStatus.Pending || status == TaskPauseStatus.Failed
+                   ? new[] { StationTaskState.Executing, StationTaskState.WaitingReset, StationTaskState.Stopped }
+                   : new[] { StationTaskState.Executing })
+               {
+                var run = (TaskRunSnapshot)Activator.CreateInstance(typeof(TaskRunSnapshot), BindingFlags.Instance | BindingFlags.NonPublic,
+                    null, new object[] { "run", original.TaskId, 1, runState, DateTime.UtcNow, 0d,
+                        original.Run.Nodes, null, status, status == TaskPauseStatus.Failed ? "控制器断开" : null }, null);
+                var station = (StationTaskSnapshot)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(StationTaskSnapshot));
+                foreach (var entry in new[] { new KeyValuePair<string, object>("StationId", original.StationId), new KeyValuePair<string, object>("Name", original.Name),
+                    new KeyValuePair<string, object>("TaskId", original.TaskId), new KeyValuePair<string, object>("State", stationState),
+                    new KeyValuePair<string, object>("Mode", original.Mode), new KeyValuePair<string, object>("Run", run) })
+                    typeof(StationTaskSnapshot).GetField("<" + entry.Key + ">k__BackingField", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(station, entry.Value);
+                var projection = TaskStationOperationProjection.Read(station);
+                var row = new TaskStationRow(station.StationId); row.Update(station, TaskMachineState.Paused, text => text);
+                var tree = TaskStepTree.Build(station.TaskId, library);
+                TaskStepTree.Update(tree, run, TaskMachineState.Paused, text => text);
+                string step = TaskStepTree.Flatten(tree).Single(item => item.Node.Id == "clamped").StateText;
+                if (status == TaskPauseStatus.Confirmed && runState == TaskRunState.Paused)
+                    Assert(projection.State == StationOperationState.Paused && row.State == "Paused" && step == "Paused", "已确认暂停没有显示暂停。");
+                else
+                {
+                    string expected = status == TaskPauseStatus.Failed ? "暂停失败" : status == TaskPauseStatus.Pending || runState == TaskRunState.Paused ? "暂停中" : "停止中";
+                    Assert(projection.State != StationOperationState.Paused && projection.Description.Contains(expected)
+                        && row.State.Contains(expected) && step.Contains(expected), "停止未确认却显示已暂停或缺少原因。");
+                    if (status == TaskPauseStatus.Failed) Assert(row.Detail.Contains("控制器断开"), "未显示停止失败原因。");
+                }
+               }
+              }
+            }
         }
 
         /// <summary>关闭示例时保留隔离，核实内存设备的停止及报警状态后才显式恢复。</summary>

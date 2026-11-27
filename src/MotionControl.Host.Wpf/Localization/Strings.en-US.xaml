@@ -12,6 +12,8 @@
     <sys:String x:Key="首页">Home</sys:String>
     <sys:String x:Key="运动控制">Motion control</sys:String>
     <sys:String x:Key="工位运行">Station Operation</sys:String>
+    <sys:String x:Key="插补运动">Interpolation</sys:String>
+    <sys:String x:Key="插补运动页面说明">View mapped axes, positions and interpolation targets.</sys:String>
     <sys:String x:Key="工位运行页面说明">View station actions, waiting conditions and faults. Use the top controls to operate the machine.</sys:String>
     <sys:String x:Key="工位运行未连接提示">Connect the equipment to view station operation. No runtime is available yet.</sys:String>
     <sys:String x:Key="工位运行未定位提示">Station not found. Check the source: </sys:String>
@@ -23,6 +25,13 @@
     <sys:String x:Key="统计">Statistics</sys:String>
     <sys:String x:Key="监控">Monitor</sys:String>
     <sys:String x:Key="手动">Manual</sys:String>
+    <sys:String x:Key="自动">Auto</sys:String>
+    <sys:String x:Key="复位">Reset</sys:String>
+    <sys:String x:Key="面板启动">Start</sys:String>
+    <sys:String x:Key="面板停止">Stop</sys:String>
+    <sys:String x:Key="初始化">Initialize</sys:String>
+    <sys:String x:Key="清除报警">Clear alarms</sys:String>
+    <sys:String x:Key="继续">Resume</sys:String>
     <sys:String x:Key="设置">Settings</sys:String>
     <sys:String x:Key="报警">Alarms</sys:String>
     <sys:String x:Key="用户管理">Users</sys:String>
@@ -55,6 +64,8 @@
     <sys:String x:Key="密码登录">Password Login</sys:String>
     <sys:String x:Key="刷卡登录">Card Login</sys:String>
     <sys:String x:Key="权限管理">Permissions</sys:String>
+    <sys:String x:Key="权限说明">Permissions</sys:String>
+    <sys:String x:Key="用户权限">User permissions</sys:String>
     <sys:String x:Key="软件信息">About</sys:String>
     <sys:String x:Key="使用说明">User Guide</sys:String>
 
@@ -66,7 +77,7 @@
     <sys:String x:Key="顶部受控停止说明">Stop production, review required</sys:String>
     <sys:String x:Key="自动启动提示">Start the configured station after the machine is ready.</sys:String>
     <sys:String x:Key="自动暂停提示">Pause all automatic stations in a controlled manner and retain their current steps. Reset alarms before pressing Start to continue.</sys:String>
-    <sys:String x:Key="自动停止提示">Stop automatic production while retaining steps and outputs. Review the equipment through alarm reset before continuing old steps.</sys:String>
+    <sys:String x:Key="自动停止提示">Stop current motion and verify standstill.</sys:String>
     <sys:String x:Key="停止后核查标题">Review after production stop</sys:String>
     <sys:String x:Key="停止后核查提示">Production was stopped or a stop was requested. Previous steps, resources and outputs may still be retained.&#x0a;&#x0a;Does the current equipment condition and process permit continuing those steps? Yes performs reset only; Start must still be pressed. Reset does not clear material or begin a new cycle.&#x0a;&#x0a;Choose No if material clearance or a new production baseline is needed, and follow the equipment procedure.</sys:String>
     <sys:String x:Key="自动流程命令失败标题">Automatic Sequence Command Failed</sys:String>
@@ -181,6 +192,16 @@
     <sys:String x:Key="限位状态来源格式">Status source: {0}</sys:String>
     <sys:String x:Key="软件手动条件通过">Software status checks passed; confirm the machine is safe at the equipment.</sys:String>
     <sys:String x:Key="软件手动条件未通过">Software status checks failed: </sys:String>
+    <sys:String x:Key="手动模式未确认禁止动作">Manual mode is not confirmed. Select manual mode first.</sys:String>
+    <sys:String x:Key="模式来源">Manual / automatic mode source</sys:String>
+    <sys:String x:Key="模式未配置">Not configured</sys:String>
+    <sys:String x:Key="模式未确认">Mode unknown</sys:String>
+    <sys:String x:Key="模式屏幕选择">Screen selection</sys:String>
+    <sys:String x:Key="模式实体旋钮未接入">Physical selector (feedback protection unavailable)</sys:String>
+    <sys:String x:Key="模式旋钮保护提示">The physical selector cannot be used until feedback and switching protection are connected.</sys:String>
+    <sys:String x:Key="启动来源">Start source</sys:String>
+    <sys:String x:Key="启动来源屏幕或机台">Screen or machine</sys:String>
+    <sys:String x:Key="启动来源仅机台">Machine button only</sys:String>
     <sys:String x:Key="没有配置DI">No DI points are mapped.</sys:String>
     <sys:String x:Key="没有配置DO">No DO points are mapped.</sys:String>
     <sys:String x:Key="IO读取失败">Read failed: {0}</sys:String>

@@ -174,6 +174,7 @@ namespace MotionControl.TaskEngine.Validation
         private void CheckCoordinatedMove(CoordinatedMoveNode node, string path)
         {
             CheckProfile(node.Profile, node, path + ".profile");
+            CheckAlarmReferences(node.TimeoutAlarmCodes, node, path + ".timeoutAlarmCodes");
             if (node.Targets == null || node.Targets.Count < 2 || node.Targets.Count > 64)
             {
                 Error(node, path + ".targets", "协调运动定义需要 2 到 64 根轴；此上限仅用于限制文件规模，不代表卡能力。");

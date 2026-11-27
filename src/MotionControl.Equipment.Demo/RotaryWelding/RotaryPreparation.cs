@@ -9,7 +9,7 @@ using MotionControl.Framework.Contracts.Preparation;
 namespace MotionControl.Equipment.Demo.RotaryWelding
 {
     /// <summary>本软件测试设备的十三轴准备顺序；不清除载具或自动启动生产。</summary>
-    internal sealed class RotaryPreparation : IStationPreparation
+    internal sealed class RotaryPreparation : IStationPreparation, IPreparationActionPreview
     {
         /// <summary>测试轴的回零顺序，先处理竖直轴，再处理水平轴，最后处理转台。</summary>
         private static readonly string[] HomeOrder = { "Feeder_Z", "Camera_Z", "Weld_Z", "Press_Z", "Reject_Z", "Feeder_X", "Load_X", "Transfer_Y", "Unload_X", "Buffer_X", "Buffer_Y", "Camera_X", "Conveyor_R" };
@@ -26,6 +26,9 @@ namespace MotionControl.Equipment.Demo.RotaryWelding
         public string StationId { get { return "RotaryPrepare"; } }
         /// <summary>操作员看到的设备准备名称。</summary>
         public string StationName { get { return "双夹位设备准备"; } }
+        /// <summary>按设备实际准备顺序显示轴回零和转台待机位。</summary>
+        public IReadOnlyList<string> PreparationActions
+        { get { var actions = new List<string>(); foreach (string axis in HomeOrder) actions.Add(axis + " 回零"); actions.Add("Conveyor_R 到 -90°"); return actions.AsReadOnly(); } }
         /// <summary>完整设备准备不依赖其他准备项。</summary>
         public IReadOnlyCollection<string> Dependencies { get { return new string[0]; } }
 

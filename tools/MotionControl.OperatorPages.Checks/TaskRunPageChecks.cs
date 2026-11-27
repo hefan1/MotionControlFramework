@@ -137,9 +137,14 @@ namespace MotionControl.OperatorPages.Checks
         /// <summary>清料活动及异常必须与回零区分，显示和语言切换不启动任何设备动作。</summary>
         private static void CheckClearancePreparationDisplay()
         {
+            var disconnectedPage = new MotionControl.Host.Wpf.Operation.EquipmentPreparationView(null, null);
+            ((Button)disconnectedPage.FindName("StopPreparationButton")).RaiseEvent(new System.Windows.RoutedEventArgs(Button.ClickEvent));
+            Require(((TextBlock)disconnectedPage.FindName("ErrorText")).Text.Contains("无法确认准备停止"),
+                "未登录且未连接时停止入口没有说明停稳未知。");
             var card = new ConnectedReadOnlyCard();
             var runtime = new MachineRuntime(new MotionCardGroup(new IMotionCard[] { card }),
                 new IStationFlow[] { new ReadOnlyFlow() }, new MachineAlarmService(), new GuardSafety());
+            runtime.OperatorIdentity = TestIdentity.Engineer();
             var runtimeType = typeof(MachineRuntime);
             // 正式连接提供会话标识。此离线页面夹具只布置内存，不调用卡驱动。
             var session = runtimeType.GetField("_connectionSessionId", BindingFlags.Instance | BindingFlags.NonPublic);
@@ -157,7 +162,9 @@ namespace MotionControl.OperatorPages.Checks
             var guidance = (TextBlock)page.FindName("GuidanceText");
             var stop = (Button)page.FindName("StopPreparationButton");
             Require(summary.Text.Contains("清料") && guidance.Text.Contains("核查现场") && stop.Content.ToString() == "停止清料"
-                && stop.IsEnabled && !((Button)page.FindName("PrepareAllButton")).IsEnabled, "清料执行时错误显示或允许回零。");
+                && stop.IsEnabled && ((Button)page.FindName("PrepareAllButton")).IsEnabled, "清料执行时状态或入口显示不正确。");
+            ((Button)page.FindName("PrepareAllButton")).RaiseEvent(new System.Windows.RoutedEventArgs(Button.ClickEvent));
+            Require(((TextBlock)page.FindName("ErrorText")).Text.Contains("正在准备"), "工程师在清料时点击回零未收到状态拒绝原因。");
             runtimeType.GetField("_state", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(runtime, MachineRunState.Alarmed);
             page.SetRuntime(runtime);
             Require(summary.Text == "清料状态待确认" && guidance.Text.Contains("未确认安全结束"), "清料失败时错误报告仍在正常执行。");

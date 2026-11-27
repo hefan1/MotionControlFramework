@@ -36,6 +36,49 @@ namespace MotionControl.OperatorPages.Checks
             var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
             app.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("/MotionControl.Host.Wpf;component/Localization/Strings.zh-CN.xaml", UriKind.Relative) });
             int failures = 0;
+            if (args.Length == 1 && args[0] == "--interpolation-page")
+            {
+                Check("插补页面按实际映射预览且不发动作", () => RunUiAsync(InterpolationPageChecks.RunAsync), ref failures);
+                app.Shutdown();
+                return failures == 0 ? 0 : 1;
+            }
+            if (args.Length == 1 && args[0] == "--project-preparation-buttons")
+            {
+                Check("设备工程拒绝原因和防重", EquipmentProjectPageChecks.Run, ref failures);
+                Check("准备范围与点击拒绝", PreparationDependencyPreviewChecks.Run, ref failures);
+                Check("初始化预览、取消与过期确认", () => RunUiAsync(PreparationDependencyPreviewChecks.RunConfirmationAsync), ref failures);
+                Check("断连状态准备拒绝", StartConditionsObservationChecks.Run, ref failures);
+                Check("清料状态准备拒绝", TaskRunPageChecks.Run, ref failures);
+                app.Shutdown();
+                return failures == 0 ? 0 : 1;
+            }
+            if (args.Length == 1 && args[0] == "--readiness")
+            {
+                Check("启动条件异步读取的连接与控制权归属", () => RunUiAsync(AutomaticStartReadinessSessionChecks.RunAsync), ref failures);
+                app.Shutdown();
+                return failures == 0 ? 0 : 1;
+            }
+            if (args.Length == 1 && args[0] == "--identity-regression")
+            {
+                Check("正式任务异步装载的连接归属和失败收尾", () => RunUiAsync(BoundTaskLoadChecks.RunAsync), ref failures);
+                Check("准备提交期间配置变化与按需装载", () => RunUiAsync(PreparationDependencyPreviewChecks.RunSubmissionAsync), ref failures);
+                Check("DO 切换前重读实际电平", IoMonitorToggleChecks.Run, ref failures);
+                Check("工位版本、草稿与多轴参数独立保存", EditorIntegration, ref failures);
+                app.Shutdown();
+                return failures == 0 ? 0 : 1;
+            }
+            if (args.Length == 1 && args[0] == "--open-project-authorization")
+            {
+                Check("打开工程选择期间切换同角色账号", EquipmentProjectCreationUiChecks.RunOpenProjectIdentity, ref failures);
+                app.Shutdown();
+                return failures == 0 ? 0 : 1;
+            }
+            if (args.Length == 1 && args[0] == "--connection-authorization")
+            {
+                Check("控制器排队后复核人工身份", HostBackendSelectionChecks.RunQueuedOperatorAuthorization, ref failures);
+                app.Shutdown();
+                return failures == 0 ? 0 : 1;
+            }
             if (args.Length == 1 && args[0] == "--current-alarms-layout")
             {
                 Check("V1.8 当前报警布局与断连状态", V18CurrentAlarmsLayoutChecks.Run, ref failures);
@@ -172,7 +215,9 @@ namespace MotionControl.OperatorPages.Checks
                 && diagnostic.Text.Contains(Path.Combine(directory, "Runtime", "ControlledClearance.actions-observed"))
                 && diagnostic.Text.Contains(Path.Combine(directory, "Runtime", "ControlledClearanceInspections"))
                 && diagnostic.Text.Contains("不会解除启动限制"), "未显示当前目录的证据或限制说明。");
-            Assert(!((Button)view.FindName("PrepareAllButton")).IsEnabled && card.Calls == 0, "只读诊断触发设备动作或错误放行。");
+            Assert(((Button)view.FindName("PrepareAllButton")).IsEnabled && card.Calls == 0, "准备入口未保持可点击或只读诊断触发了设备动作。");
+            ((Button)view.FindName("PrepareAllButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert(card.Calls == 0 && !string.IsNullOrWhiteSpace(((TextBlock)view.FindName("ErrorText")).Text), "恢复受阻时没有拒绝原因或错误触发设备动作。");
             string longReason = new string('测', 260) + "完整原因末尾";
             runtime.SetRecoveryBlockReason(longReason);
             view.SetRuntime(runtime);
@@ -707,6 +752,7 @@ namespace MotionControl.OperatorPages.Checks
                     "新建编辑预览示教点必须明确逻辑轴归属，不能以旧配置兼容警告干扰正常保存检查。");
                 var page = new TaskConfigurationView(test.Configuration, "TaskEditorPreview", () => null,
                     () => "等待复位", () => new[] { "正式上料定位工位", "正式压装工位" }, () => "逻辑轴 Load_X 尚未回零。");
+                page.OperatorIdentity = TestIdentity.Engineer();
                 string runtimeStations = ((TextBlock)page.FindName("RuntimeStationsText")).Text;
                 string draftStations = ((TextBlock)page.FindName("TaskDraftStationsText")).Text;
                 string draftBoundary = ((TextBlock)page.FindName("TaskDraftBoundaryText")).Text;
@@ -775,6 +821,7 @@ namespace MotionControl.OperatorPages.Checks
                 entry.Definition.Root.TimeoutMs = wait.TimeoutMs;
                 test.Store.SaveDraft(draft);
                 var page = new TaskConfigurationView(test.Configuration, "TaskEditorPreview", () => null);
+                page.OperatorIdentity = TestIdentity.Engineer();
                 FindButton(page, "保存并检查").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 var library = (DataGrid)page.FindName("TasksGrid");
                 var affected = library.Items.Cast<TaskLibraryRow>().Single(row => row.Definition.TaskId == entry.Definition.TaskId);

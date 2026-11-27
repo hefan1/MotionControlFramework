@@ -16,7 +16,7 @@ using MotionControl.Framework.Contracts.Motion;
 namespace MotionControl.Adapter.MotionCard.Virtual
 {
     /// <summary>通过本机 TCP 与独立软件控制器通讯的运动卡适配器。</summary>
-    public sealed class VirtualMotionCard : IMotionCard, ILogicalIo, IPhysicalDigitalIoMonitor, IPhysicalDigitalIoBatchMonitor, IMotionCardIoCapabilityProvider, IOutputStatePreservingDisconnect
+    public sealed partial class VirtualMotionCard : IMotionCard, ILogicalIo, IPhysicalDigitalIoMonitor, IPhysicalDigitalIoBatchMonitor, IMotionCardIoCapabilityProvider, IOutputStatePreservingDisconnect, ICoordinatedMotionCard
     {
         /// <summary>软件控制器释放租约和租约过期时均保留数字输出；不代表实体运动卡行为。</summary>
         public bool PreservesDigitalOutputsOnDisconnect { get { return true; } }
@@ -109,7 +109,7 @@ namespace MotionControl.Adapter.MotionCard.Virtual
             {
                 if (_connected) return;
                 if (_heartbeatCancellation != null) _heartbeatCancellation.Cancel();
-                _leaseId = null;
+                lock (_failureSync) { _connected = false; _leaseId = null; }
                 var identity = await SendAsync(new Dictionary<string, object> { ["command"] = "ping" }, cancellationToken, false).ConfigureAwait(false);
                 if (!identity.TryGetValue("controllerType", out var type)
                     || !string.Equals(type as string, "MotionControl.VirtualController", StringComparison.Ordinal)
@@ -120,8 +120,7 @@ namespace MotionControl.Adapter.MotionCard.Virtual
                 if (!lease.TryGetValue("leaseId", out var rawId) || string.IsNullOrWhiteSpace(rawId as string))
                     throw new InvalidOperationException("软件控制器未返回有效租约，连接已拒绝。");
                 _diagnostics.BeginConnection();
-                _leaseId = (string)rawId;
-                _connected = true;
+                lock (_failureSync) { _leaseId = (string)rawId; _connected = true; }
                 _heartbeatCancellation = new CancellationTokenSource();
                 CancellationToken heartbeatToken = _heartbeatCancellation.Token;
                 string heartbeatLease = _leaseId;
@@ -147,9 +146,8 @@ namespace MotionControl.Adapter.MotionCard.Virtual
                     if ((await axis.ReadStatusAsync(cancellationToken).ConfigureAwait(false)).Moving)
                         throw new InvalidOperationException("轴 " + axis.Name + " 正在运动，不能断开控制器。");
                 await SendAsync(new Dictionary<string, object> { ["command"] = "releaseLease" }, cancellationToken).ConfigureAwait(false);
-                _connected = false;
+                lock (_failureSync) { _connected = false; _leaseId = null; }
                 if (_heartbeatCancellation != null) _heartbeatCancellation.Cancel();
-                _leaseId = null;
             }
             finally { _connectionGate.Release(); }
         }
@@ -157,9 +155,8 @@ namespace MotionControl.Adapter.MotionCard.Virtual
         /// <summary>放弃不确定状态的连接并停止续约，由控制器看门狗完成停车；此方法不代表停车已确认。</summary>
         public void AbandonConnection()
         {
-            _connected = false;
+            lock (_failureSync) { _connected = false; _leaseId = null; }
             if (_heartbeatCancellation != null) _heartbeatCancellation.Cancel();
-            _leaseId = null;
         }
 
         /// <summary>定期续约；通信失败后停止续约，由控制器看门狗独立停车。</summary>
@@ -185,7 +182,8 @@ namespace MotionControl.Adapter.MotionCard.Virtual
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (requireConnected && !_connected) throw new InvalidOperationException("软件控制器尚未连接。");
-            string leaseId = _leaseId;
+            object suppliedLease;
+            string leaseId = request.TryGetValue("leaseId", out suppliedLease) ? suppliedLease as string : _leaseId;
             if (requireConnected && !request.ContainsKey("leaseId") && !string.IsNullOrEmpty(leaseId))
                 request["leaseId"] = leaseId;
             try

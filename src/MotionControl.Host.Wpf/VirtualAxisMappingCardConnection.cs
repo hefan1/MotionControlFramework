@@ -15,7 +15,7 @@ using MotionControl.Framework.Wpf.Configuration;
 namespace MotionControl.Host.Wpf
 {
     /// <summary>把现有设备逻辑映射接入独立控制器，不更改厂商和控制卡配置文件。</summary>
-    public sealed class VirtualAxisMappingCardConnection : IMotionCardHostConnection, IMotionCardIoCapabilityProvider
+    public sealed class VirtualAxisMappingCardConnection : IMotionCardHostConnection, IMotionCardIoCapabilityProvider, IOperatorCheckedControllerConnection
     {
         /// <summary>新工程使用软件卡型号，早期软件项目可继续沿用单张正运动总线卡的映射。</summary>
         private static readonly IReadOnlyList<MotionCardSelectionOption> CardOptions =
@@ -91,16 +91,20 @@ namespace MotionControl.Host.Wpf
         public IReadOnlyList<DigitalIoHardwareDefinition> DigitalOutputs { get { return _outputs; } }
 
         /// <summary>加载现有轴和 IO 映射后连接独立控制器；失败时不保存或修改设备映射。</summary>
-        public async Task ConnectAsync(MotionCardSettingsDocument settings, CancellationToken cancellationToken)
+        public Task ConnectAsync(MotionCardSettingsDocument settings, CancellationToken cancellationToken)
+        { return ConnectAsync(settings, null, cancellationToken); }
+
+        /// <summary>等待连接门之后，在控制器调用前复核人工请求身份。</summary>
+        public async Task ConnectAsync(MotionCardSettingsDocument settings, Action checkOperator, CancellationToken cancellationToken)
         {
             using (await HostProjectOperationGate.EnterConnectAsync(_store, _machineId, cancellationToken).ConfigureAwait(false))
             {
-                await ConnectCoreAsync(settings, cancellationToken).ConfigureAwait(false);
+                await ConnectCoreAsync(settings, cancellationToken, checkOperator).ConfigureAwait(false);
             }
         }
 
         /// <summary>在工程操作门内读取配置并建立控制器会话。</summary>
-        private async Task ConnectCoreAsync(MotionCardSettingsDocument settings, CancellationToken cancellationToken)
+        private async Task ConnectCoreAsync(MotionCardSettingsDocument settings, CancellationToken cancellationToken, Action checkOperator)
         {
             if (settings == null) throw new ArgumentNullException(nameof(settings));
             if (IsConnected) return;
@@ -125,15 +129,31 @@ namespace MotionControl.Host.Wpf
             ValidateIoMappings(io.DigitalOutputs, selected.ControllerId);
             var inputs = io.DigitalInputs.ToList().AsReadOnly();
             var outputs = io.DigitalOutputs.ToList().AsReadOnly();
+            // 仅从当前设备工程解析急停，不从任务步骤或运动请求取安全参数。
+            DigitalIoHardwareDefinition emergencyInput = null;
+            string safetyPath = Path.Combine(_store.GetMachineDirectory(_machineId), "HardwareConfig", "SafetyInterlock.json");
+            if (File.Exists(safetyPath))
+            {
+                var safety = _store.LoadJson<SafetyInterlockConfigurationDocument>(_machineId, "HardwareConfig/SafetyInterlock.json");
+                if (safety == null || safety.SchemaVersion != 1)
+                    throw new InvalidOperationException("安全联锁配置格式无效，无法绑定插补安全输入。");
+                string emergencyName = (safety.EmergencyStopInputName ?? string.Empty).Trim();
+                if (emergencyName.Length > 0)
+                    emergencyInput = inputs.SingleOrDefault(item => string.Equals(item.Name, emergencyName, StringComparison.OrdinalIgnoreCase));
+            }
             var card = VerifiedControllerPath == null
                 ? new VirtualMotionCard(selected.ControllerId, axes, inputs, outputs, _port)
                 : new VirtualMotionCard(selected.ControllerId, axes, inputs, outputs, _port,
                     Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MotionControlFramework", "Logs"),
                     VerifiedControllerPath, VerifiedProjectSession);
             BeforeConnect?.Invoke();
+            checkOperator?.Invoke();
             await card.ConnectAsync(cancellationToken).ConfigureAwait(false);
             try
             {
+                // 未配置或未匹配急停输入时不建立插补绑定，控制器会拒绝插补；其他操作维持原有路径。
+                if (emergencyInput != null)
+                    await card.BindCoordinatedEmergencyInputAsync(emergencyInput.Channel, emergencyInput.ActiveHigh, cancellationToken).ConfigureAwait(false);
                 foreach (IAxis axis in card.Axes)
                 {
                     AxisStatus status = await axis.ReadStatusAsync(cancellationToken).ConfigureAwait(false);

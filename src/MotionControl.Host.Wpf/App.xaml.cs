@@ -143,6 +143,9 @@ namespace MotionControl.Host.Wpf
         /// <summary>创建当前单机的 JSON 配置存储，并接入轴映射和 IO 映射页面。</summary>
         protected override void OnStartup(StartupEventArgs e)
         {
+            // 仅供显式传参的显示排障；正常启动继续使用系统默认渲染。
+            if (Array.Exists(e.Args, argument => string.Equals(argument, "--diagnostic-software-render", StringComparison.Ordinal)))
+                System.Windows.Media.RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.SoftwareOnly;
             base.OnStartup(e);
 
             string productionRoot = Path.Combine(
@@ -310,6 +313,11 @@ namespace MotionControl.Host.Wpf
                 _configurationStore,
                 MachineId);
             _mainWindow = new MainWindow();
+            _axisMappingPage.OperatorIdentity = _mainWindow.IdentityService;
+            _ioMappingPage.OperatorIdentity = _mainWindow.IdentityService;
+            _safetyInterlockPage.OperatorIdentity = _mainWindow.IdentityService;
+            _alarmCatalogPage.OperatorIdentity = _mainWindow.IdentityService;
+            _deviceVariablePage.OperatorIdentity = _mainWindow.IdentityService;
             _mainWindow.SetDisconnectedManualMotionPageFactory(() =>
                 new DisconnectedManualMotionPage(_configurationStore, MachineId,
                     () => _mainWindow.ShowConfigurationPage("轴映射配置")));
@@ -342,6 +350,7 @@ namespace MotionControl.Host.Wpf
                 GetTaskRuntimeReadinessReason,
                 IsTaskEngineOwner,
                 MotionControl.TaskEngine.MachineDevice.MachineTaskDevice.ExecutionCapabilities);
+            _taskConfigurationPage.OperatorIdentity = _mainWindow.IdentityService;
             _taskConfigurationPage.SetCurrentTaskSessionProvider(() => _taskMonitorLauncher.CurrentPublishedTaskSession);
             _taskConfigurationPage.SetPreparationUpdateGuard(GetPreparationUpdateBlockedReason, AcquireEquipmentProjectApplyGateAsync);
             _taskConfigurationPage.ReferenceRequested += TaskEditorReferenceRequested;
@@ -829,6 +838,9 @@ namespace MotionControl.Host.Wpf
                     pauseInputName: controlInputConfiguration.PauseInputName,
                     resetInputName: controlInputConfiguration.ResetInputName,
                     controlOwner: HostEquipmentSelection.ResolveExecutionOwner(_configurationStore, MachineId));
+                createdRuntime.ConfigurePanelMode(controlInputConfiguration.ModeSource, controlInputConfiguration.StartSource);
+                // 运行时和身份页面共用同一会话，等待后下发动作时仍需重新校验。
+                createdRuntime.OperatorIdentity = _mainWindow.IdentityService;
                 createdRuntime.RequestInitializationRecovery(
                     _machineRecoveryCoordinator.HasCompletedInitializationCheckpoint);
                 // 恢复数据不可信时保留原文件，并阻止自动准备和生产；手动排查仍可用。
@@ -1251,7 +1263,7 @@ namespace MotionControl.Host.Wpf
         }
 
         /// <summary>核对提交时的连接、运行时及卡身份，避免排队后保存到另一次连接。</summary>
-        private Task<string> SaveSafetyInterlockAsync(SafetyInterlockConfigurationDocument configuration)
+        private async Task<string> SaveSafetyInterlockAsync(SafetyInterlockConfigurationDocument configuration, long identityVersion)
         {
             var runtime = _machineRuntime;
             var source = _machineSafetyStatus;
@@ -1265,12 +1277,22 @@ namespace MotionControl.Host.Wpf
             // 在工程门和设备命令门内重复核对最初提交的连接身份。
             bool Current()
             {
-                return !HasPendingMotionCardCleanup()
+                return _mainWindow.IdentityService != null
+                    && _mainWindow.IdentityService.IsCurrent(identityVersion, MotionControl.Framework.Runtime.Identity.IdentityPermission.Configure)
+                    && !HasPendingMotionCardCleanup()
                     && ReferenceEquals(runtime, _machineRuntime) && ReferenceEquals(source, _machineSafetyStatus)
                     && ReferenceEquals(card, _cardConnection?.ConnectedMotionCard)
                     && connected == (_cardConnection?.IsConnected == true) && session == runtime?.ConnectionSessionId;
             }
-            return SaveSafetyInterlockConfigurationAsync(_configurationStore, MachineId, runtime, source,
+            // 在线改变急停配置前先让控制器丢弃旧绑定；保存失败也不能继续使用过期绑定。
+            var virtualCard = card as MotionControl.Adapter.MotionCard.Virtual.VirtualMotionCard;
+            if (connected && virtualCard != null)
+            {
+                if (!Current()) throw new InvalidOperationException("连接会话已变化，安全输入配置未保存。");
+                await virtualCard.InvalidateCoordinatedEmergencyInputAsync(CancellationToken.None);
+                if (!Current()) throw new InvalidOperationException("连接会话已变化，安全输入配置未保存。");
+            }
+            return await SaveSafetyInterlockConfigurationAsync(_configurationStore, MachineId, runtime, source,
                 configuration, Current, CancellationToken.None);
         }
 
@@ -1294,6 +1316,7 @@ namespace MotionControl.Host.Wpf
                         // 原子替换成功后只设置内存字段；不再检查取消，也不调用外部通知。
                         source.UpdateEmergencyStopInputName(configuration.EmergencyStopInputName);
                         runtime.UpdateControlInputNames(configuration.StartInputName, configuration.PauseInputName, configuration.ResetInputName);
+                        runtime.ConfigurePanelMode(configuration.ModeSource, configuration.StartSource);
                     }
                     committed = true;
                 }

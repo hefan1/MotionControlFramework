@@ -18,6 +18,9 @@ namespace MotionControl.Framework.Runtime.Machine
         private async Task<ManualOperationBlockReason> CheckManualOperationBlockAsync(
             Guid? session, CancellationToken cancellationToken, bool commandLockHeld)
         {
+            if (!IsConnectionSessionCurrent(session)) return ManualOperationBlockReason.MotionCardDisconnected;
+            PanelMode mode = PanelMode;
+            if (mode != PanelMode.Manual && mode != PanelMode.Unconfigured) return ManualOperationBlockReason.ManualModeNotConfirmed;
             long observationVersion = SafetyObservationVersion;
             ManualOperationBlockReason stateReason = GetManualOperationStateBlockReason();
             if (stateReason != ManualOperationBlockReason.None)
@@ -182,6 +185,7 @@ namespace MotionControl.Framework.Runtime.Machine
         /// <summary>根据整机状态返回当前是否允许手动轴或 IO 操作。</summary>
         private ManualOperationBlockReason GetManualOperationStateBlockReason(bool allowUnsettledStop = false)
         {
+            if (!allowUnsettledStop && Volatile.Read(ref _panelStopUnconfirmed) != 0) return ManualOperationBlockReason.AutomaticFlowUnsettled;
             if (IsShutdownInProgress && !allowUnsettledStop) return ManualOperationBlockReason.AutomaticFlowUnsettled;
             if (!allowUnsettledStop && !Volatile.Read(ref _stopFeedbackInFlight).IsCompleted)
                 return ManualOperationBlockReason.AutomaticFlowUnsettled;
@@ -223,7 +227,11 @@ namespace MotionControl.Framework.Runtime.Machine
                     .ConfigureAwait(false);
                 if (blockReason == ManualOperationBlockReason.None)
                 {
-                    Interlocked.Increment(ref _activeManualOperationCount);
+                    lock (_productionStartStopGate)
+                    {
+                        if (_productionStopsPending != 0) return ManualOperationBlockReason.AutomaticFlowUnsettled;
+                        Interlocked.Increment(ref _activeManualOperationCount);
+                    }
                     InvalidatePreparations("已执行手动轴或 IO 操作，请重新核对工位准备。");
                 }
 

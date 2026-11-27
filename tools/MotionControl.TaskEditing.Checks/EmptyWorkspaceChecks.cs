@@ -57,6 +57,7 @@ namespace MotionControl.TaskEditing.Checks
                 Assert(empty.Tasks.Count == 0 && empty.Machine.Stations.Count == 0, "空设备读取时被自动填入示例任务或工位。");
                 test.Store.SaveDraft(empty);
                 var page = new TaskConfigurationView(test.Configuration, machineId, () => null);
+                page.OperatorIdentity = TestIdentity.Engineer();
                 var host = (ContentControl)page.FindName("ContentHost");
                 Assert(host.IsEnabled && ((DataGrid)page.FindName("StationsGrid")).Items.Count == 0, "没有运行任务文件时无法编辑空草稿。");
                 typeof(TaskConfigurationView).GetMethod("AddStation_Click", BindingFlags.NonPublic | BindingFlags.Instance)

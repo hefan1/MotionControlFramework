@@ -1,4 +1,5 @@
 using System;
+using MotionControl.Framework.Runtime.Identity;
 using System.IO;
 using System.Threading.Tasks;
 using System.Windows;
@@ -38,13 +39,15 @@ namespace MotionControl.Host.Wpf.Configuration
         /// <summary>保存已提交设备快照并报告真实结果，不改变运行配置或启动设备。</summary>
         private async void SaveProject_Click(object sender, RoutedEventArgs e)
         {
-            if (_busy || _restartRequired || _saveProject == null) return;
+            if (!CanBeginProjectAction()) return;
+            if (_saveProject == null) { ShowStatus(T("当前未接入设备配置保存。", "Equipment configuration saving is unavailable."), true); return; }
             _busy = true;
             UpdateButtons();
             var host = Window.GetWindow(this) as MainWindow;
             host?.SetEquipmentProjectNavigationBusy(true);
             try
             {
+                OperatorPermissionCheck.Capture(OperatorIdentity, IdentityPermission.Configure);
                 string path = await _saveProject();
                 ShowStatus(T("设备配置快照已保存：", "Equipment configuration snapshot saved: ") + path, false);
             }
@@ -65,7 +68,11 @@ namespace MotionControl.Host.Wpf.Configuration
         /// <summary>保存独立工程后申请打开；旧工程仍须通过 Host 的正常退出检查。</summary>
         private async void NewProject_Click(object sender, RoutedEventArgs e)
         {
-            if (_busy || _restartRequired || _openProject == null || ProjectDialogSlot.Content != null) return;
+            if (!CanBeginProjectAction()) return;
+            if (_openProject == null || ProjectDialogSlot.Content != null) { ShowStatus(T("当前无法创建设备工程。", "Equipment project creation is unavailable."), true); return; }
+            long identityVersion;
+            try { identityVersion = OperatorPermissionCheck.Capture(OperatorIdentity, IdentityPermission.Configure); }
+            catch (Exception error) { ShowStatus(error.Message, true); return; }
             string projectsDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                 "MotionControlFramework", "EquipmentProjects");
             var dialog = new NewEquipmentProjectDialog(_english ? "en-US" : "zh-CN", _validateProjectDestination, projectsDirectory);
@@ -85,6 +92,7 @@ namespace MotionControl.Host.Wpf.Configuration
                 _validateProjectDestination(destinationRoot);
                 result = await Task.Run(() =>
                 {
+                    OperatorPermissionCheck.Ensure(OperatorIdentity, identityVersion, IdentityPermission.Configure);
                     Directory.CreateDirectory(projectsDirectory);
                     return new MachineProjectCreationService().Create(destinationRoot, settings);
                 });
@@ -102,28 +110,39 @@ namespace MotionControl.Host.Wpf.Configuration
                 UpdateButtons();
             }
             // 若人员取消或原工程未满足退出条件，保留打开入口及已保存工程。
-            if (result != null && IsVisible) OpenProjectFile(result.ProjectFilePath, true);
+            if (result != null && IsVisible) OpenProjectFile(result.ProjectFilePath, true, identityVersion);
         }
 
         /// <summary>选取本程序工程入口文件，旧配置、草稿和现场记录由原目录保留。</summary>
         private void OpenProject_Click(object sender, RoutedEventArgs e)
         {
-            if (_busy || _restartRequired || _openProject == null) return;
+            if (!CanBeginProjectAction()) return;
+            if (_openProject == null) { ShowStatus(T("当前未接入设备工程打开入口。", "Opening equipment projects is unavailable."), true); return; }
+            long identityVersion;
+            try { identityVersion = OperatorPermissionCheck.Capture(OperatorIdentity, IdentityPermission.Configure); }
+            catch (Exception error) { ShowStatus(error.Message, true); return; }
             var picker = new OpenFileDialog { Title = T("打开设备工程", "Open equipment project"), Filter = "EquipmentProject.json|EquipmentProject.json", CheckFileExists = true };
-            if (picker.ShowDialog(Window.GetWindow(this)) == true) OpenProjectFile(picker.FileName, false);
+            if (picker.ShowDialog(Window.GetWindow(this)) == true) OpenProjectFile(picker.FileName, false, identityVersion);
         }
 
         /// <summary>打开本页刚创建的工程，同样经过 Host 的当前状态检查。</summary>
         private void OpenCreatedProject_Click(object sender, RoutedEventArgs e)
         {
-            if (!_busy && !_restartRequired && _createdProjectFile != null) OpenProjectFile(_createdProjectFile, true);
+            if (!CanBeginProjectAction()) return;
+            if (_createdProjectFile == null) { ShowStatus(T("尚无已创建的设备工程。", "No newly created project is available."), true); return; }
+            OpenProjectFile(_createdProjectFile, true);
         }
 
         /// <summary>把打开请求交给 Host，并就地呈现拒绝原因。</summary>
-        private void OpenProjectFile(string file, bool showProjectPage)
+        private void OpenProjectFile(string file, bool showProjectPage, long? originalIdentityVersion = null)
         {
-            try { _openProject?.Invoke(file, showProjectPage); }
-            catch (Exception error) { ShowStatus(T("暂不能打开设备工程：", "Cannot open equipment project: ") + error.Message, true); }
+            try
+            {
+                if (originalIdentityVersion.HasValue) OperatorPermissionCheck.Ensure(OperatorIdentity, originalIdentityVersion.Value, IdentityPermission.Configure);
+                else OperatorPermissionCheck.Capture(OperatorIdentity, IdentityPermission.Configure);
+                _openProject?.Invoke(file, showProjectPage);
+            }
+            catch (Exception error) { ShowStatus(T("工程文件已保留，暂不能打开设备工程：", "Project file retained; cannot open equipment project: ") + error.Message, true); }
         }
     }
 }

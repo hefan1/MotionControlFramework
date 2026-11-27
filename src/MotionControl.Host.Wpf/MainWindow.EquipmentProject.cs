@@ -81,7 +81,8 @@ namespace MotionControl.Host.Wpf
             PrimaryNavigation.IsEnabled = false;
             SidebarNavigation.IsEnabled = false;
             OperationReturnButton.IsEnabled = false;
-            if (MachineStartButton.Parent is UIElement commands) commands.IsEnabled = false;
+            FinishPanelConfirmation(false, false);
+            SetPanelConfirmationFocus(false);
         }
 
         /// <summary>导出期间阻止切换配置页面，顶部的停止按钮继续可用。</summary>

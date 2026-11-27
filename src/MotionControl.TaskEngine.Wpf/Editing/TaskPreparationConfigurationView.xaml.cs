@@ -1,4 +1,5 @@
 using System;
+using MotionControl.Framework.Runtime.Identity;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -17,6 +18,8 @@ namespace MotionControl.TaskEngine.Wpf.Editing
     /// <summary>编辑独立准备清单，并从已有任务、逻辑轴、IO 和变量目录选择引用。</summary>
     internal partial class TaskPreparationConfigurationView : UserControl
     {
+        /// <summary>来自任务配置页的本机身份服务。</summary>
+        internal LocalIdentityService OperatorIdentity { get; set; }
         /// <summary>本页工作稿及读取时的文件来源。</summary>
         private TaskStationPreparationEditDocument _document;
         /// <summary>准备文件服务和本设备运行实例标识。</summary>
@@ -192,6 +195,9 @@ namespace MotionControl.TaskEngine.Wpf.Editing
         private async void Update_Click(object sender, RoutedEventArgs e)
         {
             if (_document == null) return;
+            long identityVersion;
+            try { identityVersion = OperatorPermissionCheck.Capture(OperatorIdentity, IdentityPermission.Configure); }
+            catch (Exception error) { Notice(error.Message); return; }
             if (_acquireGate == null || _getBlockedReason == null) { Notice(T("未接入准备文件更新入口。")); return; }
             string blocked = _getBlockedReason?.Invoke();
             if (!string.IsNullOrEmpty(blocked)) { Notice(blocked); return; }
@@ -203,10 +209,13 @@ namespace MotionControl.TaskEngine.Wpf.Editing
             {
                 using (await _acquireGate())
                 {
+                    OperatorPermissionCheck.Ensure(OperatorIdentity, identityVersion, IdentityPermission.Configure);
                     blocked = _getBlockedReason();
                     if (!string.IsNullOrEmpty(blocked)) { Notice(blocked); return; }
                     string selectedId = _selected?.Id;
-                    _document = _store.Apply(_document, () => string.IsNullOrEmpty(_getBlockedReason()), _tasks);
+                    _document = _store.Apply(_document, () => OperatorIdentity != null
+                        && OperatorIdentity.IsCurrent(identityVersion, IdentityPermission.Configure)
+                        && string.IsNullOrEmpty(_getBlockedReason()), _tasks);
                     written = true;
                     _selected = _document.Configuration.Stations.FirstOrDefault(item => item.Id == selectedId);
                 }

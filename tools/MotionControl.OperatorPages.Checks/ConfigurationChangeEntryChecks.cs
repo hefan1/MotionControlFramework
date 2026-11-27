@@ -31,6 +31,7 @@ namespace MotionControl.OperatorPages.Checks
                 var alarmStore = new MachineAlarmCatalogStore(files);
                 alarmStore.Save("AlarmGood", new MachineAlarmCatalogDocument());
                 var alarmPage = new AlarmCatalogConfigurationView(alarmStore, "AlarmGood");
+                alarmPage.OperatorIdentity = TestIdentity.Engineer();
                 var journalSetter = typeof(AlarmCatalogConfigurationView).GetMethod("SetChangeJournal");
                 Require(journalSetter != null, "RED: alarm catalog does not expose a configuration history connection.");
                 var alarmJournal = new ConfigurationChangeJournal(files, "AlarmGood");
@@ -52,6 +53,7 @@ namespace MotionControl.OperatorPages.Checks
 
                 alarmStore.Save("AlarmIoFail", new MachineAlarmCatalogDocument());
                 var alarmIoPage = new AlarmCatalogConfigurationView(alarmStore, "AlarmIoFail");
+                alarmIoPage.OperatorIdentity = TestIdentity.Engineer();
                 var alarmIoJournal = new ConfigurationChangeJournal(files, "AlarmIoFail");
                 journalSetter.Invoke(alarmIoPage, new object[] { alarmIoJournal });
                 alarmIoPage.Alarms.Add(new MachineAlarmCatalogEntry { Code = "IO_FAIL", Message = "文件锁定", Kind = MachineAlarmKind.StopMachine });
@@ -64,6 +66,7 @@ namespace MotionControl.OperatorPages.Checks
 
                 alarmStore.Save("AlarmAuditFail", new MachineAlarmCatalogDocument());
                 var alarmAuditPage = new AlarmCatalogConfigurationView(alarmStore, "AlarmAuditFail");
+                alarmAuditPage.OperatorIdentity = TestIdentity.Engineer();
                 journalSetter.Invoke(alarmAuditPage, new object[] { new ConfigurationChangeJournal(files, "AlarmAuditFail") });
                 alarmAuditPage.Alarms.Add(new MachineAlarmCatalogEntry { Code = "A2", Message = "审计故障测试", Kind = MachineAlarmKind.StopMachine });
                 BlockJournal(files, "AlarmAuditFail");
@@ -74,6 +77,7 @@ namespace MotionControl.OperatorPages.Checks
 
                 var variableStore = new DeviceVariableStore(Array.Empty<DeviceVariableDefinition>());
                 var variablePage = new DeviceVariableView(variableStore, files, "VariableGood");
+                variablePage.OperatorIdentity = TestIdentity.Engineer();
                 SaveVariables(variablePage);
                 var variableJournal = new ConfigurationChangeJournal(files, "VariableGood");
                 var variables = variableJournal.ReadRecent(10, out diagnostics);
@@ -88,6 +92,7 @@ namespace MotionControl.OperatorPages.Checks
 
                 var failedStore = new DeviceVariableStore(Array.Empty<DeviceVariableDefinition>());
                 var failedPage = new DeviceVariableView(failedStore, files, "VariableAuditFail");
+                failedPage.OperatorIdentity = TestIdentity.Engineer();
                 BlockJournal(files, "VariableAuditFail");
                 SaveVariables(failedPage);
                 var warningText = failedPage.FindName("ChangeHistoryWarningText") as TextBlock;
@@ -111,6 +116,7 @@ namespace MotionControl.OperatorPages.Checks
 
                 var partialStore = new DeviceVariableStore(Array.Empty<DeviceVariableDefinition>());
                 var partialPage = new DeviceVariableView(partialStore, files, "VariablePartialAudit");
+                partialPage.OperatorIdentity = TestIdentity.Engineer();
                 string partialDir = Path.Combine(files.GetMachineDirectory("VariablePartialAudit"), "Runtime", "ConfigurationChanges");
                 Directory.CreateDirectory(partialDir);
                 for (int index = 0; index < ConfigurationChangeJournal.MaximumRecords - 1; index++)
@@ -137,6 +143,7 @@ namespace MotionControl.OperatorPages.Checks
         {
             var store = new DeviceVariableStore(Array.Empty<DeviceVariableDefinition>());
             var page = new DeviceVariableView(store, files, "VariableApplyError");
+            page.OperatorIdentity = TestIdentity.Engineer();
             var owner = new Window { Content = page, ShowInTaskbar = false };
             new System.Windows.Interop.WindowInteropHelper(owner).EnsureHandle();
             EventHandler failAfterUpdate = (sender, args) => throw new InvalidOperationException("injected observer failure");

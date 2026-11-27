@@ -136,6 +136,24 @@ namespace MotionControl.TaskEngine.Wpf.Views
             return true;
         }
 
+        /// <summary>定位已发布会话中唯一的原始步骤；只改变查看选择，不申请执行许可。</summary>
+        public bool FocusConfiguredStep(string stationId, string taskId, string stepId)
+        {
+            var actual = _session.Machine.ReadTaskLibrarySnapshot();
+            if (actual.Count != _session.Library.Count || actual.Any(item => !_session.Library.TryGetValue(item.Key, out var shown)
+                || MotionControl.TaskEngine.Configuration.TaskDefinitionJson.Serialize(item.Value)
+                    != MotionControl.TaskEngine.Configuration.TaskDefinitionJson.Serialize(shown))) return false;
+            if (!FocusStationByName(stationId)) return false;
+            var matches = TaskStepTree.Flatten(_steps).Where(row =>
+                string.Equals(row.TaskId, taskId, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(row.Node.Id, stepId, StringComparison.OrdinalIgnoreCase)).ToArray();
+            if (matches.Length != 1) return false;
+            SetFollowExecution(false);
+            SelectFollowing(matches[0]);
+            BringFocusedStepIntoView(matches[0]);
+            return true;
+        }
+
         /// <summary>等待已展开步骤生成容器后滚动到定位行，不抢回操作员随后选择的其他步骤。</summary>
         private void BringFocusedStepIntoView(TaskStepRow row)
         {

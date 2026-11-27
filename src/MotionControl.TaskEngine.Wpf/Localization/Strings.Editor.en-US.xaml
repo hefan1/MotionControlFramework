@@ -477,4 +477,10 @@
  <sys:String x:Key="任务编辑.当前未选中任务">No task selected</sys:String>
  <sys:String x:Key="任务编辑.当前选中任务格式">Selected: {0}</sys:String>
  <sys:String x:Key="任务编辑.选中任务不在筛选结果"> (outside the filter results)</sys:String>
+ <sys:String x:Key="任务编辑.多轴直线插补">Coordinated linear move</sys:String>
+ <sys:String x:Key="任务编辑.同一控制器的直线轴沿直线移动到绝对位置">Move linear axes on one controller along a straight path to absolute positions</sys:String>
+ <sys:String x:Key="任务编辑.选中一根轴，在下方填写目标位置">Select an axis and set its target below</sys:String>
+ <sys:String x:Key="任务编辑.合成速度(mm/s)">Path speed (mm/s)</sys:String>
+ <sys:String x:Key="任务编辑.合成加速度(mm/s²)">Path acceleration (mm/s²)</sys:String>
+ <sys:String x:Key="任务编辑.合成减速度(mm/s²)">Path deceleration (mm/s²)</sys:String>
 </ResourceDictionary>

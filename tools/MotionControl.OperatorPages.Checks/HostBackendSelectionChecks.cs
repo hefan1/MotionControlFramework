@@ -189,6 +189,7 @@ namespace MotionControl.OperatorPages.Checks
                 DigitalInputCount = 0, DigitalOutputCount = 0, StationCount = 0, SoftwarePort = 18521
             });
             var store = new MachineConfigurationStore(projectRoot);
+            CheckQueuedOperatorAuthorization(store);
             var connection = new VirtualAxisMappingCardConnection(store, "Machine01", 18521);
             var app = (App)FormatterServices.GetUninitializedObject(typeof(App));
             const BindingFlags instance = BindingFlags.Instance | BindingFlags.NonPublic;
@@ -233,6 +234,36 @@ namespace MotionControl.OperatorPages.Checks
                 catch (InvalidOperationException error) when (error.Message.Contains("操作尚未完成")) { }
             }
             if (connection.IsConnected) throw new InvalidOperationException("离线配置检查意外连接了控制器。");
+        }
+
+        /// <summary>工程门排队期间权限失效时，软件控制器连接在接触控制器前必须被拒绝。</summary>
+        internal static void RunQueuedOperatorAuthorization()
+        {
+            string root = Path.Combine(Path.GetTempPath(), "motion-connect-auth-" + Guid.NewGuid().ToString("N"));
+            new MachineProjectCreationService().Create(root, new MachineProjectCreationSettings
+            { MachineName = "权限排队检查", PhysicalAxisCount = 8, UsedAxisCount = 0, DigitalInputCount = 0, DigitalOutputCount = 0, StationCount = 0, SoftwarePort = 18521 });
+            CheckQueuedOperatorAuthorization(new MachineConfigurationStore(root));
+        }
+
+        /// <summary>执行带人工身份回调的隔离连接检查，不连接实体控制器。</summary>
+        private static void CheckQueuedOperatorAuthorization(MachineConfigurationStore store)
+        {
+            Type gateType = typeof(MainWindow).Assembly.GetType("MotionControl.Host.Wpf.HostProjectOperationGate", true);
+            var enter = gateType.GetMethod("EnterImportAsync", BindingFlags.Static | BindingFlags.NonPublic);
+            var hold = ((Task<IDisposable>)enter.Invoke(null, new object[] { CancellationToken.None })).GetAwaiter().GetResult();
+            var connection = new VirtualAxisMappingCardConnection(store, "Machine01", 18521);
+            var settings = store.LoadJson<MotionCardSettingsDocument>("Machine01", "HardwareConfig/MotionCards.json");
+            bool current = true;
+            Task pending = connection.ConnectAsync(settings, () =>
+            {
+                if (!current) throw new InvalidOperationException("测试身份已变化");
+            }, CancellationToken.None);
+            if (pending.IsCompleted) throw new InvalidOperationException("连接未等待工程门。");
+            current = false;
+            hold.Dispose();
+            try { pending.GetAwaiter().GetResult(); throw new InvalidOperationException("身份切换后错误允许连接。"); }
+            catch (InvalidOperationException error) when (error.Message == "测试身份已变化") { }
+            if (connection.IsConnected) throw new InvalidOperationException("身份失效时意外连接控制器。");
         }
     }
 }

@@ -34,6 +34,12 @@ namespace MotionControl.OperatorPages.Checks
                 new MachineAlarmService(), new SafeInput(), controlOwner: MachineControlOwner.StationFlows);
             runtime.ConfigurePreparations(steps);
             runtime.ConnectAsync(CancellationToken.None).GetAwaiter().GetResult();
+            runtime.OperatorIdentity = TestIdentity.Engineer();
+            page.SetRuntime(runtime);
+            ((Button)page.FindName("PrepareAllButton")).RaiseEvent(new System.Windows.RoutedEventArgs(Button.ClickEvent));
+            Require(steps.Sum(step => step.ActionCalls) == 0 && !runtime.IsPreparing,
+                "未完成操作员确认就执行了设备准备。");
+            loadCalls = 0;
             // 通过真实 Runtime 完成一个无轴、无 IO 的测试前置项，此后的页面操作只允许观察。
             runtime.PrepareAsync("Base", CancellationToken.None).GetAwaiter().GetResult();
             int executionCalls = steps.Sum(step => step.ActionCalls);
@@ -61,7 +67,7 @@ namespace MotionControl.OperatorPages.Checks
             page.SetLanguage("en-US");
             Require(text.Text.Contains("No task preparation session") && !text.Text.Contains("[Base]"), "未发布的任务会话显示了设备准备定义。");
             Require(grid.Items.Count == 0 && ((TextBlock)page.FindName("SummaryText")).Text.Contains("unconfirmed")
-                && !((Button)page.FindName("PrepareSelectedButton")).IsEnabled
+                && ((Button)page.FindName("PrepareSelectedButton")).IsEnabled
                 && ((Button)page.FindName("PrepareAllButton")).IsEnabled,
                 "任务准备会话未发布时显示了其他入口的工位，或阻断了按需读取后执行全部回零的入口。");
             var taskBase = new Step("TaskBase");
@@ -98,10 +104,13 @@ namespace MotionControl.OperatorPages.Checks
             sessionReadFails = true;
             page.SetLanguage("en-US");
             Require(grid.Items.Count == 0 && grid.SelectedItem == null
-                && !((Button)page.FindName("PrepareSelectedButton")).IsEnabled
-                && !((Button)page.FindName("PrepareAllButton")).IsEnabled
+                && ((Button)page.FindName("PrepareSelectedButton")).IsEnabled
+                && ((Button)page.FindName("PrepareAllButton")).IsEnabled
                 && ((TextBox)page.FindName("DiagnosticText")).Text.Contains("准备会话检查故障"),
                 "准备会话读取异常后没有保留诊断，或仍展示工位/允许回零。");
+            ((Button)page.FindName("PrepareSelectedButton")).RaiseEvent(new System.Windows.RoutedEventArgs(Button.ClickEvent));
+            Require(((TextBlock)page.FindName("ErrorText")).Text.Contains("选择") || ((TextBlock)page.FindName("ErrorText")).Text.Contains("Select"),
+                "未选择工位时未给出拒绝原因。");
             Require(steps.Sum(step => step.ActionCalls) == executionCalls && taskBase.ActionCalls == 0
                 && taskSelection.ActionCalls == 0 && loadCalls == 0 && card.Calls == 0,
                 "只读预览执行了设备准备检查、装载或控制器调用。");
@@ -111,9 +120,11 @@ namespace MotionControl.OperatorPages.Checks
         /// <summary>提交期间同名工位换定义时必须拒绝旧选择，且全部准备仍可按需读取。</summary>
         internal static async Task RunSubmissionAsync()
         {
+            var identity = TestIdentity.Engineer();
             var card = new GuardCard { IsConnected = true };
             var runtime = new MachineRuntime(new MotionCardGroup(new[] { card }), Array.Empty<IStationFlow>(),
                 new MachineAlarmService(), new SafeInput(), controlOwner: MachineControlOwner.StationFlows);
+            runtime.OperatorIdentity = identity;
             var original = new Step("SameId");
             var replacement = new Step("SameId");
             runtime.ConfigurePreparations(new[] { original });
@@ -149,6 +160,7 @@ namespace MotionControl.OperatorPages.Checks
 
             var changedRuntime = new MachineRuntime(new MotionCardGroup(new[] { new GuardCard { IsConnected = true } }),
                 Array.Empty<IStationFlow>(), new MachineAlarmService(), new SafeInput(), controlOwner: MachineControlOwner.StationFlows);
+            changedRuntime.OperatorIdentity = identity;
             var oldOwnerStep = new Step("SameId");
             var newOwnerStep = new Step("SameId");
             changedRuntime.ConfigurePreparations(new[] { oldOwnerStep });
@@ -181,6 +193,7 @@ namespace MotionControl.OperatorPages.Checks
 
             var taskRuntime = new MachineRuntime(new MotionCardGroup(new[] { new GuardCard { IsConnected = true } }),
                 Array.Empty<IStationFlow>(), new MachineAlarmService(), new SafeInput(), controlOwner: MachineControlOwner.TaskEngine);
+            taskRuntime.OperatorIdentity = identity;
             await taskRuntime.ConnectAsync(CancellationToken.None);
             var taskStep = new Step("TaskStation");
             bool published = false;
@@ -189,7 +202,7 @@ namespace MotionControl.OperatorPages.Checks
                 taskRuntime.ConfigurePreparations(new[] { taskStep });
                 published = true;
                 return Task.CompletedTask;
-            }, null, (observed, session) => published);
+            }, null, (observed, session) => published, (title, message, button) => Task.FromResult(true));
             taskPage.SetRuntime(taskRuntime);
             ((Button)taskPage.FindName("PrepareAllButton")).RaiseEvent(new System.Windows.RoutedEventArgs(Button.ClickEvent));
             for (int i = 0; i < 200 && (taskStep.ActionCalls < 2 || !taskRuntime.IsPrepared); i++) await Task.Delay(10);
@@ -219,6 +232,78 @@ namespace MotionControl.OperatorPages.Checks
             Require(runtime.ReadActivePreparationScope(activeSession).Count == 0, "准备完成后仍报告进行中的准备范围。");
         }
 
+        internal static async Task RunConfirmationAsync()
+        {
+            var runtime = new MachineRuntime(new MotionCardGroup(new[] { new GuardCard { IsConnected = true } }),
+                Array.Empty<IStationFlow>(), new MachineAlarmService(), new SafeInput(), controlOwner: MachineControlOwner.StationFlows);
+            runtime.OperatorIdentity = TestIdentity.Engineer();
+            var step = new Step("实际设备准备");
+            runtime.ConfigurePreparations(new[] { step });
+            await runtime.ConnectAsync(CancellationToken.None);
+            var pending = new TaskCompletionSource<bool>();
+            int confirmations = 0; string shown = null;
+            var page = new EquipmentPreparationView(null, null, null, (title, message, button) =>
+            { confirmations++; shown = message; return pending.Task; });
+            page.SetRuntime(runtime);
+            await page.PreviewInitializationAsync();
+            Require(step.ActionCalls == 0 && ((TextBlock)page.FindName("InitializationPreviewText")).Text.Contains("实际设备准备动作"),
+                "动作预览不得调用准备，并应显示设备提供的动作。");
+            ((Button)page.FindName("PrepareAllButton")).RaiseEvent(new System.Windows.RoutedEventArgs(Button.ClickEvent));
+            for (int i = 0; i < 200 && confirmations == 0; i++) await Task.Delay(10);
+            Require(confirmations == 1 && shown.Contains("实际设备准备动作") && step.ExecutionCalls == 0,
+                "确认前必须显示真实动作且不得执行。");
+            pending.SetResult(false);
+            await WaitForPreparationPageIdleAsync(page);
+            Require(step.ExecutionCalls == 0 && !runtime.IsPreparing, "取消确认不得执行准备。");
+            pending = new TaskCompletionSource<bool>();
+            ((Button)page.FindName("PrepareAllButton")).RaiseEvent(new System.Windows.RoutedEventArgs(Button.ClickEvent));
+            for (int i = 0; i < 200 && confirmations < 2; i++) await Task.Delay(10);
+            Require(confirmations == 2, "第二次请求未显示确认。");
+            pending.SetResult(true);
+            for (int i = 0; i < 200 && (step.ExecutionCalls != 1 || runtime.IsPreparing); i++) await Task.Delay(10);
+            await WaitForPreparationPageIdleAsync(page);
+            Require(step.ExecutionCalls == 1 && runtime.IsPrepared, "确认后应执行一次已配置准备。");
+            runtime.ConfigurePreparations(new[] { step });
+            page.SetRuntime(runtime);
+            pending = new TaskCompletionSource<bool>();
+            ((Button)page.FindName("PrepareAllButton")).RaiseEvent(new System.Windows.RoutedEventArgs(Button.ClickEvent));
+            for (int i = 0; i < 200 && confirmations < 3; i++) await Task.Delay(10);
+            Require(confirmations == 3, "配置变化测试没有进入确认：" + ((TextBlock)page.FindName("ErrorText")).Text
+                + "；状态=" + runtime.State + "；准备中=" + runtime.IsPreparing + "；次数=" + confirmations);
+            var replacement = new Step("新定义");
+            runtime.ConfigurePreparations(new[] { replacement });
+            pending.SetResult(true);
+            await WaitForPreparationPageIdleAsync(page);
+            Require(step.ExecutionCalls == 1 && replacement.ExecutionCalls == 0 && !runtime.IsPreparing, "确认期间准备定义变化不得执行旧动作。");
+            page.SetRuntime(runtime);
+            pending = new TaskCompletionSource<bool>();
+            ((Button)page.FindName("PrepareAllButton")).RaiseEvent(new System.Windows.RoutedEventArgs(Button.ClickEvent));
+            for (int i = 0; i < 200 && confirmations < 4; i++) await Task.Delay(10);
+            Require(confirmations == 4, "停止测试没有进入确认。");
+            await runtime.StopPreparationAsync(CancellationToken.None);
+            pending.SetResult(true);
+            await WaitForPreparationPageIdleAsync(page);
+            Require(replacement.ExecutionCalls == 0 && !runtime.IsPreparing, "停止后不得执行先前确认。");
+            runtime.ConfigurePanelMode("screen", "both");
+            page.SetRuntime(runtime);
+            ((Button)page.FindName("PrepareAllButton")).RaiseEvent(new System.Windows.RoutedEventArgs(Button.ClickEvent));
+            for (int i = 0; i < 200 && string.IsNullOrWhiteSpace(((TextBlock)page.FindName("ErrorText")).Text); i++) await Task.Delay(10);
+            Require(confirmations == 4 && replacement.ExecutionCalls == 0
+                && ((TextBlock)page.FindName("ErrorText")).Text.Contains("模式"), "手自动反馈未知时不得确认或执行准备。");
+        }
+
+        private static async Task WaitForPreparationPageIdleAsync(EquipmentPreparationView page)
+        {
+            var busy = typeof(EquipmentPreparationView).GetField("_commandInProgress",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            for (int i = 0; i < 300; i++)
+            {
+                if (!(bool)busy.GetValue(page)) return;
+                await Task.Delay(10);
+            }
+            throw new InvalidOperationException("准备页异步命令未完成收尾。");
+        }
+
         private static void Require(bool value, string message) { if (!value) throw new InvalidOperationException(message); }
 
         private sealed class SafeInput : IMachineSafetyStatus
@@ -227,19 +312,21 @@ namespace MotionControl.OperatorPages.Checks
         }
 
         /// <summary>测试准备项无设备动作；统计正式准备调用以辨别只读页面的额外调用。</summary>
-        private sealed class Step : IStationPreparation
+        private sealed class Step : IStationPreparation, IPreparationActionPreview
         {
             public string StationId { get; }
             public string StationName => StationId;
             internal readonly List<string> Requires;
             internal int ActionCalls;
+            internal int ExecutionCalls;
+            public IReadOnlyList<string> PreparationActions => new[] { StationName + "动作" };
             /// <summary>测试可暂停在明确的准备项，便于读取实际执行范围。</summary>
             internal Func<Task> Execute;
             public IReadOnlyCollection<string> Dependencies => Requires;
             internal Step(string id, params string[] dependencies) { StationId = id; Requires = dependencies.ToList(); }
             public Task ValidateStartAsync(CancellationToken token) { ActionCalls++; return Task.CompletedTask; }
             public Task ExecuteAsync(IProgress<StationPreparationProgress> progress, CancellationToken token)
-            { ActionCalls++; return Execute?.Invoke() ?? Task.CompletedTask; }
+            { ActionCalls++; ExecutionCalls++; return Execute?.Invoke() ?? Task.CompletedTask; }
             public Task ValidateReadyAsync(CancellationToken token) { ActionCalls++; return Task.CompletedTask; }
         }
     }

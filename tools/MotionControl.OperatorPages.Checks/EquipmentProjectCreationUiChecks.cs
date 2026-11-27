@@ -6,6 +6,7 @@ using System.Windows;
 using System.Windows.Controls;
 using MotionControl.EquipmentProjects;
 using MotionControl.Framework.Runtime.Configuration;
+using MotionControl.Framework.Runtime.Identity;
 using MotionControl.Host.Wpf;
 using MotionControl.Host.Wpf.Configuration;
 
@@ -14,6 +15,32 @@ namespace MotionControl.OperatorPages.Checks
     /// <summary>在未显示窗口中检查新工程入口与错误输入，不创建工程、不启动控制器。</summary>
     internal static class EquipmentProjectCreationUiChecks
     {
+        /// <summary>工程文件选择期间更换为同角色账号，原操作须拒绝且不请求切换工程。</summary>
+        internal static void RunOpenProjectIdentity()
+        {
+            string root = Path.Combine(Path.GetTempPath(), "motion-open-project-auth-" + Guid.NewGuid().ToString("N"));
+            var identity = new LocalIdentityService(Path.Combine(root, "users"));
+            identity.Setup("test-admin", "test-password", "test-recovery");
+            identity.Login("test-admin", "test-password");
+            identity.CreateUser("engineer-a", "test-password", IdentityRole.Engineer);
+            identity.CreateUser("engineer-b", "test-password", IdentityRole.Engineer);
+            identity.Login("engineer-a", "test-password");
+            long originalVersion = identity.CurrentSession.Version;
+            var service = new MachineProjectPackageService(new MachineConfigurationStore(Path.Combine(root, "device")), "Machine01",
+                new[] { "ConfiguredTaskMachine" }, new[] { "Virtual" });
+            var page = new EquipmentProjectView(service, applying => null, () => Task.FromResult<IDisposable>(null), () => { })
+            { OperatorIdentity = identity };
+            int opened = 0;
+            typeof(EquipmentProjectView).GetField("_openProject", BindingFlags.Instance | BindingFlags.NonPublic)
+                .SetValue(page, new Action<string, bool>((path, showPage) => opened++));
+            var open = typeof(EquipmentProjectView).GetMethod("OpenProjectFile", BindingFlags.Instance | BindingFlags.NonPublic);
+            identity.Login("engineer-b", "test-password");
+            open.Invoke(page, new object[] { "EquipmentProject.json", false, (long?)originalVersion });
+            Assert(opened == 0, "工程师切换到另一位工程师后，旧请求仍打开了工程。");
+            Assert(((TextBlock)page.FindName("StatusText")).Text.Contains("身份或权限已变化"), "拒绝旧请求时没有说明身份变化。");
+            open.Invoke(page, new object[] { "EquipmentProject.json", false, (long?)identity.CurrentSession.Version });
+            Assert(opened == 1, "当前工程师重新发起的请求未能进入打开入口。");
+        }
         /// <summary>检查入口能力、按需详情、未完成输入和取消行为；正式窗口仍由桌面验收覆盖。</summary>
         internal static void Run()
         {
@@ -32,6 +59,7 @@ namespace MotionControl.OperatorPages.Checks
             var service = new MachineProjectPackageService(new MachineConfigurationStore(destination), "Machine01",
                 new[] { "ConfiguredTaskMachine" }, new[] { "Virtual" });
             var page = new EquipmentProjectView(service, applying => null, () => Task.FromResult<IDisposable>(null), () => { });
+            page.OperatorIdentity = TestIdentity.Engineer();
             var save = (Button)page.FindName("SaveProjectButton");
             Assert(save.Visibility == Visibility.Collapsed && !save.IsEnabled, "没有 Host 保存回调时仍提供保存入口。");
             int saves = 0;
@@ -61,6 +89,7 @@ namespace MotionControl.OperatorPages.Checks
             int operations = 0;
             var page = new EquipmentProjectView(service, applying => null,
                 () => { operations++; return Task.FromResult<IDisposable>(null); }, () => operations++);
+            page.OperatorIdentity = TestIdentity.Engineer();
             var create = (Button)page.FindName("NewProjectButton");
             var open = (Button)page.FindName("OpenProjectButton");
             var advanced = (Expander)page.FindName("AdvancedProjectExpander");
@@ -88,15 +117,25 @@ namespace MotionControl.OperatorPages.Checks
             ((Button)page.FindName("ConnectControllerButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Assert(((TextBlock)page.FindName("StatusText")).Text.Contains("未接入控制器操作") && operations == 0,
                 "未注册控制器能力时点击连接没有说明限制，或伪造连接成功。");
-            Invoke(page, "OpenProjectFile", Path.Combine(destination, MachineProjectCreationService.ProjectFileName), false);
+            Invoke(page, "OpenProjectFile", Path.Combine(destination, MachineProjectCreationService.ProjectFileName), false, (long?)page.OperatorIdentity.CurrentSession.Version);
             Assert(((TextBlock)page.FindName("StatusText")).Text.Contains("安全断开") && operations == 0,
                 "Host 拒绝打开时未显示原因，或页面自行取得控制权。");
             foreach (string field in new[] { "_busy", "_restartRequired" })
             {
                 typeof(EquipmentProjectView).GetField(field, BindingFlags.Instance | BindingFlags.NonPublic).SetValue(page, true);
                 Invoke(page, "UpdateButtons");
-                Assert(!create.IsEnabled && !open.IsEnabled && !((Button)page.FindName("OpenCreatedProjectButton")).IsEnabled,
-                    "忙碌或待重启时仍可新建、打开工程。");
+                bool busy = field == "_busy";
+                Assert(create.IsEnabled != busy && open.IsEnabled != busy
+                    && ((Button)page.FindName("OpenCreatedProjectButton")).IsEnabled != busy,
+                    "工程事务忙碌时须防重，待重启时入口须保持可点击。");
+                create.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Assert(((TextBlock)page.FindName("StatusText")).Text.Contains(busy ? "正在处理" : "重新打开")
+                    && operations == 0 && !Directory.Exists(destination),
+                    "工程不可操作时未说明原因，或错误调用了打开服务/创建目录。");
+                open.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Assert(((TextBlock)page.FindName("StatusText")).Text.Contains(busy ? "正在处理" : "重新打开")
+                    && operations == 0 && !Directory.Exists(destination),
+                    "工程不可操作时打开入口未说明原因，或错误调用了服务。");
                 typeof(EquipmentProjectView).GetField(field, BindingFlags.Instance | BindingFlags.NonPublic).SetValue(page, false);
             }
             Invoke(page, "SetProjectOpenHandler", null, null);

@@ -7,6 +7,8 @@
     <sys:String x:Key="首页">首页</sys:String>
     <sys:String x:Key="运动控制">运动控制</sys:String>
     <sys:String x:Key="工位运行">工位运行</sys:String>
+    <sys:String x:Key="插补运动">插补运动</sys:String>
+    <sys:String x:Key="插补运动页面说明">查看当前控制器轴映射、位置和插补目标。</sys:String>
     <sys:String x:Key="工位运行页面说明">查看当前工位的动作、等待条件和异常；启停使用顶部按钮。</sys:String>
     <sys:String x:Key="工位运行未连接提示">连接设备后查看工位运行状态；当前尚未建立运行环境。</sys:String>
     <sys:String x:Key="工位运行未定位提示">未找到对应工位，请核对来源：</sys:String>
@@ -18,6 +20,13 @@
     <sys:String x:Key="统计">统计</sys:String>
     <sys:String x:Key="监控">监控</sys:String>
     <sys:String x:Key="手动">手动</sys:String>
+    <sys:String x:Key="自动">自动</sys:String>
+    <sys:String x:Key="复位">复位</sys:String>
+    <sys:String x:Key="面板启动">启动</sys:String>
+    <sys:String x:Key="面板停止">停止</sys:String>
+    <sys:String x:Key="初始化">初始化</sys:String>
+    <sys:String x:Key="清除报警">清除报警</sys:String>
+    <sys:String x:Key="继续">继续</sys:String>
     <sys:String x:Key="设置">设置</sys:String>
     <sys:String x:Key="报警">报警</sys:String>
     <sys:String x:Key="用户管理">用户</sys:String>
@@ -61,6 +70,8 @@
     <sys:String x:Key="密码登录">密码登录</sys:String>
     <sys:String x:Key="刷卡登录">刷卡登录</sys:String>
     <sys:String x:Key="权限管理">权限管理</sys:String>
+    <sys:String x:Key="权限说明">权限说明</sys:String>
+    <sys:String x:Key="用户权限">用户权限</sys:String>
     <sys:String x:Key="软件信息">软件信息</sys:String>
     <sys:String x:Key="使用说明">使用说明</sys:String>
 
@@ -73,7 +84,7 @@
     <sys:String x:Key="顶部受控停止说明">停止生产，待核查</sys:String>
     <sys:String x:Key="自动启动提示">复位就绪后启动已配置的自动工位。</sys:String>
     <sys:String x:Key="自动暂停提示">受控暂停全部自动工位并保留当前工步；继续运行前按报警复位，再按启动。</sys:String>
-    <sys:String x:Key="自动停止提示">停止自动生产并保留工步和输出；继续旧工步前，须通过报警复位明确核查现场。</sys:String>
+    <sys:String x:Key="自动停止提示">请求停止当前动作并核对停稳反馈。</sys:String>
     <sys:String x:Key="停止后核查标题">停止后的现场核查</sys:String>
     <sys:String x:Key="停止后核查提示">生产已请求停止，原工步、资源和输出可能仍被保留。&#x0a;&#x0a;确认现场及设备工艺允许继续原工步吗？选择“是”将执行复位，之后仍须手动按启动；复位不会自动清料或从新周期开始。&#x0a;&#x0a;需要清料或重新建立生产起点时，请选择“否”，按设备规定处理。</sys:String>
     <sys:String x:Key="自动流程命令失败标题">自动流程命令失败</sys:String>
@@ -189,6 +200,16 @@
     <sys:String x:Key="限位状态来源格式">状态来源：{0}</sys:String>
     <sys:String x:Key="软件手动条件通过">当前软件状态检查通过；请继续确认设备现场安全条件。</sys:String>
     <sys:String x:Key="软件手动条件未通过">软件状态检查未通过： </sys:String>
+    <sys:String x:Key="手动模式未确认禁止动作">手动模式未确认，请先选择手动模式。</sys:String>
+    <sys:String x:Key="模式来源">手自动模式来源</sys:String>
+    <sys:String x:Key="模式未配置">未配置</sys:String>
+    <sys:String x:Key="模式未确认">模式未确认</sys:String>
+    <sys:String x:Key="模式屏幕选择">屏幕选择</sys:String>
+    <sys:String x:Key="模式实体旋钮未接入">实体旋钮（反馈保护未接入）</sys:String>
+    <sys:String x:Key="模式旋钮保护提示">实体旋钮模式当前不可执行，反馈和切换保护接入后方可使用。</sys:String>
+    <sys:String x:Key="启动来源">启动来源</sys:String>
+    <sys:String x:Key="启动来源屏幕或机台">屏幕或机台</sys:String>
+    <sys:String x:Key="启动来源仅机台">仅机台按钮</sys:String>
     <sys:String x:Key="没有配置DI">尚未配置 DI。</sys:String>
     <sys:String x:Key="没有配置DO">尚未配置 DO。</sys:String>
     <sys:String x:Key="IO读取失败">读取失败：{0}</sys:String>

@@ -6,15 +6,21 @@ using System.Threading.Tasks;
 using System.Windows;
 using MotionControl.Framework.Contracts.Configuration;
 using MotionControl.Framework.Runtime.Configuration;
+using MotionControl.Framework.Runtime.Identity;
 
 namespace MotionControl.Framework.Wpf.Configuration
 {
     /// <summary>负责保存 IO 映射、热更新当前连接并通知 Host 刷新页面。</summary>
     public partial class IoMappingConfigurationView
     {
+        /// <summary>Host 注入的本机用户身份，与当前设备无关。</summary>
+        public LocalIdentityService OperatorIdentity { get; set; }
         /// <summary>检查通过后保存 DI/DO 映射，并在当前控制卡连接内应用新配置。</summary>
         private async void SaveConfigurationButton_Click(object sender, RoutedEventArgs e)
         {
+            long identityVersion;
+            try { identityVersion = OperatorPermissionCheck.Capture(OperatorIdentity, IdentityPermission.Configure); }
+            catch (Exception error) { MessageBox.Show(error.Message, "权限不足", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
             if (_ioMappingCardConnection == null)
             {
                 SetConfigurationStatus("IO映射控制卡不支持热更新");
@@ -86,6 +92,7 @@ namespace MotionControl.Framework.Wpf.Configuration
             {
                 async Task SaveAndApplyAsync()
                 {
+                    OperatorPermissionCheck.Ensure(OperatorIdentity, identityVersion, IdentityPermission.Configure);
                     configurationSaveAttempted = true;
                     _configurationStore.SaveJson(_machineId, IoMappingFilePath, configuration);
                     configurationSaved = true;

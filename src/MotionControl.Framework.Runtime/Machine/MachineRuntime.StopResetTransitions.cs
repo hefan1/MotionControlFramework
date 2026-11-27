@@ -97,8 +97,9 @@ namespace MotionControl.Framework.Runtime.Machine
         }
 
         /// <summary>每次下发复位前重新核对连接、交接门禁及本轮以来是否有新停机条件。</summary>
-        private void EnsureResetCanContinue(Guid? session, long? alarmVersion, string operation)
+        private void EnsureResetCanContinue(Guid? session, long? alarmVersion, long stopGeneration, string operation)
         {
+            ExecuteProductionStartIfCurrent(stopGeneration, () => { });
             EnsureConnectionSessionCurrent(session, operation);
             EnsureAlarmContinuityTrusted();
             if (_alarmService is MachineAlarmService service && alarmVersion.HasValue)
@@ -123,7 +124,7 @@ namespace MotionControl.Framework.Runtime.Machine
         }
 
         /// <summary>确认当前连接、复位来源及报警条件后，进入就绪并解除已核查的停止门禁。</summary>
-        private void CompleteResetTransition(Guid? session, bool confirmedStoppedProduction)
+        private void CompleteResetTransition(Guid? session, bool confirmedStoppedProduction, long stopGeneration)
         {
             EnsureConnectionSessionCurrent(session, "确认设备复位完成");
             lock (_readSessionLock)
@@ -131,13 +132,13 @@ namespace MotionControl.Framework.Runtime.Machine
             {
                 CheckResetSourceState(session, confirmedStoppedProduction);
                 EnsureAlarmContinuityTrusted();
-                CommitStopResetWithoutAlarm(MachineRunState.Ready);
+                CommitStopResetWithoutAlarm(MachineRunState.Ready, stopGeneration);
             }
             NotifyStatusSubscribers(StatusChanged, "整机复位状态");
         }
 
         /// <summary>持连接和状态锁提交纯内存转换。正式报警服务将提交与新报警锁存排序。</summary>
-        private void CommitStopResetWithoutAlarm(MachineRunState nextState)
+        private void CommitStopResetWithoutAlarm(MachineRunState nextState, long? resetStopGeneration = null)
         {
             void Commit()
             {
@@ -151,14 +152,19 @@ namespace MotionControl.Framework.Runtime.Machine
                     ? "整机复位完成" : "流程和资源已收尾，所有映射轴反馈停稳");
             }
 
+            void GuardedCommit()
+            {
+                if (resetStopGeneration.HasValue) ExecuteProductionStartIfCurrent(resetStopGeneration.Value, Commit);
+                else Commit();
+            }
             var gate = _alarmService as IMachineAlarmStartGate;
             if (gate != null)
-                gate.ExecuteWhenNoStopAlarm(Commit);
+                gate.ExecuteWhenNoStopAlarm(GuardedCommit);
             else
             {
                 if (_alarmService.HasLatchedStopAlarm)
                     throw new InvalidOperationException("仍有停机报警，不能确认停止或复位完成。");
-                Commit();
+                GuardedCommit();
             }
         }
 

@@ -40,6 +40,7 @@ namespace MotionControl.TaskEngine.Checks
             TaskRun run = Start(TaskFixtures.Task(move, Output()), device);
             await Until(() => device.ReadAxis("X").Position > 10.1 && device.ReadAxis("X").IsBusy, "相对运动没有开始。");
             CheckAssert.True(run.Pause() && !run.Pause(), "重复暂停状态不正确。");
+            await Until(() => !device.ReadAxis("X").IsBusy, "暂停没有完成受控停轴。");
             double position = device.ReadAxis("X").Position;
             double elapsed = run.GetSnapshot().ActiveMilliseconds;
             device.SetVariable("Vision.OffsetX", "60");
@@ -47,9 +48,10 @@ namespace MotionControl.TaskEngine.Checks
             CheckAssert.True(device.ReadAxis("X").Position == position && run.GetSnapshot().ActiveMilliseconds == elapsed,
                 "暂停后仍推进位置或活动时间。");
             CheckAssert.True(device.ReadOutput("Vacuum") == null, "暂停期间进入后续输出。");
-            CheckAssert.True(run.Resume() && !run.Resume(), "恢复状态错误。");
+            await Until(() => run.Resume(), "暂停收尾后不能恢复。");
+            CheckAssert.True(!run.Resume(), "重复恢复状态错误。");
             Success(await Complete(run));
-            CheckAssert.True(device.ReadAxis("X").Position == 14 && device.ReadAxis("X").AcceptedCommands == 1,
+            CheckAssert.True(device.ReadAxis("X").Position == 14 && device.ReadAxis("X").AcceptedCommands == 2,
                 "恢复重复发送相对位移或重新读取目标。");
         }
 

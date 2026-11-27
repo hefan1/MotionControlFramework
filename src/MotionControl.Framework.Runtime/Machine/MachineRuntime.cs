@@ -444,6 +444,7 @@ namespace MotionControl.Framework.Runtime.Machine
         /// <summary>读取自动启动拦截原因，供操作页在启动前显示具体就绪条件。</summary>
         public async Task<string> GetAutomaticStartBlockReasonAsync(CancellationToken cancellationToken)
         {
+            if (Volatile.Read(ref _panelStopUnconfirmed) != 0) return "停止反馈未确认，请再次停止并检查控制器。";
             if (ProductionStopReviewRequired) return "生产已停止，旧工步尚未明确核查。";
             if (RecoveryBlockReason != null) return "设备恢复信息未确认，不能准备或启动：" + RecoveryBlockReason;
             Guid? session = ConnectionSessionId;
@@ -536,6 +537,7 @@ namespace MotionControl.Framework.Runtime.Machine
                     InvalidatePreparations("控制器已重新连接，请重新确认工位准备。");
                     await _motionCards.ConnectAsync(cancellationToken).ConfigureAwait(false);
                     lock (_readSessionLock) _connectionSessionId = Guid.NewGuid();
+                    ResetPanelModeForNewSession();
                     SetStatus(MachineRunState.ResetRequired, "控制卡连接成功，等待整机复位");
                     StartControlInputMonitor();
                 }
@@ -618,9 +620,18 @@ namespace MotionControl.Framework.Runtime.Machine
         }
 
         /// <summary>确认停稳并复位报警；仅调用方已明确核查旧工步时允许解除停止门禁。</summary>
-        public async Task ResetAsync(CancellationToken cancellationToken, bool confirmedStoppedProduction)
+        public Task ResetAsync(CancellationToken cancellationToken, bool confirmedStoppedProduction)
+        { return ResetCoreAsync(cancellationToken, confirmedStoppedProduction, null); }
+
+        /// <summary>人工复位绑定点击时身份，等待后及各项复位下发前重新校验。</summary>
+        public Task ResetAsync(CancellationToken cancellationToken, bool confirmedStoppedProduction, long identityVersion)
+        { return ResetCoreAsync(cancellationToken, confirmedStoppedProduction, identityVersion); }
+
+        /// <summary>复位前核查设备状态，复位中保留部分执行的失败证据。</summary>
+        private async Task ResetCoreAsync(CancellationToken cancellationToken, bool confirmedStoppedProduction, long? identityVersion)
         {
             Guid? session = ConnectionSessionId;
+            long stopGeneration = CaptureProductionStartGeneration();
             await _commandLock.WaitAsync(cancellationToken).ConfigureAwait(false);
             try
             {
@@ -672,14 +683,15 @@ namespace MotionControl.Framework.Runtime.Machine
 
                     EnsureConnectionSessionCurrent(session, "读取复位前急停");
                     await UpdateEmergencyStopAlarmAsync(cancellationToken, resetSession: session).ConfigureAwait(false);
-                    EnsureResetCanContinue(session, alarmVersion, "执行报警复位");
+                    EnsureResetCanContinue(session, alarmVersion, stopGeneration, "执行报警复位");
 
                     foreach (var axis in _motionCards.Axes)
                     {
                         try
                         {
                             cancellationToken.ThrowIfCancellationRequested();
-                            EnsureResetCanContinue(session, alarmVersion, "复位轴");
+                            EnsureResetCanContinue(session, alarmVersion, stopGeneration, "复位轴");
+                            if (identityVersion.HasValue) EnsureOperatorPermission(identityVersion.Value, Identity.IdentityPermission.Run);
                             await axis.ResetAlarmAsync(cancellationToken).ConfigureAwait(false);
                         }
                         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -696,7 +708,8 @@ namespace MotionControl.Framework.Runtime.Machine
 
                     try
                     {
-                        EnsureResetCanContinue(session, alarmVersion, "复位设备初始化流程");
+                        EnsureResetCanContinue(session, alarmVersion, stopGeneration, "复位设备初始化流程");
+                        if (identityVersion.HasValue) EnsureOperatorPermission(identityVersion.Value, Identity.IdentityPermission.Run);
                         await _flowScheduler
                             .ResetEquipmentInitializationAsync(cancellationToken)
                             .ConfigureAwait(false);
@@ -714,7 +727,8 @@ namespace MotionControl.Framework.Runtime.Machine
                     {
                         try
                         {
-                            EnsureResetCanContinue(session, alarmVersion, "复位工位");
+                            EnsureResetCanContinue(session, alarmVersion, stopGeneration, "复位工位");
+                            if (identityVersion.HasValue) EnsureOperatorPermission(identityVersion.Value, Identity.IdentityPermission.Run);
                             await flow.ResetAsync(cancellationToken).ConfigureAwait(false);
                         }
                         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -729,12 +743,13 @@ namespace MotionControl.Framework.Runtime.Machine
                         }
                     }
 
-                    EnsureResetCanContinue(session, alarmVersion, "复核复位条件");
+                    EnsureResetCanContinue(session, alarmVersion, stopGeneration, "复核复位条件");
                     await UpdateEmergencyStopAlarmAsync(cancellationToken, resetSession: session).ConfigureAwait(false);
                     cancellationToken.ThrowIfCancellationRequested();
-                    EnsureResetCanContinue(session, alarmVersion, "复位停机报警");
+                    EnsureResetCanContinue(session, alarmVersion, stopGeneration, "复位停机报警");
+                    if (identityVersion.HasValue) EnsureOperatorPermission(identityVersion.Value, Identity.IdentityPermission.Run);
                     ClearResetAlarms(session, alarmVersion);
-                    CompleteResetTransition(session, confirmedStoppedProduction);
+                    CompleteResetTransition(session, confirmedStoppedProduction, stopGeneration);
                 }
                 catch (Exception resetError)
                 {
@@ -871,8 +886,17 @@ namespace MotionControl.Framework.Runtime.Machine
         }
 
         /// <summary>执行可选设备初始化后，从各工位保留的当前步骤启动设备流程。</summary>
-        public async Task StartAsync(CancellationToken cancellationToken)
+        public Task StartAsync(CancellationToken cancellationToken)
+        { return StartCoreAsync(null, cancellationToken); }
+
+        /// <summary>人工启动保留点击时身份，并在最终工位许可发布前复核。</summary>
+        public Task StartAsync(long identityVersion, CancellationToken cancellationToken)
+        { return StartCoreAsync(identityVersion, cancellationToken); }
+
+        /// <summary>检查现场状态并发布工位启动许可；自动入口不依赖界面账号。</summary>
+        private async Task StartCoreAsync(long? identityVersion, CancellationToken cancellationToken)
         {
+            long stopGeneration = CaptureProductionStartGeneration();
             Guid? session = ConnectionSessionId;
             await _commandLock.WaitAsync(cancellationToken).ConfigureAwait(false);
             try
@@ -890,6 +914,9 @@ namespace MotionControl.Framework.Runtime.Machine
 
                 if (!IsConnectionSessionCurrent(session))
                     throw new InvalidOperationException("控制器连接会话未确认或已变化，不能启动工位。");
+                EnsureStopFeedbackReadSettled();
+                string modeIssue = GetPanelStartModeIssue(identityVersion.HasValue);
+                if (modeIssue != null) throw new InvalidOperationException(modeIssue);
                 EnsureState(MachineRunState.Ready, "启动前必须先成功复位设备。");
                 if (ProductionStopReviewRequired) throw new InvalidOperationException("生产已停止，旧工步尚未明确核查，不能启动。");
                 EnsureRecoveryTrusted();
@@ -929,6 +956,7 @@ namespace MotionControl.Framework.Runtime.Machine
                     await previousObserver.ConfigureAwait(false);
                     if (!IsConnectionSessionCurrent(session) || !IsStationFlowSettlementConfirmed)
                         throw new InvalidOperationException("上一次工位流程或停机报警尚未确认收尾，不能启动。");
+                    if (identityVersion.HasValue) EnsureOperatorPermission(identityVersion.Value, Identity.IdentityPermission.Run);
                     RecordBeforeAutomaticRun();
                     EnsureConnectionSessionCurrent(session, "启动工位");
                     SetRunningIfNoStopAlarm("启动 C# 工位流程");
@@ -944,8 +972,10 @@ namespace MotionControl.Framework.Runtime.Machine
                         // 仅将可取消调度和异步内存许可一同提交；不会在报警锁线程调用设备。
                         startGate.ExecuteWhenNoStopAlarm(() =>
                         {
-                            runTask = _flowScheduler.Start(activation.Task);
-                            activation.TrySetResult(true);
+                            Action publish = () => ExecuteProductionStartIfCurrent(stopGeneration, () =>
+                            { string issue = GetPanelStartModeIssue(identityVersion.HasValue); if (issue != null) throw new InvalidOperationException(issue); runTask = _flowScheduler.Start(activation.Task); activation.TrySetResult(true); });
+                            if (identityVersion.HasValue) ExecuteOperatorIfCurrent(identityVersion.Value, Identity.IdentityPermission.Run, publish);
+                            else publish();
                         });
                     }
                     finally { if (runTask == null) activation.TrySetResult(true); }

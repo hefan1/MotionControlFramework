@@ -14,7 +14,7 @@ using MotionControl.Framework.Wpf.Configuration;
 namespace MotionControl.Host.Wpf
 {
     /// <summary>以单机已保存的轴和 IO 映射组装雷赛 LTDMC 总线控制卡。</summary>
-    public sealed class LeadshineAxisMappingCardConnection : IMotionCardHostConnection
+    public sealed class LeadshineAxisMappingCardConnection : IMotionCardHostConnection, IOperatorCheckedControllerConnection
     {
         /// <summary>设备工程明确选择的雷赛 SDK 家族及页面可用轴数。</summary>
         private static readonly IReadOnlyList<MotionCardSelectionOption> CardOptions =
@@ -76,18 +76,22 @@ namespace MotionControl.Host.Wpf
         public IReadOnlyList<DigitalIoHardwareDefinition> DigitalOutputs { get { return outputs; } }
 
         /// <summary>在工程门禁中验证配置并连接；失败后保留未清理会话。</summary>
-        public async Task ConnectAsync(MotionCardSettingsDocument settings, CancellationToken cancellationToken)
+        public Task ConnectAsync(MotionCardSettingsDocument settings, CancellationToken cancellationToken)
+        { return ConnectAsync(settings, null, cancellationToken); }
+
+        /// <summary>连接门和配置检查后复核人工请求身份。</summary>
+        public async Task ConnectAsync(MotionCardSettingsDocument settings, Action checkOperator, CancellationToken cancellationToken)
         {
             using (await HostProjectOperationGate.EnterConnectAsync(store, machineId, cancellationToken).ConfigureAwait(false))
             {
                 await lifecycleGate.WaitAsync(cancellationToken).ConfigureAwait(false);
-                try { await ConnectCoreAsync(settings, cancellationToken).ConfigureAwait(false); }
+                try { await ConnectCoreAsync(settings, cancellationToken, false, checkOperator).ConfigureAwait(false); }
                 finally { lifecycleGate.Release(); }
             }
         }
 
         /// <summary>校验控制卡映射与轴、IO 配置后构造 SDK 适配器。</summary>
-        private async Task ConnectCoreAsync(MotionCardSettingsDocument settings, CancellationToken cancellationToken, bool validateOnly = false)
+        private async Task ConnectCoreAsync(MotionCardSettingsDocument settings, CancellationToken cancellationToken, bool validateOnly = false, Action checkOperator = null)
         {
             if (settings == null) throw new ArgumentNullException(nameof(settings));
             if (card != null)
@@ -180,6 +184,7 @@ namespace MotionControl.Host.Wpf
             var preparedCard = new LeadshineBusMotionCard(selection.ControllerId, config.CardNumber.Value, config.BusPort.Value,
                 nextAxes, equivalents, homeProfiles, nextInputs, nextOutputs, axisNodes);
             if (validateOnly) return;
+            checkOperator?.Invoke();
             card = preparedCard;
             try
             {

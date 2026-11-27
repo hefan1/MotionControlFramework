@@ -10,6 +10,7 @@ using System.Windows.Threading;
 using Microsoft.Win32;
 using MotionControl.Framework.Contracts.Variables;
 using MotionControl.Framework.Runtime.Configuration;
+using MotionControl.Framework.Runtime.Identity;
 using MotionControl.TaskEngine.Catalog;
 using MotionControl.TaskEngine.Configuration;
 using MotionControl.TaskEngine.Definitions;
@@ -27,6 +28,20 @@ namespace MotionControl.TaskEngine.Wpf.Editing
     /// <summary>设备任务草稿的明确入口，工位安排与任务库分为两个页签。</summary>
     public partial class TaskConfigurationView : UserControl
     {
+        /// <summary>Host 注入的当前用户身份，与设备工程独立。</summary>
+        public LocalIdentityService OperatorIdentity
+        {
+            get { return _operatorIdentity; }
+            set { _operatorIdentity = value; if (PreparationEditor != null) PreparationEditor.OperatorIdentity = value; }
+        }
+        /// <summary>当前工作区所使用的本机身份服务。</summary>
+        private LocalIdentityService _operatorIdentity;
+        /// <summary>确认配置操作前捕获用户会话，供对话框关闭后再次核对。</summary>
+        private bool TryCaptureConfigurationIdentity(out long version)
+        {
+            try { version = OperatorPermissionCheck.Capture(OperatorIdentity, IdentityPermission.Configure); return true; }
+            catch (Exception error) { version = 0; ShowError(error); return false; }
+        }
         /// <summary>请求定位现有页面；此事件不代表设备动作。</summary>
         public event EventHandler<TaskReferenceEventArgs> ReferenceRequested;
         /// <summary>请求查看当前正式 Runtime 流程；导航不会应用草稿或执行设备动作。</summary>
@@ -843,7 +858,7 @@ namespace MotionControl.TaskEngine.Wpf.Editing
         private void EditorSaved(object sender, EventArgs e)
         {
             var previous = _editingEntry.Definition;
-            try { _editingEntry.Definition = TaskEditorNodes.CopyTask(_editor.Definition); _store.SaveDraft(_workspace); _dirty = false; _lastCheckIssues = null; SetStatusText(T("草稿已保存，未改变运行版本")); }
+            try { OperatorPermissionCheck.Capture(OperatorIdentity, IdentityPermission.Configure); _editingEntry.Definition = TaskEditorNodes.CopyTask(_editor.Definition); _store.SaveDraft(_workspace); _dirty = false; _lastCheckIssues = null; SetStatusText(T("草稿已保存，未改变运行版本")); }
             catch { _editingEntry.Definition = previous; throw; }
         }
         /// <summary>导出完整设备工作区并带入编辑器未保存的任务字段。</summary>
@@ -948,12 +963,14 @@ namespace MotionControl.TaskEngine.Wpf.Editing
         private void RebaseDraft_Click(object sender, RoutedEventArgs e)
         {
             if (_workspace == null || _editor != null || !CanResolveTaskSources() || !ReadSettings()) return;
+            if (!TryCaptureConfigurationIdentity(out long identityVersion)) return;
             if (MessageBox.Show(T("保留草稿并同步来源确认说明"), T("保留草稿并同步来源"),
                 MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
             if (!CanResolveTaskSources()) return;
 
             try
             {
+                OperatorPermissionCheck.Ensure(OperatorIdentity, identityVersion, IdentityPermission.Configure);
                 _store.SaveDraft(_workspace);
                 _dirty = false;
                 string backupPath = _store.RebaseDraftToCurrentSources(_workspace);
@@ -1004,6 +1021,7 @@ namespace MotionControl.TaskEngine.Wpf.Editing
         /// <summary>确认后把所选备份恢复为草稿，自动检查且不改写运行任务文件。</summary>
         private void RestoreWorkspaceBackup()
         {
+            if (!TryCaptureConfigurationIdentity(out long identityVersion)) return;
             var dialog = new OpenFileDialog
             {
                 Title = T("请选择要恢复的任务配置备份"),
@@ -1017,6 +1035,7 @@ namespace MotionControl.TaskEngine.Wpf.Editing
 
             try
             {
+                OperatorPermissionCheck.Ensure(OperatorIdentity, identityVersion, IdentityPermission.Configure);
                 string currentCopy = _store.SaveLocalCopy(_workspace);
                 _store.ImportBackupAsDraft(_machineId, dialog.FileName);
                 TaskWorkspaceDocument previousWorkspace = _workspace;
@@ -1037,9 +1056,11 @@ namespace MotionControl.TaskEngine.Wpf.Editing
         /// <summary>读取其他窗口刚保存的草稿前，自动保留本窗口当前内容。</summary>
         private void LoadLatestDraft()
         {
+            if (!TryCaptureConfigurationIdentity(out long identityVersion)) return;
             if (MessageBox.Show(T("读取最新草稿确认说明"), T("重新读取最新草稿"), MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
             try
             {
+                OperatorPermissionCheck.Ensure(OperatorIdentity, identityVersion, IdentityPermission.Configure);
                 string currentCopy = null;
                 if (_workspace != null)
                 {
@@ -1058,7 +1079,7 @@ namespace MotionControl.TaskEngine.Wpf.Editing
         {
             if (_editor != null) return _editor.SaveDraft();
             if (_workspace == null || !ReadSettings()) return false;
-            try { _store.SaveDraft(_workspace); _dirty = false; SetStatusText(T("草稿已保存，未改变运行版本")); Rebuild(); return true; }
+            try { OperatorPermissionCheck.Capture(OperatorIdentity, IdentityPermission.Configure); _store.SaveDraft(_workspace); _dirty = false; SetStatusText(T("草稿已保存，未改变运行版本")); Rebuild(); return true; }
             catch (Exception error) { ShowError(error); return false; }
         }
         /// <summary>使用最新目录与准备配置检查；检查过程中来源再次变化时不保留过期的成功结论。</summary>
@@ -1112,10 +1133,12 @@ namespace MotionControl.TaskEngine.Wpf.Editing
             if (_workspace == null || _editor != null || !ReadSettings()) return;
             try
             {
+                long identityVersion = OperatorPermissionCheck.Capture(OperatorIdentity, IdentityPermission.Configure);
                 string blocked = _getBlockedReason(); if (!string.IsNullOrEmpty(blocked)) throw new InvalidOperationException(blocked);
                 var issues = _store.Check(_workspace); ShowIssues(issues);
                 if (issues.Any(item => item.Severity == TaskIssueSeverity.Error)) { SetActionStatusText(T("存在错误，不能应用")); return; }
                 if (MessageBox.Show(T("确认更新以下任务文件") + "\n" + string.Join("\n", _workspace.Tasks.Select(item => item.Definition.Name)), T("更新任务文件"), MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+                OperatorPermissionCheck.Ensure(OperatorIdentity, identityVersion, IdentityPermission.Configure);
                 blocked = _getBlockedReason(); if (!string.IsNullOrEmpty(blocked)) throw new InvalidOperationException(blocked);
                 string warning; _workspace = _store.Apply(_workspace, out warning); _activeWorkspace = _store.Load(_machineId, false); _catalog = _store.LoadCatalog(_workspace); _dirty = false; _sourceChanged = false; _lastCheckIssues = null; Rebuild();
                 SetActionStatusText(T("任务文件已更新") + (warning == null ? "" : "\n" + warning));
@@ -1126,6 +1149,7 @@ namespace MotionControl.TaskEngine.Wpf.Editing
         private void ReloadRuntimeFiles()
         {
             if (!CanResolveTaskSources()) return;
+            if (!TryCaptureConfigurationIdentity(out long identityVersion)) return;
             if (MessageBox.Show(T("放弃草稿并读取运行版本确认说明"), T("放弃草稿并读取运行版本"), MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
             if (!CanResolveTaskSources()) return;
             try
@@ -1136,6 +1160,7 @@ namespace MotionControl.TaskEngine.Wpf.Editing
                     if (!ReadSettings()) return;
                     currentCopy = _store.SaveLocalCopy(_workspace);
                 }
+                OperatorPermissionCheck.Ensure(OperatorIdentity, identityVersion, IdentityPermission.Configure);
                 _store.DiscardDraft(_machineId);
                 _editor = null;
                 ContentHost.Content = MainTabs;
@@ -1151,9 +1176,11 @@ namespace MotionControl.TaskEngine.Wpf.Editing
         {
             try
             {
+                long identityVersion = OperatorPermissionCheck.Capture(OperatorIdentity, IdentityPermission.Configure);
                 string blocked = _getBlockedReason(); if (!string.IsNullOrEmpty(blocked)) throw new InvalidOperationException(blocked);
                 if (MessageBox.Show(T("确认恢复上次应用前的任务文件"), T("恢复上次应用"), MessageBoxButton.YesNo) != MessageBoxResult.Yes) return;
                 blocked = _getBlockedReason(); if (!string.IsNullOrEmpty(blocked)) throw new InvalidOperationException(blocked);
+                OperatorPermissionCheck.Ensure(OperatorIdentity, identityVersion, IdentityPermission.Configure);
                 _store.RecoverPendingApply(_machineId); LoadWorkspace();
             }
             catch (Exception error) { ShowError(error); }

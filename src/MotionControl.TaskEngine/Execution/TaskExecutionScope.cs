@@ -42,6 +42,8 @@ namespace MotionControl.TaskEngine.Execution
         private IDisposable _failureHandoff;
         /// <summary>已接受的运动绝对终点；故障重进当前节点时不重复叠加相对位移。</summary>
         internal Dictionary<string, double> AcceptedAxisTargets { get; } = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+        /// <summary>插补中途停止后缺少可验证的轨迹续行能力，不可通过故障恢复重发。</summary>
+        internal bool CoordinatedMotionInterrupted { get; set; }
 
         /// <summary>当前节点拥有最早截止时间且已经超时；父级更早超时仍由父节点处理。</summary>
         internal bool IsOwnTimeoutOwnerExpired

@@ -36,7 +36,7 @@ namespace MotionControl.TaskEngine.Validation
             HashSet<TaskNode> visited, List<TaskValidationIssue> issues)
         {
             if (node == null || !visited.Add(node)) return;
-            if (node is CoordinatedMoveNode)
+            if (node is CoordinatedMoveNode && !capabilities.SupportsCoordinatedMotion)
                 AddIssue(issues, taskId, node, "CoordinatedMove", capabilities, "插补动作尚未接入执行器");
             else if (node is MoveAxisGroupNode && !capabilities.SupportsAxisGroupMove)
                 AddIssue(issues, taskId, node, "MoveAxisGroup", capabilities, "多轴分别定位尚未接入，不能改成顺序单轴动作代替");

@@ -59,12 +59,12 @@ namespace MotionControl.TaskEngine.Wpf.Monitoring
             var nodes = run?.Nodes ?? new TaskNodeSnapshot[0];
             var byParent = nodes.ToLookup(node => node.ParentExecutionId ?? string.Empty);
             var root = nodes.FirstOrDefault(node => string.IsNullOrEmpty(node.ParentExecutionId));
-            foreach (var row in rows) Apply(row, root?.ExecutionId, byParent, false, machineState, text);
+            foreach (var row in rows) Apply(row, root?.ExecutionId, byParent, false, machineState, run, text);
         }
 
         /// <summary>逐层匹配父调用，确保同一子任务的两次调用互不覆盖。</summary>
         private static void Apply(TaskStepRow row, string parentId, ILookup<string, TaskNodeSnapshot> nodes,
-            bool notSelected, TaskMachineState machineState, Func<string, string> text)
+            bool notSelected, TaskMachineState machineState, TaskRunSnapshot run, Func<string, string> text)
         {
             var snapshot = parentId == null ? null : nodes[parentId].FirstOrDefault(node =>
                 string.Equals(node.TaskId, row.TaskId, StringComparison.OrdinalIgnoreCase)
@@ -100,19 +100,31 @@ namespace MotionControl.TaskEngine.Wpf.Monitoring
                         }
                         break;
                 }
+                if ((snapshot.State == TaskNodeState.Running || snapshot.State == TaskNodeState.Waiting || snapshot.State == TaskNodeState.Moving)
+                    && (run?.PauseStatus == TaskPauseStatus.Pending || run?.State == TaskRunState.Paused && run.PauseStatus == TaskPauseStatus.NotPaused))
+                { state = "暂停中，等待动作停止确认"; color = "#946200"; }
+                else if ((snapshot.State == TaskNodeState.Running || snapshot.State == TaskNodeState.Waiting || snapshot.State == TaskNodeState.Moving)
+                    && run?.PauseStatus == TaskPauseStatus.Failed)
+                { state = "暂停失败，停止状态未确认"; color = "#B42318"; }
+                else if ((snapshot.State == TaskNodeState.Running || snapshot.State == TaskNodeState.Waiting || snapshot.State == TaskNodeState.Moving)
+                    && run?.State == TaskRunState.Cancelling)
+                { state = "停止中，等待动作收尾"; color = "#946200"; }
             }
             string detail = snapshot == null ? text(notSelected ? "本次未选择此分支" : "尚未进入本步骤")
                 : TaskOperatorText.Detail(snapshot, text);
             if (snapshot != null && machineState != TaskMachineState.Running)
-                detail = detail.Replace("（运动中）", "（设备未运行，目标未到位）")
-                    .Replace("运动中：", "设备未运行，目标未到位：");
+            {
+                bool stopping = run?.PauseStatus == TaskPauseStatus.Pending || run?.PauseStatus == TaskPauseStatus.Failed || run?.State == TaskRunState.Cancelling;
+                detail = detail.Replace("（运动中）", stopping ? "（停止未确认，目标未到位）" : "（设备未运行，目标未到位）")
+                    .Replace("运动中：", stopping ? "停止未确认，目标未到位：" : "设备未运行，目标未到位：");
+            }
             row.Update(snapshot, notSelected, text(state), detail, color);
             foreach (var child in row.Children)
             {
                 bool skipped = notSelected;
                 if (row.Node is ConditionBranchNode && snapshot?.Diagnostics?.Decision != null)
                     skipped = !string.Equals(child.Node.Id, snapshot.Diagnostics.SelectedBranchId, StringComparison.OrdinalIgnoreCase);
-                Apply(child, snapshot?.ExecutionId, nodes, skipped, machineState, text);
+                Apply(child, snapshot?.ExecutionId, nodes, skipped, machineState, run, text);
             }
         }
     }

@@ -36,6 +36,8 @@ namespace MotionControl.TaskEngine.Execution
         private Exception _inFlightStopFailure;
         /// <summary>本会话停轴失败或无法确认时锁存，不能因任务完成或异常结束直接复位。</summary>
         private bool _pauseStopUnconfirmed;
+        /// <summary>取消发生在暂停期间，必须持续展示并等待原暂停的受控停止结算。</summary>
+        private bool _cancelledDuringPause;
         /// <summary>终态结果；异步唤醒调用方，避免在运行锁内回调。</summary>
         private readonly TaskCompletionSource<TaskRunSnapshot> _completion =
             new TaskCompletionSource<TaskRunSnapshot>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -89,7 +91,8 @@ namespace MotionControl.TaskEngine.Execution
             {
                 lock (_sync)
                     return _pauseStopUnconfirmed || _inFlightOperations != 0
-                        || (_state == TaskRunState.Paused && _pauseStopCompletion.Task.Status != TaskStatus.RanToCompletion);
+                        || ((_state == TaskRunState.Paused || _cancelledDuringPause)
+                            && _pauseStopCompletion.Task.Status != TaskStatus.RanToCompletion);
             }
         }
 
@@ -116,25 +119,36 @@ namespace MotionControl.TaskEngine.Execution
         /// <summary>冻结当前任务步骤和活动计时，供内存运行及整机协调暂停使用。</summary>
         public bool Pause()
         {
+            Func<Task>[] actions = null;
+            TaskCompletionSource<bool> completion;
             lock (_sync)
             {
                 if (_state != TaskRunState.Running) return false;
                 BeginPause();
-                return true;
+                completion = _pauseStopCompletion;
+                if (!_pauseStopsStarted)
+                {
+                    _pauseStopsStarted = true;
+                    actions = _pauseStopActions.ToArray();
+                    if (actions.Length == 0) completion.TrySetResult(true);
+                }
             }
+            // 只启动本次已冻结的停止回调；不得在锁外重新请求暂停。
+            if (actions != null && actions.Length > 0) _ = Task.Run(() => CompletePauseStopsAsync(actions, completion));
+            return true;
         }
 
         /// <summary>冻结运行时钟并等待本次运行中的真实轴全部受控停止。</summary>
         internal Task PauseAsync()
         {
             Func<Task>[] actions = null;
-            Task completion;
+            TaskCompletionSource<bool> completion;
             Task settled;
             lock (_sync)
             {
                 if (_state == TaskRunState.Running) BeginPause();
                 if (_state != TaskRunState.Paused) return Task.CompletedTask;
-                completion = _pauseStopCompletion.Task;
+                completion = _pauseStopCompletion;
                 settled = _inFlightOperations == 0 ? Task.CompletedTask : _inFlightSettled.Task;
                 if (!_pauseStopsStarted)
                 {
@@ -144,9 +158,12 @@ namespace MotionControl.TaskEngine.Execution
                 }
             }
 
-            if (actions != null && actions.Length > 0) _ = CompletePauseStopsAsync(actions);
-            return Task.WhenAll(completion, settled);
+            if (actions != null && actions.Length > 0) _ = Task.Run(() => CompletePauseStopsAsync(actions, completion));
+            return Task.WhenAll(completion.Task, settled);
         }
+
+        /// <summary>异步请求暂停并等待在途动作与受控停止结算；不阻塞界面线程。</summary>
+        public Task PauseAndWaitAsync() { return PauseAsync(); }
 
         /// <summary>登记在运行许可内开始、但可能在锁外完成的操作；暂停需等待它及错误隔离结束。</summary>
         internal IDisposable RegisterInFlightOperation()
@@ -242,7 +259,9 @@ namespace MotionControl.TaskEngine.Execution
         {
             lock (_sync)
             {
-                if (_state != TaskRunState.Paused) return false;
+                if (_state != TaskRunState.Paused || !_pauseStopCompletion.Task.IsCompleted
+                    || _pauseStopCompletion.Task.Status != TaskStatus.RanToCompletion
+                    || _inFlightOperations != 0 || _inFlightStopFailure != null || _pauseStopUnconfirmed) return false;
                 _state = TaskRunState.Running;
                 if (!_waitingForDebugStep) _clock.Start();
                 _resume.TrySetResult(true);
@@ -267,6 +286,7 @@ namespace MotionControl.TaskEngine.Execution
             lock (_sync)
             {
                 if (_state != TaskRunState.Running && _state != TaskRunState.Paused) return false;
+                _cancelledDuringPause = _state == TaskRunState.Paused;
                 _state = TaskRunState.Cancelling;
                 _cancellation.Cancel();
                 // 取消不是恢复：唤醒暂停等待者，让它在停轴收尾后观察取消并退出。
@@ -282,8 +302,21 @@ namespace MotionControl.TaskEngine.Execution
             {
                 var nodes = new List<TaskNodeSnapshot>();
                 foreach (string id in _nodeOrder) nodes.Add(_nodes[id]);
+                TaskPauseStatus pauseStatus = TaskPauseStatus.NotPaused;
+                string pauseFailure = null;
+                if (_pauseStopUnconfirmed || _inFlightStopFailure != null || (_pauseVersion > 0 && _pauseStopCompletion.Task.IsFaulted))
+                {
+                    pauseStatus = TaskPauseStatus.Failed;
+                    pauseFailure = _inFlightStopFailure?.Message ?? _pauseStopCompletion.Task.Exception?.GetBaseException().Message
+                        ?? "受控停止未确认。";
+                }
+                else if (_state == TaskRunState.Paused)
+                    pauseStatus = _pauseStopCompletion.Task.Status == TaskStatus.RanToCompletion && _inFlightOperations == 0
+                        ? TaskPauseStatus.Confirmed : TaskPauseStatus.Pending;
+                else if (_cancelledDuringPause && (_pauseStopCompletion.Task.Status != TaskStatus.RanToCompletion || _inFlightOperations != 0))
+                    pauseStatus = TaskPauseStatus.Pending;
                 return new TaskRunSnapshot(RunId, _taskId, _revision, _state, _started,
-                    _clock.Elapsed.TotalMilliseconds, nodes.AsReadOnly(), _error);
+                    _clock.Elapsed.TotalMilliseconds, nodes.AsReadOnly(), _error, pauseStatus, pauseFailure);
             }
         }
 
@@ -333,7 +366,7 @@ namespace MotionControl.TaskEngine.Execution
         }
 
         /// <summary>顺序执行当前动作的受控停止，并保留首个真实设备错误。</summary>
-        private async Task CompletePauseStopsAsync(Func<Task>[] actions)
+        private async Task CompletePauseStopsAsync(Func<Task>[] actions, TaskCompletionSource<bool> completion)
         {
             try
             {
@@ -352,12 +385,12 @@ namespace MotionControl.TaskEngine.Execution
                 }
 
                 await Task.WhenAll(stops).ConfigureAwait(false);
-                _pauseStopCompletion.TrySetResult(true);
+                completion.TrySetResult(true);
             }
             catch (Exception error)
             {
                 lock (_sync) _pauseStopUnconfirmed = true;
-                _pauseStopCompletion.TrySetException(error);
+                completion.TrySetException(error);
             }
         }
 

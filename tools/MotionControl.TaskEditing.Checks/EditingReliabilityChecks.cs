@@ -135,6 +135,7 @@ namespace MotionControl.TaskEditing.Checks
                 workspace.Machine.InitializationTaskId = "LOAD";
                 test.Store.SaveDraft(workspace);
                 var page = new TaskConfigurationView(test.Configuration, Workspace.Id, () => null);
+                page.OperatorIdentity = TestIdentity.Engineer();
                 FindButton(page, "保存并检查").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 Assert(((TextBlock)page.FindName("StatusText")).Text.StartsWith("草稿已保存"), "合并按钮没有报告保存与检查结果。");
                 var loaded = test.Store.Load(Workspace.Id);
@@ -179,6 +180,7 @@ namespace MotionControl.TaskEditing.Checks
             using (var test = new Workspace())
             {
                 var page = new TaskConfigurationView(test.Configuration, Workspace.Id, () => null);
+                page.OperatorIdentity = TestIdentity.Engineer();
                 var stations = (DataGrid)page.FindName("StationsGrid");
                 var tasks = (DataGrid)page.FindName("TasksGrid");
                 var tabs = (TabControl)page.FindName("MainTabs");

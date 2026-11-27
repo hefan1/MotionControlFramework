@@ -340,6 +340,31 @@ namespace MotionControl.Framework.Runtime.Alarms
             ResetStopAlarms(null);
         }
 
+        /// <summary>只清除调用方已实时核查的指定停机报警；其他报警和历史均保留。</summary>
+        internal bool ClearRecoveredStopAlarm(string sourceName, string code, long expectedVersion)
+        {
+            bool removed = false;
+            lock (_sync)
+            {
+                if (_pendingStopNotifications != 0 || _stopNotificationFailure != null)
+                    throw new InvalidOperationException("停机报警通知未确认，不能清除报警。");
+                EnsureStopAlarmResetVersionCore(expectedVersion);
+                if (!_alarmsBySource.TryGetValue(sourceName, out var sourceAlarms)
+                    || !sourceAlarms.TryGetValue(code, out var alarm)) return false;
+                if (alarm.Definition.Kind != MachineAlarmKind.StopMachine || alarm.ConditionActive)
+                    throw new InvalidOperationException("报警条件仍然有效，不能清除：" + sourceName + "/" + code + "。");
+                RecordHistory(alarm, "清除报警");
+                sourceAlarms.Remove(code);
+                _conditionsBySource[sourceName].Remove(code);
+                if (sourceAlarms.Count == 0) { _alarmsBySource.Remove(sourceName); _conditionsBySource.Remove(sourceName); }
+                removed = true;
+            }
+            return removed;
+        }
+
+        /// <summary>在连接和身份锁之外通知界面读取最新报警状态。</summary>
+        internal void NotifyClearedStopAlarm() { NotifyChanges(new MachineAlarmRecord[0], true); }
+
         /// <summary>原子核对本轮复位以来没有新成立的停机条件，再清除已恢复的锁存。</summary>
         internal void ResetStopAlarms(long? expectedVersion)
         {

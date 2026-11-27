@@ -10,7 +10,7 @@ using MotionControl.Framework.Contracts.Preparation;
 namespace MotionControl.Equipment.Demo.WeldingExample
 {
     /// <summary>焊接测试设备的单工位准备顺序；只使用通用轴和逻辑 IO，不包含厂商回零指令。</summary>
-    internal sealed class WeldingStationPreparation : IStationPreparation
+    internal sealed class WeldingStationPreparation : IStationPreparation, IPreparationActionPreview
     {
         /// <summary>待机位置为零毫米，速度为每秒一毫米；实际工程须由机械工艺配置。</summary>
         private static readonly AxisMotionProfile WaitingPositionProfile = new AxisMotionProfile(1, 10, 10);
@@ -51,6 +51,8 @@ namespace MotionControl.Equipment.Demo.WeldingExample
         public string StationId { get; private set; }
         /// <summary>操作员看到的工位名称。</summary>
         public string StationName { get; private set; }
+        /// <summary>与本设备准备代码一致的动作说明。</summary>
+        public IReadOnlyList<string> PreparationActions => new[] { _axis.Name + " 回零", _axis.Name + " 到待机位 0 mm" };
         /// <summary>只有压合依赖焊接；具体设备顺序保留在示例内。</summary>
         public IReadOnlyCollection<string> Dependencies
         {

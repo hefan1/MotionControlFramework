@@ -19,6 +19,7 @@ namespace MotionControl.TaskEngine.Wpf.Editing
             {
                 case "MoveAxis": node = new MoveAxisNode { AxisName = "", Target = Value(), Profile = Profile() }; break;
                 case "MoveAxisGroup": node = new MoveAxisGroupNode { Targets = new List<AxisPositionTarget> { Target(), Target() } }; break;
+                case "CoordinatedMove": node = new CoordinatedMoveNode { Targets = new List<AxisTarget> { new AxisTarget { AxisName = "", Target = Value() }, new AxisTarget { AxisName = "", Target = Value() } }, Profile = Profile() }; break;
                 case "Home": node = new AxisCommandNode { AxisName = "", Command = TaskAxisCommand.Home }; break;
                 case "Stop": node = new AxisCommandNode { AxisName = "", Command = TaskAxisCommand.Stop, StopMode = AxisStopMode.Controlled }; break;
                 case "WaitInput": node = new WaitInputNode { InputName = "", Expected = true }; break;
@@ -61,7 +62,7 @@ namespace MotionControl.TaskEngine.Wpf.Editing
         /// <summary>为操作者提供固定且可搜索的步骤类型文字。</summary>
         internal static string KindName(string kind)
         {
-            switch (kind) { case "MoveAxis": return "单轴定位"; case "MoveAxisGroup": return "多轴一起定位"; case "Home": return "回零";
+            switch (kind) { case "MoveAxis": return "单轴定位"; case "MoveAxisGroup": return "多轴一起定位"; case "CoordinatedMove": return "多轴直线插补"; case "Home": return "回零";
                 case "Stop": return "停轴"; case "AxisCommand": return "轴命令"; case "WaitInput": return "等待DI"; case "WaitOutput": return "等待DO读回"; case "ReadInput": return "读取DI到变量"; case "ReadInputWord": return "读取锁存编码"; case "WaitAxisPosition": return "等待轴到位"; case "WaitExclusiveInputs": return "等待互斥DI"; case "SetOutput": return "设置DO";
                 case "WriteRecord": return "保存记录"; case "SetVariable": return "变量赋值"; case "Delay": return "延时"; case "Sequence": return "顺序段"; case "ParallelGroup": return "并行段";
                 case "ConditionBranch": return "条件分支"; case "WaitCondition": return "等待条件"; case "CallTask": return "调用子任务";

@@ -1,4 +1,5 @@
 using System;
+using MotionControl.TaskEngine.MachineDevice;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
@@ -12,6 +13,43 @@ namespace MotionControl.MachineDevice.Checks
     /// <summary>通过真实任务设备适配器检查 Runtime 停止入口，不连接控制器。</summary>
     internal static partial class Program
     {
+        /// <summary>控制器运行状态发布后、任务启动许可之前登记停止，验证没有发出轴动作。</summary>
+        private static void StopBeforeTaskStartPermit()
+        { StopBeforeTaskStartPermitAsync().GetAwaiter().GetResult(); }
+
+        /// <summary>使用正式绑定的内存设备和任务操作入口，不连接实物。</summary>
+        private static async Task StopBeforeTaskStartPermitAsync()
+        {
+            var axis = new FakeAxis("X");
+            var io = new FakeLogicalIo();
+            var temporary = CreateDevice(axis, io, out var variables, out MachineRuntime runtime);
+            var group = (MotionCardGroup)typeof(MachineTaskDevice).GetField("_motionCards",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).GetValue(temporary);
+            await runtime.ConnectAsync(CancellationToken.None);
+            await runtime.ResetAsync(CancellationToken.None);
+            var device = new MachineTaskDevice(temporary.Catalog, group, io, variables, runtime, runtime.ConnectionSessionId.Value);
+            var task = MoveTask(false);
+            var configuration = new TaskMachineConfiguration { MachineId = "StopBeforePermit", Name = "停止并发检查",
+                Stations = new List<StationTaskConfiguration> { new StationTaskConfiguration {
+                    StationId = "S1", Name = "工位", TaskId = task.TaskId, Enabled = true, Mode = StationTaskMode.Once } } };
+            var machine = new TaskMachineController(configuration, new[] { task }, device, runtime.AlarmService);
+            var operations = device.CreateOperations(machine);
+            await operations.ResetAsync();
+            Task stop = null;
+            int submitted = 0;
+            runtime.StatusChanged += (sender, args) =>
+            {
+                if (runtime.State == MachineRunState.Running && Interlocked.Exchange(ref submitted, 1) == 0)
+                    stop = runtime.StopAutomaticProductionAsync(CancellationToken.None);
+            };
+            try { await operations.StartAsync(); throw new InvalidOperationException("停止已登记仍启动任务。"); }
+            catch (InvalidOperationException error) when (error.Message.Contains("停止请求")) { }
+            if (stop == null) throw new InvalidOperationException("测试未登记停止请求。");
+            try { await stop; }
+            catch (Exception error) { Console.WriteLine("任务停止未确认：" + error.Message); }
+            Ensure(axis.MoveCalls == 0 && !axis.Moving, "任务启动许可被停止拦截后仍下发了轴动作。");
+            Ensure(machine.GetSnapshot().State != TaskMachineState.Running, "未执行的任务被错误标记为运行中。");
+        }
         /// <summary>同步测试入口。</summary>
         private static void ProductionStopUsesTaskOwner()
         {
@@ -40,7 +78,7 @@ namespace MotionControl.MachineDevice.Checks
             machine.Start();
             runtime.ConfirmTaskEngineProductionStarted();
             await WaitForAsync(() => axis.Moving, "任务轴未开始运动。");
-            await runtime.StopAutomaticProductionAsync(CancellationToken.None);
+            await runtime.StopPanelAsync(CancellationToken.None);
             Ensure(runtime.State == MachineRunState.Stopped && runtime.ProductionStopReviewRequired,
                 "任务停止没有进入待核查状态。");
             Ensure(machine.GetSnapshot().State == TaskMachineState.Paused && !axis.Moving && axis.StopCalls > 0,

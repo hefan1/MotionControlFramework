@@ -62,6 +62,7 @@ namespace MotionControl.Host.Wpf
             var page = new EquipmentProjectView(GetEquipmentProjectService(), GetEquipmentProjectApplyBlockedReason,
                 AcquireEquipmentProjectApplyGateAsync, RequireEquipmentProjectRestart,
                 new ConfigurationChangeJournal(_configurationStore, MachineId));
+            page.OperatorIdentity = _mainWindow.IdentityService;
             page.SetLanguage(_mainWindow.CurrentLanguage);
             page.SetCurrentContextProvider(ReadEquipmentProjectContext);
             page.SetControllerDialogFactory(CreateControllerConfigurationDialog);
@@ -88,13 +89,16 @@ namespace MotionControl.Host.Wpf
         /// <summary>将已提交配置保存为工程根目录下的快照；保留任务草稿和现场记录，不替页面提交编辑。</summary>
         private async Task<string> SaveEquipmentProjectSnapshotAsync()
         {
+            long identityVersion = MotionControl.Framework.Runtime.Identity.OperatorPermissionCheck.Capture(_mainWindow.IdentityService,
+                MotionControl.Framework.Runtime.Identity.IdentityPermission.Configure);
             using (await AcquireEquipmentProjectApplyGateAsync())
             {
                 if (_equipmentProjectRestartRequired) throw new InvalidOperationException(ProjectText("工程已变更，请重新打开后保存。", "Reopen the changed project before saving."));
                 string root = Directory.GetParent(_configurationStore.GetMachineDirectory(MachineId)).FullName;
                 string path = Path.Combine(root, MachineId + ".mcpkg.json");
                 MachineProjectPackageService service = GetEquipmentProjectService();
-                await Task.Run(() => service.Export(path));
+                await Task.Run(() => { MotionControl.Framework.Runtime.Identity.OperatorPermissionCheck.Ensure(_mainWindow.IdentityService,
+                    identityVersion, MotionControl.Framework.Runtime.Identity.IdentityPermission.Configure); service.Export(path); });
                 return path;
             }
         }

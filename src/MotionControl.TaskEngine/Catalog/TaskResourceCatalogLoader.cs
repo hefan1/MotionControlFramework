@@ -48,7 +48,8 @@ namespace MotionControl.TaskEngine.Catalog
                     || (maximum.HasValue && !IsFinite(maximum.Value))
                     || (minimum.HasValue && maximum.HasValue && minimum > maximum))
                     throw new InvalidDataException("轴行程范围无效：" + name);
-                axes.Add(new TaskAxisInfo(name, controllerId, (string)axis["engineeringUnit"], minimum, maximum));
+                axes.Add(new TaskAxisInfo(name, controllerId, (string)axis["engineeringUnit"], minimum, maximum,
+                    (double?)axis["positionTolerance"]));
             }
 
             JObject ioDocument = ReadDocument(machineId, "HardwareConfig/IoMapping.json", false, notices);

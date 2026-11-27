@@ -65,7 +65,7 @@ namespace MotionControl.Host.Wpf.Configuration
         /// <summary>切换软件字段，仅改变页面选择。</summary>
         private void SoftwareControllerChoice_Click(object sender, RoutedEventArgs e)
         {
-            if (_busy || _restartRequired) return;
+            if (!CanBeginProjectAction()) return;
             _controllerChoiceInitialized = true; _selectedSoftwareController = true; RefreshControllerChoices();
             ShowStatus(T("已选择连接方式；当前会话状态不变。", "Connection mode selected; the current session is unchanged."), false);
         }
@@ -73,7 +73,7 @@ namespace MotionControl.Host.Wpf.Configuration
         /// <summary>切换实物字段，不弹窗、不切换连接或写配置。</summary>
         private void HardwareControllerChoice_Click(object sender, RoutedEventArgs e)
         {
-            if (_busy || _restartRequired) return;
+            if (!CanBeginProjectAction()) return;
             _controllerChoiceInitialized = true; _selectedSoftwareController = false; RefreshControllerChoices();
             ShowStatus(T("已选择连接方式；当前会话状态不变。", "Connection mode selected; the current session is unchanged."), false);
         }
@@ -190,7 +190,8 @@ namespace MotionControl.Host.Wpf.Configuration
         /// <summary>补齐连接文件后预检候选；应用仍使用原工程独占门及重启保护。</summary>
         private async Task ConfigureControllerAsync(bool? software, MachineProjectCardSelection selected = null)
         {
-            if (_busy || _restartRequired || _controllerDialogFactory == null) return;
+            if (!CanBeginProjectAction()) return;
+            if (_controllerDialogFactory == null) { ShowStatus(T("控制器配置入口尚未接入。", "Controller configuration is unavailable."), true); return; }
             EquipmentControllerConfigurationDialog dialog = null;
             try
             {

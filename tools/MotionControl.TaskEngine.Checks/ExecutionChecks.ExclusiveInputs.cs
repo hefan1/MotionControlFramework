@@ -47,6 +47,7 @@ namespace MotionControl.TaskEngine.Checks
             await Task.Delay(150);
             CheckAssert.True(device.ReadOutput("Vacuum") == null && Value(device, "OkResult") == "False", "两路无效时错误放行。");
             CheckAssert.True(run.Pause(), "等待期间不能暂停。");
+            await run.PauseAndWaitAsync();
             device.SetInput("OK", true);
             await Task.Delay(150);
             CheckAssert.True(device.ReadOutput("Vacuum") == null && Value(device, "OkResult") == "False", "暂停时错误写入结果。");

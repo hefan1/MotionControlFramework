@@ -38,6 +38,7 @@ namespace MotionControl.OperatorPages.Checks
             var card = new LoadCard();
             var cards = new MotionCardGroup(new[] { card });
             var runtime = new MachineRuntime(cards, new IStationFlow[0], new MachineAlarmService(), new SafeCheckSafety());
+            runtime.OperatorIdentity = TestIdentity.Engineer();
             var variables = new DeviceVariableStore(new DeviceVariableDefinition[0]);
             var io = new NoIo();
             var oldPreparation = new CheckPreparation("old");
@@ -50,7 +51,12 @@ namespace MotionControl.OperatorPages.Checks
             Require(currentPublishedSession.GetValue(page) == null, "未装载任务时返回了有效会话。");
             // 发起同一正式 WPF 命令，等待 UI 上下文的实际续体。
             Task Invoke(string name, params object[] arguments)
-                => (Task)type.GetMethod(name, flags).Invoke(page, arguments);
+            {
+                // 反射调用不会自动补齐新增的可选会话版本参数。
+                if ((name == "ResetFromHostAsync" || name == "RunFromHostAsync") && arguments.Length == 1)
+                    arguments = new object[] { arguments[0], null };
+                return (Task)type.GetMethod(name, flags).Invoke(page, arguments);
+            }
             object Published() => type.GetField("_session", flags).GetValue(page);
             var token = CancellationToken.None;
             Exception testError = null;

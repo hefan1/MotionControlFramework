@@ -6,12 +6,15 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using MotionControl.Framework.Contracts.Alarms;
 using MotionControl.Framework.Runtime.Configuration;
+using MotionControl.Framework.Runtime.Identity;
 
 namespace MotionControl.Host.Wpf.Configuration
 {
     /// <summary>编辑当前设备报警库；每条定义有稳定代码、停机类别和操作指导。</summary>
     public partial class AlarmCatalogConfigurationView : UserControl
     {
+        /// <summary>Host 注入的人员身份，设备工程切换时保持不变。</summary>
+        public LocalIdentityService OperatorIdentity { get; set; }
         /// <summary>当前设备报警目录的读写入口。</summary>
         private readonly MachineAlarmCatalogStore _store;
 
@@ -176,7 +179,7 @@ namespace MotionControl.Host.Wpf.Configuration
             }
 
             string backupPath;
-            try { backupPath = _store.Save(_machineId, document); }
+            try { OperatorPermissionCheck.Capture(OperatorIdentity, IdentityPermission.Configure); backupPath = _store.Save(_machineId, document); }
             catch (Exception error)
             {
                 RememberHistoryError(RecordAlarmChange(ConfigurationChangeStage.SaveFiles, ConfigurationChangeOutcome.Failed,

@@ -39,6 +39,7 @@ namespace MotionControl.TaskEngine.Wpf.Editing
             CategoryBox.SelectedIndex = 0;
             Add("MoveAxis", "运动", "选择逻辑轴、目标点位和速度", "Axis, target position and speed");
             Add("MoveAxisGroup", "运动", "各轴分别定位，全部到位后继续", "Position each axis and wait for all");
+            Add("CoordinatedMove", "运动", "多轴沿直线同时运动到目标位置", "Move axes along a coordinated straight line");
             Add("Home", "运动", "按轴配置执行回零", "Home with configured axis parameters");
             Add("Stop", "运动", "按任务定义执行轴停止命令", "Execute the configured axis stop command");
             Add("WaitAxisPosition", "运动", "核对目标位置与到位容差", "Check target position and tolerance");

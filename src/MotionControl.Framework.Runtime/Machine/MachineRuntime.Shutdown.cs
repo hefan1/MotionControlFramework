@@ -55,6 +55,21 @@ namespace MotionControl.Framework.Runtime.Machine
             finally { _taskCommandGate.Release(); }
         }
 
+        /// <summary>下发协调运动前读取实时急停并返回安全配置版本；读取失败或会话变化均拒绝。</summary>
+        internal async Task<long> SampleTaskMotionSafetyAsync(Guid? expectedSession, object deviceOwner, CancellationToken token)
+        {
+            EnsureTaskDeviceBinding(expectedSession, deviceOwner);
+            long version = SafetyObservationVersion;
+            if (version < 0 || !expectedSession.HasValue || !IsEmergencyStopMonitoringConfigured())
+                throw new InvalidOperationException("急停输入配置或连接会话不可确认，拒绝插补。");
+            if (await UpdateEmergencyStopAlarmAsync(token, resetSession: expectedSession).ConfigureAwait(false))
+                throw new InvalidOperationException("急停输入有效，拒绝插补。");
+            EnsureTaskDeviceBinding(expectedSession, deviceOwner);
+            if (SafetyObservationVersion != version || _alarmService.HasLatchedStopAlarm)
+                throw new InvalidOperationException("安全配置已变化或停机报警未复位，拒绝插补。");
+            return version;
+        }
+
         /// <summary>正式绑定设备须属于当前连接且仍是实际持权实例；旧公开设备保持原调用契约。</summary>
         internal void EnsureTaskDeviceBinding(Guid? expectedSession, object deviceOwner)
         {

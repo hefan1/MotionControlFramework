@@ -1,4 +1,5 @@
 using System;
+using MotionControl.Framework.Runtime.Identity;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -18,7 +19,7 @@ namespace MotionControl.Host.Wpf.Configuration
         private bool _historyDetached;
 
         /// <summary>在现有工程门内执行一次 Apply；原服务结果、重启锁和历史写入分别反馈。</summary>
-        private async Task ApplyAndReportAsync(MachineProjectPreview preview, bool initialLoad)
+        private async Task ApplyAndReportAsync(MachineProjectPreview preview, bool initialLoad, long identityVersion)
         {
             string backup = null;
             Exception applyError = null;
@@ -30,6 +31,8 @@ namespace MotionControl.Host.Wpf.Configuration
                 {
                     Func<bool> canApply = () => Dispatcher.Invoke(() =>
                     {
+                        if (OperatorIdentity == null || !OperatorIdentity.IsCurrent(identityVersion, IdentityPermission.Configure))
+                        { gateReason = "操作身份或权限已变化，请重新确认后再操作。"; return false; }
                         gateReason = _getApplyBlockedReason(true);
                         return string.IsNullOrWhiteSpace(gateReason);
                     });

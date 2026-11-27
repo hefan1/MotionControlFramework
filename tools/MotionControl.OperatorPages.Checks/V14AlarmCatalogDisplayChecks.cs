@@ -20,6 +20,7 @@ namespace MotionControl.OperatorPages.Checks
                 var store = new MachineAlarmCatalogStore(new MachineConfigurationStore(root));
                 store.Save("Machine", new MachineAlarmCatalogDocument());
                 var view = new AlarmCatalogConfigurationView(store, "Machine");
+                view.OperatorIdentity = TestIdentity.Engineer();
                 view.Resources["报警库列表空目录"] = "EMPTY CATALOG";
                 view.Resources["报警库搜索无匹配"] = "NO MATCH";
                 view.RefreshLocalizedText();
@@ -53,6 +54,7 @@ namespace MotionControl.OperatorPages.Checks
                 string brokenPath = Path.Combine(root, "Broken", "Parameters", "AlarmCatalog.json");
                 File.WriteAllText(brokenPath, "{invalid");
                 var broken = new AlarmCatalogConfigurationView(store, "Broken");
+                broken.OperatorIdentity = TestIdentity.Engineer();
                 broken.Resources["报警库目录未知"] = "UNKNOWN CATALOG";
                 broken.Resources["报警库列表空目录"] = "EMPTY CATALOG";
                 broken.RefreshLocalizedText();

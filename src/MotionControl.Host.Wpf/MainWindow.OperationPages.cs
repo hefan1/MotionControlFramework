@@ -16,6 +16,7 @@ namespace MotionControl.Host.Wpf
         private CurrentAlarmsView _currentAlarmsPage;
         /// <summary>设备定义与任务列表共用的工位回零页面。</summary>
         private EquipmentPreparationView _equipmentPreparationPage;
+        private InterpolationMotionView _interpolationMotionPage;
         /// <summary>尚未建立运行环境时明确显示缺失条件。</summary>
         private UserControl _stationRunEmptyPage;
         /// <summary>非任务列表设备的流程调试空态，说明当前执行入口的限制。</summary>
@@ -64,7 +65,20 @@ namespace MotionControl.Host.Wpf
                 (runtime, session) => (_taskMonitorPage as Tasks.TaskMonitorLauncher)?.HasPublishedPreparationSession(runtime, session) == true);
             _currentAlarmsPage = new CurrentAlarmsView();
             _equipmentPreparationPage = new EquipmentPreparationView(EnsurePreparationConfigurationAsync, NavigatePreparationPage,
-                (runtime, session) => (_taskMonitorPage as Tasks.TaskMonitorLauncher)?.HasPublishedPreparationSession(runtime, session) == true);
+                (runtime, session) => (_taskMonitorPage as Tasks.TaskMonitorLauncher)?.HasPublishedPreparationSession(runtime, session) == true,
+                ConfirmPanelActionAsync);
+            _interpolationMotionPage = new InterpolationMotionView(() => _machineRuntime,
+                () => (_taskMonitorPage as Tasks.TaskMonitorLauncher)?.CurrentPublishedTaskSession,
+                (stationId, taskId, stepId) =>
+                {
+                    var launcher = _taskMonitorPage as Tasks.TaskMonitorLauncher;
+                    if (launcher?.CurrentPublishedTaskSession == null) return false;
+                    if (!launcher.FocusConfiguredStep(stationId, taskId, stepId)) return false;
+                    NavigateToRelatedPage("流程调试", "MotionControl");
+                    return launcher.FocusConfiguredStep(stationId, taskId, stepId);
+                }, () => (_taskMonitorPage as Tasks.TaskMonitorLauncher)?.InterpolationCatalog,
+                () => NavigateToRelatedPage("任务配置", "MotionControl"),
+                () => (_taskMonitorPage as Tasks.TaskMonitorLauncher)?.ReadInterpolationOutputs());
             var runMessage = new TextBlock { Margin = new Thickness(18), TextWrapping = TextWrapping.Wrap };
             runMessage.SetResourceReference(TextBlock.TextProperty, "工位运行未连接提示");
             _stationRunEmptyPage = new UserControl { Content = runMessage };
@@ -102,6 +116,8 @@ namespace MotionControl.Host.Wpf
             { page = _currentAlarmsPage; description = "当前报警页面说明"; }
             if (IsCurrentPageInSection("Home") && _currentPageResourceKey == "设备准备")
             { page = _equipmentPreparationPage; description = "设备准备页面说明"; }
+            if (_currentPageResourceKey == "插补运动")
+            { page = _interpolationMotionPage; description = "插补运动页面说明"; }
             if (page == null) return false;
             ManualDebugContent.Content = page; ManualDebugContent.Visibility = Visibility.Visible;
             PagePlaceholder.Visibility = Visibility.Collapsed;

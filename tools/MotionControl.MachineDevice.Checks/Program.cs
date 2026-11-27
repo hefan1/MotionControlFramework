@@ -30,9 +30,14 @@ namespace MotionControl.MachineDevice.Checks
         /// <summary>以实际执行的检查数汇报，防止新增覆盖后总数过时。</summary>
         private static int _executedChecks;
         /// <summary>逐项运行检查并统计失败组数。</summary>
-        private static int Main()
+        private static int Main(string[] args)
         {
             int failures = 0;
+            if (args.Length == 1 && args[0] == "--stop-before-task-permit")
+            {
+                Run("任务运行许可发布前停止不得启动工位", StopBeforeTaskStartPermit, ref failures);
+                return failures == 0 ? 0 : 1;
+            }
             Run("移动到位由轴反馈决定", MotionCompletesFromFeedback, ref failures);
             Run("取消时让轴受控停止并确认停稳", CancelStopsAxis, ref failures);
             Run("未使能、未回零和越行程拒绝动作", MotionPreconditionsAreRejected, ref failures);
@@ -69,6 +74,7 @@ namespace MotionControl.MachineDevice.Checks
             Run("停止先于状态读取且调用令牌取消仍发出", StopBeforeStatusRead, ref failures);
             Run("动作接收失败或空凭证立即隔离", BeginFailureIsIsolated, ref failures);
             Run("整机停止通过真实任务设备暂停并保留核查门禁", ProductionStopUsesTaskOwner, ref failures);
+            Run("任务运行许可发布前停止不得启动工位", StopBeforeTaskStartPermit, ref failures);
             Run("任务轴停止失败时整机保持报警和核查门禁", ProductionStopFailureIsNotConfirmed, ref failures);
             Run("停止失败隔离临时轴与父范围", EndFailureIsIsolated, ref failures);
             Run("收尾回调重复及迟到不会停止新动作", LateStopDoesNotTouchNextMove, ref failures);
@@ -76,6 +82,17 @@ namespace MotionControl.MachineDevice.Checks
             Run("原动作迟到收尾期间禁止设备恢复和归还", PendingAxisBlocksRecovery, ref failures);
             Run("设备凭证跨设备及迟到调用保护", DeviceMoveTokenOwnership, ref failures);
             Run("命令前拒绝与命令后异常严格区分", PreflightDoesNotMaskStartedMotion, ref failures);
+            Run("插补迟到派发期间关闭保留控制权", () => CoordinatedDispatchShutdownRaceAsync().GetAwaiter().GetResult(), ref failures);
+            Run("插补组停止失败保留轴资源", () => CoordinatedStopFailureRetainsResourcesAsync().GetAwaiter().GetResult(), ref failures);
+            Run("插补迟到后自动再次停止", () => CoordinatedLateDispatchRequiresAutomaticStopAsync().GetAwaiter().GetResult(), ref failures);
+            Run("插补停后反馈非零保持轴资源", () => CoordinatedUnconfirmedFeedbackRetainsResourcesAsync().GetAwaiter().GetResult(), ref failures);
+            Run("插补误报完成仍须确认轴停稳", () => CoordinatedEarlySuccessRequiresFeedbackAsync().GetAwaiter().GetResult(), ref failures);
+            Run("插补必须配置容差并确认到位", () => CoordinatedRequiresToleranceAndTargetFeedbackAsync().GetAwaiter().GetResult(), ref failures);
+            Run("插补限位有效或未知时拒绝发令", () => CoordinatedRejectsActiveOrUnknownLimitAsync().GetAwaiter().GetResult(), ref failures);
+            Run("插补轴单位和卡归属错误时拒绝发令", () => CoordinatedRejectsWrongAxisCatalogAsync().GetAwaiter().GetResult(), ref failures);
+            Run("插补前整机停机报警锁存时拒绝发令", () => CoordinatedRejectsStopAlarmAsync().GetAwaiter().GetResult(), ref failures);
+            Run("插补采样期间产生停机报警时拒绝发令", () => CoordinatedRejectsAlarmAfterAxisSamplingAsync().GetAwaiter().GetResult(), ref failures);
+            Run("插补前读取实时急停并拒绝触发状态", () => CoordinatedRejectsLiveEmergencyAsync().GetAwaiter().GetResult(), ref failures);
 
             Console.WriteLine("真机任务设备检查：共 " + _executedChecks + " 组，失败 " + failures + "。未连接控制器。");
             return failures == 0 ? 0 : 1;
@@ -740,6 +757,9 @@ namespace MotionControl.MachineDevice.Checks
             /// <summary>轴状态反馈速度，用于模拟未知速度。</summary>
             internal double ReportedVelocity { get; set; }
 
+            /// <summary>可模拟硬限位有效或未知。</summary>
+            internal bool? PositiveLimit { get; set; } = false;
+
             /// <summary>可选状态读取阻塞，用于测试命令前轴预留。</summary>
             internal TaskCompletionSource<bool> StatusGate { get; set; }
 
@@ -786,7 +806,7 @@ namespace MotionControl.MachineDevice.Checks
                 if (ReadError != null) throw ReadError;
                 if (NullStatus) return null;
                 return new AxisStatus(Position, ReportedVelocity, ServoEnabled, Moving, Homed,
-                    false, false, false, false, AlarmActive, null, false);
+                    PositiveLimit, false, false, false, AlarmActive, null, false);
             }
 
             /// <summary>测试替身不模拟伺服使能，直接返回。</summary>

@@ -264,6 +264,11 @@ namespace MotionControl.TaskEngine.Checks
                 }
             };
             CheckAssert.NoErrors(Validate(group));
+            group.TimeoutAlarmCodes.Add("OPERATOR_NOTICE");
+            CheckAssert.NoErrors(Validate(group));
+            group.TimeoutAlarmCodes.Add("UNKNOWN_COORDINATED_ALARM");
+            CheckAssert.HasError(Validate(group), "找不到设备报警库");
+            group.TimeoutAlarmCodes.Clear();
             group.Targets[1].AxisName = "X";
             CheckAssert.HasError(Validate(group), "重复加入");
             group.Targets[1].AxisName = "Z";

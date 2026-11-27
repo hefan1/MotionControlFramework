@@ -80,6 +80,13 @@ namespace MotionControl.TaskEngine.Checks
                 { "轴组运行与先到位轴报警", GroupRuntimeAlarm },
                 { "轴组子任务继承和区域恢复", GroupSubtaskAndScope },
                 { "轴组样例完整往返", GroupSample }
+                ,{ "插补成功与暂停校验后继续", CoordinatedPauseResume }
+                ,{ "插补恢复条件失败不重发", CoordinatedResumeRejected }
+                ,{ "插补取消等待停止收尾", CoordinatedCancellation }
+                ,{ "插补停止失败禁止恢复", CoordinatedStopFailed }
+                ,{ "暂停未停稳时取消保留待确认状态", CoordinatedCancelDuringPause }
+                ,{ "插补二次暂停作废续行核验", CoordinatedResumeInvalidated }
+                ,{ "快速暂停恢复不产生迟到暂停", PauseResumeNoLatePause }
             };
             int failures = 0;
             foreach (var check in checks)

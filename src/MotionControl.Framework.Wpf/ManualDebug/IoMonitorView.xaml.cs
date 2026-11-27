@@ -13,6 +13,7 @@ using MotionControl.Framework.Contracts.Configuration;
 using MotionControl.Framework.Contracts.IO;
 using MotionControl.Framework.Contracts.Motion;
 using MotionControl.Framework.Runtime.Machine;
+using MotionControl.Framework.Runtime.Identity;
 using MotionControl.Framework.Runtime.Configuration;
 
 namespace MotionControl.Framework.Wpf.ManualDebug
@@ -873,6 +874,7 @@ namespace MotionControl.Framework.Wpf.ManualDebug
             OperationMessageText.Text = string.Empty;
             try
             {
+                long identityVersion = _machineRuntime.CaptureOperatorPermission(IdentityPermission.Manual);
                 ManualOperationBlockReason blockReason = await _machineRuntime.RunManualOperationAsync(async () =>
                 {
                     // 页面显示值可能在等待关联反馈时过期；先读取当前输出再决定反向目标。
@@ -887,6 +889,7 @@ namespace MotionControl.Framework.Wpf.ManualDebug
                     targetPhysicalHigh = channel.IsMapped
                         ? nextState == channel.ActiveHigh
                         : nextState;
+                    _machineRuntime.EnsureOperatorPermission(identityVersion, IdentityPermission.Manual);
                     await _physicalIoMonitor.WriteDigitalOutputChannelAsync(
                         channel.Channel,
                         targetPhysicalHigh,
@@ -955,6 +958,8 @@ namespace MotionControl.Framework.Wpf.ManualDebug
                     return GetText("急停报警未复位禁止手动动作");
                 case ManualOperationBlockReason.EmergencyStopStatusUnavailable:
                     return GetText("急停状态读取失败禁止手动操作");
+                case ManualOperationBlockReason.ManualModeNotConfirmed:
+                    return GetText("手动模式未确认禁止动作");
                 default:
                     return GetText("软件手动条件未通过");
             }

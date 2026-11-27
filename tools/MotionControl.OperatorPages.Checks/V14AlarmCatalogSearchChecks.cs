@@ -25,6 +25,7 @@ namespace MotionControl.OperatorPages.Checks
                 string path = Path.Combine(configuration.GetMachineDirectory("SearchMachine"), MachineAlarmCatalogStore.RelativeFilePath);
                 string original = File.ReadAllText(path);
                 var view = new AlarmCatalogConfigurationView(store, "SearchMachine");
+                view.OperatorIdentity = TestIdentity.Engineer();
                 var grid = (DataGrid)view.FindName("AlarmGrid");
                 var search = (TextBox)view.FindName("SearchBox");
                 var results = (ListBox)view.FindName("SearchResults");
@@ -83,6 +84,7 @@ namespace MotionControl.OperatorPages.Checks
                 CheckHiddenSelectionAndSave(store);
                 store.Save("EmptyMachine", new MachineAlarmCatalogDocument());
                 var emptyView = new AlarmCatalogConfigurationView(store, "EmptyMachine");
+                emptyView.OperatorIdentity = TestIdentity.Engineer();
                 var emptyGrid = (DataGrid)emptyView.FindName("AlarmGrid");
                 var emptyNotice = (TextBlock)emptyView.FindName("CatalogEmptyText");
                 Require(emptyGrid.Visibility == Visibility.Collapsed && emptyNotice.Visibility == Visibility.Visible
@@ -117,6 +119,7 @@ namespace MotionControl.OperatorPages.Checks
             document.Alarms.Add(new MachineAlarmCatalogEntry { Code = "SECOND", Message = "第二条" });
             store.Save("HiddenSelection", document);
             var view = new AlarmCatalogConfigurationView(store, "HiddenSelection");
+            view.OperatorIdentity = TestIdentity.Engineer();
             var grid = (DataGrid)view.FindName("AlarmGrid");
             var filter = (TextBox)view.FindName("CatalogFilterBox");
             var message = (TextBox)view.FindName("MessageTextBox");

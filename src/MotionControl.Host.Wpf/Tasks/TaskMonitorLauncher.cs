@@ -157,6 +157,13 @@ namespace MotionControl.Host.Wpf.Tasks
         /// <summary>返回当前会话身份，供恢复保护区分是否为同一次任务接管。</summary>
         internal object CurrentTaskSession { get { return _session; } }
 
+        /// <summary>插补预览使用当前已加载目录或本工程保存的轴映射；不读取设备或加载任务。</summary>
+        internal TaskResourceCatalog InterpolationCatalog
+        {
+            get { return !IsControllerConnected() || _closingTaskSession ? null
+                : _session == null ? _catalog : CurrentPublishedTaskSession?.TaskDevice?.Catalog; }
+        }
+
         /// <summary>仅返回仍绑定当前连接与准备配置的已发布任务会话，供只读页面展示。</summary>
         internal TaskMonitorSession CurrentPublishedTaskSession
         {
@@ -193,6 +200,12 @@ namespace MotionControl.Host.Wpf.Tasks
                 var snapshot = _session.Machine.GetSnapshot();
                 return snapshot.State == TaskMachineState.Ready && !snapshot.IsStepDebug;
             }
+        }
+
+        /// <summary>任务执行器已批准启动时，用同一会话的记录区分首次启动和继续。</summary>
+        internal bool IsResumingFromHost
+        {
+            get { return CanStartFromHost && _session.Machine.GetSnapshot().HasStarted; }
         }
 
         /// <summary>任务生产运行中才允许从顶部发起保留工步的受控暂停。</summary>
@@ -595,11 +608,11 @@ namespace MotionControl.Host.Wpf.Tasks
         }
 
         /// <summary>顶部报警复位使用与任务页面相同的校验和复位顺序，不绕过任务故障锁存。</summary>
-        internal async Task ResetFromHostAsync(bool confirmedStoppedProduction)
+        internal async Task ResetFromHostAsync(bool confirmedStoppedProduction, long? identityVersion = null)
         {
             if (_commandInProgress) throw new InvalidOperationException("任务命令正在执行，请等待完成。");
             _commandInProgress = true;
-            try { await ResetTaskCoreAsync(confirmedStoppedProduction).ConfigureAwait(true); }
+            try { await ResetTaskCoreAsync(confirmedStoppedProduction, identityVersion).ConfigureAwait(true); }
             finally { _commandInProgress = false; UpdateCommandAvailability(); }
         }
 
@@ -614,24 +627,26 @@ namespace MotionControl.Host.Wpf.Tasks
         }
 
         /// <summary>复位前后确认当前任务与连接未切换；只按原会话执行轴及报警准入。</summary>
-        private async Task ResetTaskCoreAsync(bool confirmedStoppedProduction)
+        private async Task ResetTaskCoreAsync(bool confirmedStoppedProduction, long? identityVersion = null)
         {
             var operations = RequireTaskOperations();
-            await operations.ResetAsync(confirmedStoppedProduction).ConfigureAwait(true);
+            long version = identityVersion ?? _runtime.CaptureOperatorPermission(MotionControl.Framework.Runtime.Identity.IdentityPermission.Run);
+            await operations.ResetAsync(confirmedStoppedProduction, version).ConfigureAwait(true);
             operations.EnsureCurrent();
         }
 
         /// <summary>先让 Runtime 建立安全运行状态和急停监控，再启动任务工位。</summary>
         private async void StartTask_Click(object sender, RoutedEventArgs e)
         {
-            await RunCommandAsync(StartTaskCoreAsync, "任务启动失败", "任务运行复位建议").ConfigureAwait(true);
+            await RunCommandAsync(() => StartTaskCoreAsync(), "任务启动失败", "任务运行复位建议").ConfigureAwait(true);
         }
 
         /// <summary>任务页和顶部启动复用同一流程，确认仍是原连接和任务会话后发放运行许可。</summary>
-        private async Task StartTaskCoreAsync()
+        private async Task StartTaskCoreAsync(long? originalIdentityVersion = null)
         {
             var operations = RequireTaskOperations();
-            await operations.StartAsync().ConfigureAwait(true);
+            long identityVersion = originalIdentityVersion ?? _runtime.CaptureOperatorPermission(MotionControl.Framework.Runtime.Identity.IdentityPermission.Run);
+            await operations.StartAsync(identityVersion).ConfigureAwait(true);
             operations.EnsureCurrent();
             SetSuccessText("任务执行已启动");
         }
@@ -652,7 +667,7 @@ namespace MotionControl.Host.Wpf.Tasks
         }
 
         /// <summary>从顶部执行任务启动或暂停；任务页的并发保护和诊断状态共用。</summary>
-        internal async Task RunFromHostAsync(bool start)
+        internal async Task RunFromHostAsync(bool start, long? identityVersion = null)
         {
             if (_commandInProgress) throw new InvalidOperationException("任务命令正在执行，请等待完成。");
             ClearError();
@@ -660,7 +675,7 @@ namespace MotionControl.Host.Wpf.Tasks
             UpdateCommandAvailability();
             try
             {
-                if (start) await StartTaskCoreAsync().ConfigureAwait(true);
+                if (start) await StartTaskCoreAsync(identityVersion).ConfigureAwait(true);
                 else await PauseTaskCoreAsync().ConfigureAwait(true);
             }
             finally

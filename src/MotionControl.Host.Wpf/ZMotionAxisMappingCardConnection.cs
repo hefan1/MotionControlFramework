@@ -16,6 +16,7 @@ namespace MotionControl.Host.Wpf
     /// <summary>由 Host 选择正运动适配器，并为轴映射页面提供连接和参数读写。</summary>
     public sealed class ZMotionAxisMappingCardConnection :
         IMotionCardHostConnection,
+        IOperatorCheckedControllerConnection,
         IMotionCardIoCapabilityProvider,
         IIoMappingCardConnection,
         IAxisMappingCardOnlineApply,
@@ -175,7 +176,11 @@ namespace MotionControl.Host.Wpf
         }
 
         /// <summary>校验单卡配置后连接正运动仿真器；发现多卡配置时拒绝只连接其中一张。</summary>
-        public async Task ConnectAsync(MotionCardSettingsDocument settings, CancellationToken cancellationToken)
+        public Task ConnectAsync(MotionCardSettingsDocument settings, CancellationToken cancellationToken)
+        { return ConnectAsync(settings, null, cancellationToken); }
+
+        /// <summary>连接门和配置检查后复核人工请求身份。</summary>
+        public async Task ConnectAsync(MotionCardSettingsDocument settings, Action checkOperator, CancellationToken cancellationToken)
         {
             using (await HostProjectOperationGate.EnterConnectAsync(_configurationStore, _machineId, cancellationToken).ConfigureAwait(false))
             {
@@ -187,7 +192,7 @@ namespace MotionControl.Host.Wpf
                         await _pendingCleanupCard.DisconnectAsync(cancellationToken).ConfigureAwait(false);
                         _pendingCleanupCard = null;
                     }
-                    await ConnectCoreAsync(settings, cancellationToken).ConfigureAwait(false);
+                    await ConnectCoreAsync(settings, cancellationToken, checkOperator).ConfigureAwait(false);
                 }
                 finally
                 {
@@ -197,7 +202,7 @@ namespace MotionControl.Host.Wpf
         }
 
         /// <summary>在工程操作门内加载配置并连接控制卡。</summary>
-        private async Task ConnectCoreAsync(MotionCardSettingsDocument settings, CancellationToken cancellationToken)
+        private async Task ConnectCoreAsync(MotionCardSettingsDocument settings, CancellationToken cancellationToken, Action checkOperator)
         {
             if (settings == null)
             {
@@ -256,6 +261,7 @@ namespace MotionControl.Host.Wpf
                 mappings.DigitalInputs,
                 mappings.DigitalOutputs);
 
+            checkOperator?.Invoke();
             try
             {
                 await newCard.ConnectAsync(cancellationToken).ConfigureAwait(false);

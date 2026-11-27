@@ -18,6 +18,12 @@ namespace MotionControl.Framework.Wpf.Configuration
         /// <summary>代表现场复位按钮的逻辑 DI 名称；为空时只能从上位机界面复位。</summary>
         public string ResetInputName { get; set; }
 
+        /// <summary>none 未配置、screen 屏幕选择、selector 实体旋钮。</summary>
+        public string ModeSource { get; set; }
+
+        /// <summary>both 允许屏幕和机台启动；field 仅允许机台启动。</summary>
+        public string StartSource { get; set; }
+
         /// <summary>创建未指定现场按钮和软件急停 DI 的设备控制配置。</summary>
         public SafetyInterlockConfigurationDocument()
         {
@@ -26,6 +32,8 @@ namespace MotionControl.Framework.Wpf.Configuration
             StartInputName = string.Empty;
             PauseInputName = string.Empty;
             ResetInputName = string.Empty;
+            ModeSource = "none";
+            StartSource = "both";
         }
     }
 }

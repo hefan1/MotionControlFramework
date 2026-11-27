@@ -84,12 +84,29 @@ namespace MotionControl.TaskEngine.Wpf.Monitoring
                 Action = snapshot.PendingDebugNodeName;
                 Detail = text("等待单步许可");
             }
+            var pause = snapshot.Run != null
+                ? snapshot.Run.PauseStatus : TaskPauseStatus.NotPaused;
+            if (snapshot.State == StationTaskState.Executing && snapshot.Run?.State == TaskRunState.Paused && pause == TaskPauseStatus.NotPaused)
+                pause = TaskPauseStatus.Pending;
+            if (pause == TaskPauseStatus.Failed)
+            {
+                NeedsAttention = true;
+                Detail = text("暂停失败，停止状态未确认") + (string.IsNullOrWhiteSpace(snapshot.Run.PauseFailure) ? "" : "：" + snapshot.Run.PauseFailure);
+                EngineeringDetail = Detail;
+            }
+            else if (pause == TaskPauseStatus.Pending)
+                Detail = text("暂停中，等待动作停止确认");
+            else if (snapshot.State == StationTaskState.Executing && snapshot.Run?.State == TaskRunState.Cancelling)
+                Detail = text("停止中，等待动作收尾");
             string state = "等待"; Color = "#596B7D";
-            if (snapshot.State == StationTaskState.Disabled) state = "未启用";
+            if (pause == TaskPauseStatus.Failed) { state = "暂停失败，停止状态未确认"; Color = "#B42318"; }
+            else if (pause == TaskPauseStatus.Pending) { state = "暂停中，等待动作停止确认"; Color = "#946200"; }
+            else if (snapshot.State == StationTaskState.Disabled) state = "未启用";
             else if (snapshot.State == StationTaskState.WaitingReset && machineState == TaskMachineState.Ready) state = "待启动";
             else if (snapshot.State == StationTaskState.WaitingReset) { state = "故障"; Color = "#B42318"; }
             else if (snapshot.State == StationTaskState.Completed) { state = "已完成"; Color = "#16824B"; }
             else if (snapshot.State == StationTaskState.Stopped) state = "已终止";
+            else if (snapshot.State == StationTaskState.Executing && snapshot.Run?.State == TaskRunState.Cancelling) { state = "停止中，等待动作收尾"; Color = "#946200"; }
             else if (machineState == TaskMachineState.Faulted || machineState == TaskMachineState.NeedsReset)
             {
                 state = machineState.ToString();
