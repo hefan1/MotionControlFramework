@@ -14,6 +14,8 @@
             <SolidColorBrush x:Key="InterpolationView.PrimaryBrush" Color="#2375D1"/>
             <SolidColorBrush x:Key="InterpolationView.ExpanderBackgroundBrush" Color="#F8FAFC"/>
             <SolidColorBrush x:Key="InterpolationView.ExpanderBorderBrush" Color="#D9E4EE"/>
+            <SolidColorBrush x:Key="InterpolationView.WarningBackgroundBrush" Color="#FFF3F3"/>
+            <SolidColorBrush x:Key="InterpolationView.WarningTextBrush" Color="#8A1F1F"/>
             <Style x:Key="SectionHeading" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
                 <Setter Property="FontWeight" Value="SemiBold"/>
                 <Setter Property="FontSize" Value="14"/>
@@ -25,6 +27,16 @@
                 <Setter Property="Padding" Value="10,8"/>
                 <Setter Property="Margin" Value="0,8"/>
                 <Setter Property="TextWrapping" Value="Wrap"/>
+            </Style>
+
+            <Style x:Key="InterpolationCommandHintStyle" TargetType="TextBlock" BasedOn="{StaticResource Hint}">
+                <Style.Triggers>
+                    <DataTrigger Binding="{Binding IsEnabled, ElementName=StartInterpolationButton}" Value="False">
+                        <Setter Property="Background" Value="{StaticResource InterpolationView.WarningBackgroundBrush}"/>
+                        <Setter Property="Foreground" Value="{StaticResource InterpolationView.WarningTextBrush}"/>
+                        <Setter Property="FontWeight" Value="SemiBold"/>
+                    </DataTrigger>
+                </Style.Triggers>
             </Style>
 
             <Style x:Key="SubHeading" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
@@ -43,6 +55,13 @@
                 <Setter Property="Foreground" Value="White"/>
                 <Setter Property="BorderBrush" Value="{StaticResource InterpolationView.PrimaryBrush}"/>
                 <Setter Property="Padding" Value="12,6"/>
+            </Style>
+
+            <Style x:Key="InterpolationTable" TargetType="DataGrid" BasedOn="{StaticResource {x:Type DataGrid}}">
+                <Setter Property="BorderThickness" Value="0"/>
+                <Setter Property="RowHeight" Value="44"/>
+                <Setter Property="VerticalScrollBarVisibility" Value="Auto"/>
+                <Setter Property="HorizontalScrollBarVisibility" Value="Disabled"/>
             </Style>
         </ResourceDictionary>
     </UserControl.Resources>
@@ -100,7 +119,7 @@
                         </StackPanel>
                     </Expander>
                     <DataGrid x:Name="AxesGrid" AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False"
-                              HeadersVisibility="Column" MinHeight="50" MaxHeight="380" VerticalScrollBarVisibility="Auto">
+                              HeadersVisibility="Column" MinHeight="50" MaxHeight="380" Style="{StaticResource InterpolationTable}">
                         <DataGrid.Columns>
                             <DataGridCheckBoxColumn x:Name="SelectionColumn" Header="选择" Width="47"
                                                     Binding="{Binding Selected, UpdateSourceTrigger=PropertyChanged}"/>
@@ -132,7 +151,7 @@
                         </StackPanel>
                     </Expander>
                     <TextBlock Text="轨迹段" Style="{StaticResource SectionHeading}" Margin="0,12,0,8"/>
-                    <DataGrid x:Name="SegmentsGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" SelectionMode="Single" MinHeight="65" MaxHeight="180" SelectionChanged="SegmentsGrid_SelectionChanged">
+                    <DataGrid x:Name="SegmentsGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" SelectionMode="Single" MinHeight="65" MaxHeight="180" SelectionChanged="SegmentsGrid_SelectionChanged" Style="{StaticResource InterpolationTable}">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="段" Binding="{Binding Number}" Width="35"/>
                             <DataGridTextColumn Header="类型" Binding="{Binding KindText}" Width="*"/>
@@ -159,7 +178,7 @@
                     <TextBlock Text="操作" Style="{StaticResource SectionHeading}"/>
                     <Button x:Name="StartInterpolationButton" Content="开始" HorizontalAlignment="Left"
                             IsEnabled="False" ToolTipService.ShowOnDisabled="True" Click="StartInterpolation_Click" Style="{StaticResource InterpolationPrimaryActionButton}"/>
-                    <TextBlock x:Name="InterpolationCommandHint" Text="手动插补命令未接入。现场停止请使用顶栏“停止”。" Style="{StaticResource Hint}"/>
+                    <TextBlock x:Name="InterpolationCommandHint" Text="手动插补命令未接入。现场停止请使用顶栏“停止”。" Style="{StaticResource InterpolationCommandHintStyle}"/>
                     <TextBlock Text="离线几何预演" Style="{StaticResource SectionHeading}"/>
                     <TextBlock x:Name="TrialStatusText" Style="{StaticResource Hint}" Text="请选择两根轴并填写终点。"/>
                     <Viewbox HorizontalAlignment="Left" Stretch="Uniform" MaxHeight="190">
