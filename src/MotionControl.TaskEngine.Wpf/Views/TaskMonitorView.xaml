@@ -8,9 +8,13 @@
   </ResourceDictionary.MergedDictionaries>
   <HierarchicalDataTemplate DataType="{x:Type rows:TaskStepRow}" ItemsSource="{Binding Children}">
    <Grid Margin="0,5" ToolTip="{Binding EngineeringDetail}">
-    <Grid.ColumnDefinitions><ColumnDefinition Width="2*"/><ColumnDefinition Width="1.1*"/><ColumnDefinition Width="1*"/><ColumnDefinition Width="70"/></Grid.ColumnDefinitions>
-    <DockPanel Margin="0,0,10,0"><TextBlock Text="{Binding Number}" Width="38" VerticalAlignment="Center"/>
-     <TextBlock x:Name="StepNameText" Text="{Binding Name}" ToolTip="{Binding Name}" ClipToBounds="True" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+    <Grid.ColumnDefinitions><ColumnDefinition Width="2*"/><ColumnDefinition Width="1.1*"/><ColumnDefinition Width="1*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+    <DockPanel Margin="0,0,10,0"><TextBlock Text="{Binding Number}" Width="38" VerticalAlignment="Center">
+      <TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers>
+       <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType={x:Type TreeView}}}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+      </Style.Triggers></Style></TextBlock.Style>
+     </TextBlock>
+     <TextBlock x:Name="StepNameText" Text="{Binding Name}" ToolTip="{Binding Name}" ClipToBounds="True" TextTrimming="CharacterEllipsis" TextWrapping="Wrap" MaxHeight="52" VerticalAlignment="Center"/>
     </DockPanel>
     <TextBlock x:Name="StepKindText" Grid.Column="1" Text="{Binding KindText}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
     <TextBlock x:Name="StepPositionText" Grid.Column="2" ToolTip="{Binding Detail}" Foreground="{Binding StateColor}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center">
@@ -18,9 +22,11 @@
       <Style.Triggers><DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType={x:Type TreeView}}}" Value="True"><Setter Property="Text" Value="{Binding ExecutionStateText}"/></DataTrigger></Style.Triggers>
      </Style></TextBlock.Style>
     </TextBlock>
-    <TextBlock x:Name="StepViewedText" Grid.Column="3" VerticalAlignment="Center" Foreground="#596B7D">
+    <TextBlock x:Name="StepViewedText" Grid.Column="3" Width="70" VerticalAlignment="Center" Foreground="#596B7D">
      <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Text" Value="—"/>
-      <Style.Triggers><DataTrigger Binding="{Binding IsSelected}" Value="True"><Setter Property="Text" Value="{DynamicResource 任务监控.查看中}"/></DataTrigger></Style.Triggers>
+      <Style.Triggers><DataTrigger Binding="{Binding IsSelected}" Value="True"><Setter Property="Text" Value="{DynamicResource 任务监控.查看中}"/></DataTrigger>
+       <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType={x:Type TreeView}}}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+      </Style.Triggers>
      </Style></TextBlock.Style>
     </TextBlock>
    </Grid>
@@ -121,10 +127,25 @@
        <DataGrid.Columns>
         <DataGridTemplateColumn x:Name="StationNameColumn" Width="*" MinWidth="97"><DataGridTemplateColumn.CellTemplate><DataTemplate>
          <StackPanel Margin="8,3,4,3" VerticalAlignment="Center">
-          <TextBlock Text="{Binding Name}" ToolTip="{Binding Name}" FontWeight="SemiBold" Foreground="#245982" TextTrimming="CharacterEllipsis"/>
-          <TextBlock Text="{Binding TaskName}" ToolTip="{Binding TaskName}" Foreground="#5A728E" FontSize="11" TextTrimming="CharacterEllipsis" Margin="0,3,0,0">
+          <TextBlock Text="{Binding Name}" ToolTip="{Binding Name}" FontWeight="SemiBold" Foreground="#245982" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="40"/>
+          <TextBlock Text="{Binding TaskName}" ToolTip="{Binding TaskName}" Foreground="#5A728E" FontSize="11" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="36" Margin="0,3,0,0">
            <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers>
             <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType={x:Type DataGrid}}}" Value="True"><Setter Property="Visibility" Value="Visible"/></DataTrigger>
+           </Style.Triggers></Style></TextBlock.Style>
+          </TextBlock>
+          <TextBlock Text="{Binding Action}" ToolTip="{Binding Action}" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="36" Margin="0,3,0,0">
+           <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers>
+            <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType={x:Type DataGrid}}}" Value="True"><Setter Property="Visibility" Value="Visible"/></DataTrigger>
+            <DataTrigger Binding="{Binding Action}" Value="—"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+            <DataTrigger Binding="{Binding Action}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+            <DataTrigger Binding="{Binding Action}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+           </Style.Triggers></Style></TextBlock.Style>
+          </TextBlock>
+          <TextBlock Text="{Binding Detail}" ToolTip="{Binding Detail}" Foreground="#596B7D" FontSize="11" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="36" Margin="0,3,0,0">
+           <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers>
+            <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType={x:Type DataGrid}}}" Value="True"><Setter Property="Visibility" Value="Visible"/></DataTrigger>
+            <DataTrigger Binding="{Binding Detail}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+            <DataTrigger Binding="{Binding Detail}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
            </Style.Triggers></Style></TextBlock.Style>
           </TextBlock>
          </StackPanel>
@@ -253,8 +274,8 @@
       </WrapPanel>
      </StackPanel>
      <Border Grid.Row="1" Background="#F7F9FC" BorderBrush="#D9E0E8" BorderThickness="1" Padding="20,6,4,6">
-      <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="2*"/><ColumnDefinition Width="1.1*"/><ColumnDefinition Width="1*"/><ColumnDefinition Width="70"/></Grid.ColumnDefinitions>
-       <TextBlock Text="{DynamicResource 任务监控.步骤}"/><TextBlock Grid.Column="1" Text="{DynamicResource 任务监控.步骤类型列}"/><TextBlock x:Name="StepPositionHeader" Grid.Column="2" Text="{DynamicResource 任务监控.执行位置列}"/><TextBlock Grid.Column="3" Text="{DynamicResource 任务监控.查看列}"/>
+      <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="2*"/><ColumnDefinition Width="1.1*"/><ColumnDefinition Width="1*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+       <TextBlock Text="{DynamicResource 任务监控.步骤}"/><TextBlock Grid.Column="1" Text="{DynamicResource 任务监控.步骤类型列}"/><TextBlock x:Name="StepPositionHeader" Grid.Column="2" Text="{DynamicResource 任务监控.执行位置列}"/><TextBlock x:Name="StepViewedHeader" Grid.Column="3" Width="70" Text="{DynamicResource 任务监控.查看列}"/>
       </Grid>
      </Border>
      <TreeView x:Name="StepsTree" Grid.Row="2" BorderBrush="#D9E0E8" BorderThickness="1,0,1,1" HorizontalContentAlignment="Stretch" SelectedItemChanged="Step_Selected" PreviewMouseDown="StepsTree_PreviewMouseDown" PreviewKeyDown="StepsTree_PreviewKeyDown" ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
