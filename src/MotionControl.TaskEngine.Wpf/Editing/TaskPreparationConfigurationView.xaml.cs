@@ -37,6 +37,7 @@ namespace MotionControl.TaskEngine.Wpf.Editing
         private TaskStationPreparationDefinition _selected;
         private bool _refreshingList;
         private bool _checked;
+        private bool _workspaceUnavailable;
         private string _state;
         /// <summary>保留还没形成数值的输入，切换准备项不会丢失。</summary>
         private readonly Dictionary<(TaskPreparationAxis Axis, bool Position), string> _axisInput
@@ -57,6 +58,13 @@ namespace MotionControl.TaskEngine.Wpf.Editing
             TaskWorkspaceDocument tasks, TaskWorkspaceDocument published, Func<string> getBlockedReason,
             Func<Task<IDisposable>> acquireGate)
         {
+            if (_workspaceUnavailable)
+            {
+                _state = IsDirty ? "有未保存修改" : "已读取";
+                Notice(IsDirty ? T("准备配置草稿已修改；不会改变当前运行会话。") : null);
+            }
+            _workspaceUnavailable = false;
+            PreparationContent.IsEnabled = true;
             _store = store;
             _machineId = machineId;
             _catalog = catalog;
@@ -94,6 +102,17 @@ namespace MotionControl.TaskEngine.Wpf.Editing
             RefreshLanguage();
         }
 
+        /// <summary>来源不可用时保留输入，显示原因并阻止使用旧数据更新。</summary>
+        internal void ShowWorkspaceUnavailable(string reason)
+        {
+            _workspaceUnavailable = true;
+            _state = "读取失败";
+            RefreshLanguage();
+            PreparationContent.IsEnabled = false;
+            Notice(T("任务配置读取失败，请先在任务配置中查看原因。")
+                + (string.IsNullOrWhiteSpace(reason) ? string.Empty : "\n" + reason));
+        }
+
         /// <summary>刷新显示语言和动态字段，不修改当前输入。</summary>
         internal void RefreshLanguage()
         {
@@ -103,7 +122,7 @@ namespace MotionControl.TaskEngine.Wpf.Editing
             CheckButton.Content = T("检查准备配置");
             UpdateButton.Content = T("更新准备文件");
             ListEmptyText.Text = T("需要自定义回零或待机流程时，新增准备项。");
-            AddItemButton.IsEnabled = CheckButton.IsEnabled = UpdateButton.IsEnabled = _document != null;
+            AddItemButton.IsEnabled = CheckButton.IsEnabled = UpdateButton.IsEnabled = _document != null && !_workspaceUnavailable;
             RefreshList();
             ShowDetails();
         }

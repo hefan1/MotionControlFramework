@@ -16,6 +16,7 @@ namespace MotionControl.Host.Wpf
         private CurrentAlarmsView _currentAlarmsPage;
         /// <summary>设备定义与任务列表共用的工位回零页面。</summary>
         private EquipmentPreparationView _equipmentPreparationPage;
+        private EquipmentPreparationWorkspace _equipmentPreparationWorkspace;
         /// <summary>轴与 IO 使用同一导航页，各自复用现有监控控件。</summary>
         private AxisIoMonitorView _axisIoMonitorPage;
         private InterpolationMotionView _interpolationMotionPage;
@@ -70,6 +71,7 @@ namespace MotionControl.Host.Wpf
             _equipmentPreparationPage = new EquipmentPreparationView(EnsurePreparationConfigurationAsync, NavigatePreparationPage,
                 (runtime, session) => (_taskMonitorPage as Tasks.TaskMonitorLauncher)?.HasPublishedPreparationSession(runtime, session) == true,
                 ConfirmPanelActionAsync);
+            _equipmentPreparationWorkspace = new EquipmentPreparationWorkspace(_equipmentPreparationPage);
             _interpolationMotionPage = new InterpolationMotionView(() => _machineRuntime,
                 () => (_taskMonitorPage as Tasks.TaskMonitorLauncher)?.CurrentPublishedTaskSession,
                 (stationId, taskId, stepId) =>
@@ -118,7 +120,7 @@ namespace MotionControl.Host.Wpf
             if (IsCurrentPageInSection("Alarms") && _currentPageResourceKey == "当前报警")
             { page = _currentAlarmsPage; description = "当前报警页面说明"; }
             if (IsCurrentPageInSection("Home") && _currentPageResourceKey == "设备准备")
-            { page = _equipmentPreparationPage; description = "设备准备页面说明"; }
+            { page = _equipmentPreparationWorkspace; description = "设备准备页面说明"; }
             if (_currentPageResourceKey == "插补运动")
             { page = _interpolationMotionPage; description = "插补运动页面说明"; }
             if (page == null) return false;
@@ -148,6 +150,7 @@ namespace MotionControl.Host.Wpf
             if (e.Page == "启动条件")
             {
                 NavigateToRelatedPage("设备准备", "Home");
+                _equipmentPreparationWorkspace.ShowRun();
                 _equipmentPreparationPage.ShowStartConditions();
                 return;
             }

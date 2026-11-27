@@ -57,8 +57,38 @@ namespace MotionControl.Host.Wpf
             return _automaticStartBlockReason;
         }
 
-        /// <summary>组合根显式接入任务配置页，不改变已有页面布局。</summary>
-        public void SetTaskConfigurationPage(UserControl page) { _taskConfigurationPage = page; UpdatePageContent(); }
+        /// <summary>接入任务配置及其准备编辑器；准备数据仍由原工作区持有。</summary>
+        public void SetTaskConfigurationPage(UserControl page)
+        {
+            if (_taskConfigurationPage is MotionControl.TaskEngine.Wpf.Editing.TaskConfigurationView oldPage)
+            {
+                oldPage.PreparationTaskOpened -= PreparationTaskOpened;
+                oldPage.PreparationConfigurationRequested -= PreparationConfigurationRequested;
+            }
+            _taskConfigurationPage = page;
+            if (page is MotionControl.TaskEngine.Wpf.Editing.TaskConfigurationView taskPage)
+            {
+                _equipmentPreparationWorkspace.SetConfiguration(taskPage.TakePreparationEditor(), taskPage.ShowPreparationConfiguration);
+                taskPage.PreparationTaskOpened += PreparationTaskOpened;
+                taskPage.PreparationConfigurationRequested += PreparationConfigurationRequested;
+            }
+            else _equipmentPreparationWorkspace.SetConfiguration(null, null);
+            UpdatePageContent();
+        }
+
+        /// <summary>从准备配置查看任务后允许返回原准备页。</summary>
+        private void PreparationTaskOpened()
+        {
+            SetOperationReturnTarget(_currentSectionKey, _currentPageResourceKey);
+            NavigateToRelatedPage("任务配置", "Settings");
+        }
+
+        /// <summary>关闭时保留未保存的准备配置并回到原编辑页。</summary>
+        private void PreparationConfigurationRequested()
+        {
+            NavigateToRelatedPage("设备准备", "Home");
+            _equipmentPreparationWorkspace.ShowConfiguration();
+        }
 
         /// <summary>由 Host 显式接入任务模块。</summary>
         public void SetTaskMonitorPage(UserControl page)
@@ -94,6 +124,7 @@ namespace MotionControl.Host.Wpf
         {
             SetOperationReturnTarget(_currentSectionKey, _currentPageResourceKey);
             NavigateToRelatedPage("设备准备", "Home");
+            _equipmentPreparationWorkspace.ShowRun();
             Activate();
         }
 

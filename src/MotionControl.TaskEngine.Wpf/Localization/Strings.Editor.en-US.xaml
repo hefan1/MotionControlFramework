@@ -424,6 +424,7 @@
  <sys:String x:Key="任务编辑.请求变量为空配置指引">No Boolean variables are configured. Create and save request and completion variables under Device variables, then return and select Save and check to refresh the choices. This station is still a draft; saving does not load or start the equipment.</sys:String>
  <sys:String x:Key="任务编辑.设备准备配置">Preparation configuration</sys:String>
  <sys:String x:Key="任务编辑.设备准备">Equipment preparation</sys:String>
+ <sys:String x:Key="任务编辑.任务配置读取失败，请先在任务配置中查看原因。">Unable to read task configuration. Check the details in task settings.</sys:String>
  <sys:String x:Key="任务编辑.准备项">Preparation items</sys:String>
  <sys:String x:Key="任务编辑.项">item(s)</sys:String>
  <sys:String x:Key="任务编辑.无">None</sys:String>

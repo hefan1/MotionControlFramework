@@ -850,6 +850,8 @@
     <sys:String x:Key="IO反馈读取失败">Unable to read saved I/O mappings or feedback links: {0}</sys:String>
     <sys:String x:Key="IO反馈刷新失败">Links were saved, but the monitor could not refresh: {0}. Reopen the monitor.</sys:String>
  <sys:String x:Key="设备准备">Equipment preparation</sys:String>
+ <sys:String x:Key="准备运行">Preparation</sys:String>
+ <sys:String x:Key="准备配置">Preparation settings</sys:String>
  <sys:String x:Key="设备准备页面说明">Prepare stations in the configured order. Production starts separately.</sys:String>
  <sys:String x:Key="状态准备中">Preparing</sys:String>
     <sys:String x:Key="流程页.报警状态未知">Alarm status unknown. View current alarms and check the connection.</sys:String>

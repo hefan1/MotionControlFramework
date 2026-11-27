@@ -27,7 +27,7 @@
     <TextBlock x:Name="NoticeText" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
    </ScrollViewer>
   </Border>
-  <Grid Grid.Row="2">
+  <Grid x:Name="PreparationContent" Grid.Row="2">
    <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="2*"/></Grid.ColumnDefinitions>
    <Border Style="{StaticResource 内容边框}" Padding="12" VerticalAlignment="Top">
     <DockPanel>

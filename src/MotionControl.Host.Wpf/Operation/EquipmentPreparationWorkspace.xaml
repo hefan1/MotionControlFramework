@@ -1,0 +1,9 @@
+<UserControl x:Class="MotionControl.Host.Wpf.Operation.EquipmentPreparationWorkspace"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Background="#F3F6FA" Loaded="WorkspaceLoaded">
+ <UserControl.Resources><ResourceDictionary Source="WorkspaceTabs.xaml"/></UserControl.Resources>
+ <TabControl x:Name="PreparationWorkspaceTabs" Style="{StaticResource WorkspaceTabs}" SelectedIndex="0" SelectionChanged="TabChanged">
+  <TabItem x:Name="RunTab" Header="{DynamicResource 准备运行}" Style="{StaticResource WorkspaceTab}"/>
+  <TabItem x:Name="ConfigurationTab" Header="{DynamicResource 准备配置}" Style="{StaticResource WorkspaceTab}"/>
+ </TabControl>
+</UserControl>

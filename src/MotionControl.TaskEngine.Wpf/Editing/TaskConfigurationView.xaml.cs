@@ -150,7 +150,8 @@ namespace MotionControl.TaskEngine.Wpf.Editing
         public void SetLanguage(string language)
         {
             _language = language; TaskEditingUi.SetLanguage(this, language);
-            if (MainTabs.SelectedItem == PreparationTab) PreparationEditor.RefreshLanguage();
+            if (_preparationEditorDetached) TaskEditingUi.SetLanguage(PreparationEditor, language);
+            if (_preparationEditorDetached || MainTabs.SelectedItem == PreparationTab) PreparationEditor.RefreshLanguage();
             UpdateHeaders();
             if (_editor != null) _editor.SetLanguage(language);
             else if (ReadSettings()) Rebuild();
@@ -228,6 +229,7 @@ namespace MotionControl.TaskEngine.Wpf.Editing
                 _observedPreparationSignature = preparationSignature;
                 _sourceReadFailed = false;
                 _sourceReadError = null;
+                _workspaceLoadError = null;
                 _editor = null;
                 ContentHost.Content = MainTabs;
                 ShowEditor(false);
@@ -237,7 +239,7 @@ namespace MotionControl.TaskEngine.Wpf.Editing
                     ? T("已从运行文件载入，尚无草稿")
                     : T("草稿与现有目录已载入") + " · " + _workspace.SavedAt.ToString("yyyy-MM-dd HH:mm:ss"));
             }
-            catch (Exception error) { ShowError(error); }
+            catch (Exception error) { _workspaceLoadError = error; ShowError(error); }
             RefreshPermission(null, EventArgs.Empty);
         }
         /// <summary>页面可见时更新按钮边界。</summary>
@@ -1214,8 +1216,11 @@ namespace MotionControl.TaskEngine.Wpf.Editing
                         MessageBoxButton.YesNoCancel, MessageBoxImage.Question, MessageBoxResult.Cancel);
                 if (preparationAnswer != MessageBoxResult.No)
                 {
-                    if (preparationAnswer == MessageBoxResult.Yes && _editor == null)
-                        MainTabs.SelectedItem = PreparationTab;
+                    if (preparationAnswer == MessageBoxResult.Yes)
+                    {
+                        if (_preparationEditorDetached) PreparationConfigurationRequested?.Invoke();
+                        else if (_editor == null) MainTabs.SelectedItem = PreparationTab;
+                    }
                     return false;
                 }
             }

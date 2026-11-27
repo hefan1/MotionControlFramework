@@ -40,6 +40,7 @@ namespace MotionControl.OperatorPages.Checks
             {
                 Check("运动控制集中导航及关联返回", MotionControlNavigationChecks.Run, ref failures);
                 Check("报警与工位到监控的导航和返回", HostNavigation, ref failures);
+                Check("设备准备运行与配置入口", PreparationWorkspaceChecks.Run, ref failures);
                 app.Shutdown();
                 return failures == 0 ? 0 : 1;
             }
@@ -189,6 +190,7 @@ namespace MotionControl.OperatorPages.Checks
             Check("控制器后端选择与设备映射保护", HostBackendSelectionChecks.Run, ref failures);
             Check("重复连接通知与过期通知不替换运行时", HostConnectionSynchronizationChecks.Run, ref failures);
             Check("Host导航和返回原页面", HostNavigation, ref failures);
+            Check("设备准备运行与配置入口", PreparationWorkspaceChecks.Run, ref failures);
             Check("运动控制集中导航及关联返回", MotionControlNavigationChecks.Run, ref failures);
             Check("轴手动断开时保留原页面并闭锁动作", DisconnectedManualMotionChecks.Run, ref failures);
             Check("操作员总览任务来源与报警直接定位", OperatorStationOverviewChecks.Run, ref failures);
