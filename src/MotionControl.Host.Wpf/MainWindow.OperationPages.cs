@@ -16,6 +16,8 @@ namespace MotionControl.Host.Wpf
         private CurrentAlarmsView _currentAlarmsPage;
         /// <summary>设备定义与任务列表共用的工位回零页面。</summary>
         private EquipmentPreparationView _equipmentPreparationPage;
+        /// <summary>轴与 IO 使用同一导航页，各自复用现有监控控件。</summary>
+        private AxisIoMonitorView _axisIoMonitorPage;
         private InterpolationMotionView _interpolationMotionPage;
         /// <summary>尚未建立运行环境时明确显示缺失条件。</summary>
         private UserControl _stationRunEmptyPage;
@@ -61,6 +63,7 @@ namespace MotionControl.Host.Wpf
         private void CreateOperationPages()
         {
             _equipmentOverviewPage = new EquipmentOverviewView();
+            _axisIoMonitorPage = new AxisIoMonitorView();
             _equipmentOverviewPage.SetTaskPreparationScopeProvider(
                 (runtime, session) => (_taskMonitorPage as Tasks.TaskMonitorLauncher)?.HasPublishedPreparationSession(runtime, session) == true);
             _currentAlarmsPage = new CurrentAlarmsView();
@@ -155,7 +158,7 @@ namespace MotionControl.Host.Wpf
                 : e.Page == "IO监控" || e.Page == "流程状态" ? "Monitor"
                 : "Monitor";
             _untargetedAlarmPage = sender is CurrentAlarmsView && (e.Page == "工位运行" || e.Page == "IO监控" || e.Page == "轴手动")
-                ? e.Page : null;
+                ? (e.Page == "IO监控" ? "轴与IO监控" : e.Page) : null;
             NavigateToRelatedPage(e.Page, section);
             if (e.Page == "IO监控" && _ioMonitorPage is IoMonitorView ioMonitorPage)
             {

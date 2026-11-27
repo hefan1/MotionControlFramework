@@ -35,7 +35,7 @@ namespace MotionControl.Host.Wpf
         private readonly Dictionary<string, string[]> _pagesBySection = new Dictionary<string, string[]>
         {
             { "Home", new[] { "运行日志" } },
-            { "MotionControl", new[] { "设备总览", "设备准备", "工位运行", "轴监控", "IO监控", "当前报警", "轴手动", "插补运动", "流程调试", "轴映射配置", "IO映射", "安全联锁", "任务配置", "设备变量", "报警库", "设备工程", "密码登录", "刷卡登录", "权限说明" } },
+            { "MotionControl", new[] { "设备总览", "设备准备", "工位运行", "轴与IO监控", "当前报警", "轴手动", "插补运动", "流程调试", "轴映射配置", "IO映射", "安全联锁", "任务配置", "设备变量", "报警库", "设备工程", "密码登录", "刷卡登录", "权限说明" } },
             { "Statistics", new[] { "产量统计", "节拍统计", "运行统计" } },
             { "Monitor", new string[0] },
             { "Manual", new[] { "气缸手动", "通讯调试" } },
@@ -53,9 +53,6 @@ namespace MotionControl.Host.Wpf
 
         /// <summary>当前选中的左侧页面中文资源键。</summary>
         private string _currentPageResourceKey;
-
-        /// <summary>从流程状态进入 IO 监控时自动切到 DI，方便核对等待信号。</summary>
-        private bool _selectInputTabWhenOpeningIoMonitor;
 
         /// <summary>由组合根注入的通用轴手动调试页面。</summary>
         private UserControl _manualMotionDebugPage;
@@ -217,6 +214,12 @@ namespace MotionControl.Host.Wpf
         private void NavigateToRelatedPage(string page, string defaultSection)
         {
             if (page == "流程状态" || page == "任务接入状态") page = "工位运行";
+            if (page == "轴监控" || page == "IO监控")
+            {
+                if (page == "轴监控") _axisIoMonitorPage.SelectAxis();
+                else _axisIoMonitorPage.SelectIo();
+                page = "轴与IO监控";
+            }
             bool isMotionControlPage = Array.IndexOf(_pagesBySection["MotionControl"], page) >= 0;
             _currentPageResourceKey = page;
             NavigateToSection(isMotionControlPage ? "MotionControl" : defaultSection);
@@ -293,7 +296,6 @@ namespace MotionControl.Host.Wpf
             if (firstPageButton == null)
             {
                 _currentPageResourceKey = null;
-                _selectInputTabWhenOpeningIoMonitor = false;
                 ManualDebugContent.Content = null;
                 ManualDebugContent.Visibility = Visibility.Collapsed;
                 PagePlaceholder.Visibility = Visibility.Collapsed;
@@ -340,11 +342,6 @@ namespace MotionControl.Host.Wpf
             if (nextPageResourceKey == "轴手动" && _manualMotionDebugPage == null
                 && _disconnectedManualMotionPageFactory != null)
                 _disconnectedManualMotionPage = _disconnectedManualMotionPageFactory();
-            _selectInputTabWhenOpeningIoMonitor = string.Equals(
-                _currentPageResourceKey,
-                "流程状态",
-                StringComparison.Ordinal)
-                && string.Equals(nextPageResourceKey, "IO监控", StringComparison.Ordinal);
             _currentPageResourceKey = nextPageResourceKey;
             PageTitle.Text = GetLocalizedText(_currentPageResourceKey);
             UpdatePageContent();
@@ -373,6 +370,7 @@ namespace MotionControl.Host.Wpf
             if (_ioMonitorPage is IoMonitorView oldMonitor)
                 oldMonitor.VisibleReadStatusChanged -= IoMonitorVisibleReadStatusChanged;
             _ioMonitorPage = ioMonitorPage;
+            _axisIoMonitorPage.SetIoPage(ioMonitorPage);
             _latestVisibleDiReadFailed = null;
             _latestVisibleDoReadFailed = null;
             if (_ioMonitorPage is IoMonitorView newMonitor)
@@ -394,6 +392,7 @@ namespace MotionControl.Host.Wpf
         public void SetAxisMonitorPage(UserControl axisMonitorPage)
         {
             _axisMonitorPage = axisMonitorPage;
+            _axisIoMonitorPage.SetAxisPage(axisMonitorPage);
             UpdatePageContent();
         }
 
@@ -552,35 +551,16 @@ namespace MotionControl.Host.Wpf
                 return;
             }
 
-            var isAxisMonitorPage = _axisMonitorPage != null
+            var isAxisIoMonitorPage = _axisIoMonitorPage != null
                 && IsCurrentPageInSection("Monitor")
-                && string.Equals(_currentPageResourceKey, "轴监控", StringComparison.Ordinal);
+                && string.Equals(_currentPageResourceKey, "轴与IO监控", StringComparison.Ordinal);
 
-            if (isAxisMonitorPage)
+            if (isAxisIoMonitorPage)
             {
-                ManualDebugContent.Content = _axisMonitorPage;
+                ManualDebugContent.Content = _axisIoMonitorPage;
                 ManualDebugContent.Visibility = Visibility.Visible;
                 PagePlaceholder.Visibility = Visibility.Collapsed;
-                PageDescription.SetResourceReference(TextBlock.TextProperty, "轴状态页面说明");
-                return;
-            }
-
-            var isIoMonitorPage = _ioMonitorPage != null
-                && IsCurrentPageInSection("Monitor")
-                && string.Equals(_currentPageResourceKey, "IO监控", StringComparison.Ordinal);
-
-            if (isIoMonitorPage)
-            {
-                if (_selectInputTabWhenOpeningIoMonitor && _ioMonitorPage is IoMonitorView ioMonitorView)
-                {
-                    ioMonitorView.SelectDigitalInputs();
-                }
-
-                _selectInputTabWhenOpeningIoMonitor = false;
-                ManualDebugContent.Content = _ioMonitorPage;
-                ManualDebugContent.Visibility = Visibility.Visible;
-                PagePlaceholder.Visibility = Visibility.Collapsed;
-                SetOperationPageDescription("IO监控页面说明");
+                SetOperationPageDescription("轴与IO监控页面说明");
                 return;
             }
 

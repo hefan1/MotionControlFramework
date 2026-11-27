@@ -36,6 +36,41 @@ namespace MotionControl.OperatorPages.Checks
             var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
             app.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("/MotionControl.Host.Wpf;component/Localization/Strings.zh-CN.xaml", UriKind.Relative) });
             int failures = 0;
+            if (args.Length == 1 && args[0] == "--monitor-visual")
+            {
+                // 仅用于离线检查真实 Host 窗口与监控控件的排版，不创建连接。
+                var preview = new MainWindow { Title = "运控监控布局检查（离线控件）" };
+                var axes = new[] {
+                    new MotionControl.Framework.Contracts.Configuration.AxisHardwareDefinition { Name = "上料轴", ControllerId = "CARD-A", AxisNumber = 0, EngineeringUnit = "mm" },
+                    new MotionControl.Framework.Contracts.Configuration.AxisHardwareDefinition { Name = "搬运轴", ControllerId = "CARD-A", AxisNumber = 1, EngineeringUnit = "mm" }
+                };
+                preview.SetAxisMonitorPage(new MotionControl.Framework.Wpf.Monitoring.AxisMonitorView(false, null, axes));
+                preview.SetIoMonitorPage(new IoMonitorView(false, null, null, null, null, null));
+                preview.Closed += (sender, eventArgs) => app.Shutdown();
+                preview.Show();
+                var previewNav = (StackPanel)preview.FindName("PrimaryNavigation");
+                previewNav.Children.OfType<ToggleButton>().Single(b => Equals(b.Tag, "MotionControl"))
+                    .RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                var previewSidebar = (StackPanel)preview.FindName("SidebarNavigation");
+                previewSidebar.Children.OfType<ToggleButton>().Single(b => Equals(b.Tag, "轴与IO监控"))
+                    .RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                app.Run();
+                return 0;
+            }
+            if (args.Length == 1 && args[0] == "--motion-navigation")
+            {
+                Check("运动控制集中导航及关联返回", MotionControlNavigationChecks.Run, ref failures);
+                Check("报警与工位到监控的导航和返回", HostNavigation, ref failures);
+                app.Shutdown();
+                return failures == 0 ? 0 : 1;
+            }
+            if (args.Length == 1 && args[0] == "--axis-prototype")
+            {
+                Check("轴监控原型列表与未知反馈", AxisMonitorPrototypeChecks.Run, ref failures);
+                Check("轴反馈迟到、断连及限位", RunAxisMonitorAsyncChecks, ref failures);
+                app.Shutdown();
+                return failures == 0 ? 0 : 1;
+            }
             if (args.Length == 1 && args[0] == "--task-config-layout")
             {
                 Check("任务配置布局与来源边界", V18TaskConfigurationLayoutChecks.LayoutAndState, ref failures);
@@ -157,7 +192,8 @@ namespace MotionControl.OperatorPages.Checks
             Check("报警库空态及类型语言", V14AlarmCatalogDisplayChecks.Run, ref failures);
             Check("工位运行会话失效和报警未知", FlowStatusSessionChecks.Run, ref failures);
             Check("轴监控异步迟到和读取失败", RunAxisMonitorAsyncChecks, ref failures);
-            Check("轴监控只读详情", V14AxisDetailChecks.Run, ref failures);
+            Check("轴监控原型列表与未知反馈", AxisMonitorPrototypeChecks.Run, ref failures);
+            Check("轴监控只读列表", V14AxisListChecks.Run, ref failures);
             Check("启动条件异步读取的连接与控制权归属", () => RunUiAsync(AutomaticStartReadinessSessionChecks.RunAsync), ref failures);
             Check("正式任务异步装载的连接归属和失败收尾", () => RunUiAsync(BoundTaskLoadChecks.RunAsync), ref failures);
             Check("变量定义与内存摘要", V14VariableSummaryChecks.Run, ref failures);
@@ -204,7 +240,7 @@ namespace MotionControl.OperatorPages.Checks
             Check("产品记录只读显示两种来源及错误", ProductRecordChecks.Run, ref failures);
             Check("工位版本、草稿与多轴参数独立保存", EditorIntegration, ref failures);
             Check("四页中英文和两种尺寸离屏布局", RenderWorkspaces, ref failures);
-            Console.WriteLine("操作页面内部检查：69 组，失败 " + failures + "。未连接控制器，不代表屏幕验收。");
+            Console.WriteLine("操作页面内部检查完成，失败 " + failures + "。未连接控制器，不代表屏幕验收。");
             app.Shutdown();
             return failures == 0 ? 0 : 1;
         }
@@ -611,8 +647,8 @@ namespace MotionControl.OperatorPages.Checks
                 var motionControlButton = primaryNavigation.Children.OfType<ToggleButton>()
                     .Single(button => Equals(button.Tag, "MotionControl"));
                 motionControlButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
-                Assert(sidebar.Children.OfType<ToggleButton>().Count(button => Equals(button.Tag, "IO监控")) == 1,
-                    "运动控制区没有唯一的 IO 监控入口。");
+                Assert(sidebar.Children.OfType<ToggleButton>().Count(button => Equals(button.Tag, "轴与IO监控")) == 1,
+                    "运动控制区没有唯一的轴与 IO 监控入口。");
 
                 var flowStatus = new FlowStatusView(runtime);
                 string crossPageAlarmSummary = "当前报警 2 条（停机 1，非停机 1）";
@@ -671,7 +707,7 @@ namespace MotionControl.OperatorPages.Checks
                 OperatorNavigationEventArgs inputNavigation = null;
                 flowStatus.NavigationRequested += (sender, args) => inputNavigation = args;
                 FindButton(flowStatus, "核对输入").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                Assert(ReferenceEquals(content.Content, ioMonitor)
+                Assert(IsSelectedIoMonitor(content, ioMonitor)
                     && inputNavigation != null
                     && inputNavigation.Page == "IO监控"
                     && inputNavigation.StationName == flow.StationName
@@ -687,7 +723,7 @@ namespace MotionControl.OperatorPages.Checks
                 ((Button)alarms.FindName("IoButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 string pendingInput = (string)typeof(IoMonitorView).GetField("_pendingInputFocusName", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).GetValue(ioMonitor);
                 string pageDescription = ((TextBlock)window.FindName("PageDescription")).Text;
-                Assert(ReferenceEquals(content.Content, ioMonitor) && pendingInput == flow.WaitingInputName
+                Assert(IsSelectedIoMonitor(content, ioMonitor) && pendingInput == flow.WaitingInputName
                     && pageDescription.Contains("未自动定位") && pageDescription.Contains("上次"),
                     "报警查看 IO 时旧定位可能仍保留，必须明确提示人员重新核对。");
                 var applyLanguage = typeof(MainWindow).GetMethod("ApplyLanguage", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
@@ -695,7 +731,7 @@ namespace MotionControl.OperatorPages.Checks
                 Assert(((TextBlock)window.FindName("PageDescription")).Text.Contains("earlier selection"),
                     "切换语言后报警导航的旧选择提示丢失。");
                 applyLanguage.Invoke(window, new object[] { "zh-CN" });
-                var currentIoButton = sidebar.Children.OfType<ToggleButton>().Single(item => Equals(item.Tag, "IO监控"));
+                var currentIoButton = sidebar.Children.OfType<ToggleButton>().Single(item => Equals(item.Tag, "轴与IO监控"));
                 currentIoButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
                 Assert(((TextBlock)window.FindName("PageDescription")).Text.Contains("未自动定位"), "重选同一 IO 页面丢失旧选择提示。");
                 motionControlButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
@@ -732,6 +768,12 @@ namespace MotionControl.OperatorPages.Checks
                     "普通主导航没有清除上一次操作路径的返回入口。");
             }
             finally { window.Close(); }
+        }
+        /// <summary>验证统一入口确实选中了原 IO 控件，而不是仅显示同名页签。</summary>
+        private static bool IsSelectedIoMonitor(ContentControl content, UserControl ioMonitor)
+        {
+            var tabs = (content.Content as UserControl)?.FindName("AxisIoTabs") as TabControl;
+            return tabs != null && tabs.SelectedIndex == 1 && ReferenceEquals(tabs.SelectedContent, ioMonitor);
         }
         /// <summary>检查暂停与停止的提示分别说明工步保留和停止后的核查门禁。</summary>
         private static void MachineCommandGuidance()

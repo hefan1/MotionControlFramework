@@ -47,6 +47,8 @@
     <sys:String x:Key="设备状态">设备状态</sys:String>
     <sys:String x:Key="轴监控">轴监控</sys:String>
     <sys:String x:Key="IO监控">IO 监控</sys:String>
+    <sys:String x:Key="轴与IO监控">轴与 IO 监控</sys:String>
+    <sys:String x:Key="轴与IO监控页面说明">查看轴状态和 IO 信号。</sys:String>
     <sys:String x:Key="流程状态">流程状态</sys:String>
 
     <!-- 手动操作导航 -->
@@ -245,6 +247,19 @@
     <sys:String x:Key="正限位">正限位</sys:String>
     <sys:String x:Key="负限位">负限位</sys:String>
     <sys:String x:Key="轴监控报警状态">报警</sys:String>
+    <sys:String x:Key="轴监控轴报警">轴报警</sys:String>
+    <sys:String x:Key="轴监控报警未确认">报警未确认</sys:String>
+    <sys:String x:Key="轴监控报警数">报警 {0}</sys:String>
+    <sys:String x:Key="轴监控报警数及未确认">报警 {0} · 未确认</sys:String>
+    <sys:String x:Key="轴监控筛选中格式">{0} · 筛选中</sys:String>
+    <sys:String x:Key="轴监控显示全部">显示全部轴</sys:String>
+    <sys:String x:Key="轴监控只看报警">查看报警及未确认的轴</sys:String>
+    <sys:String x:Key="轴监控实际位置列">实际位置</sys:String>
+    <sys:String x:Key="轴监控硬限位列">硬限位</sys:String>
+    <sys:String x:Key="轴监控软限位列">软限位</sys:String>
+    <sys:String x:Key="轴监控限位正常">正常</sys:String>
+    <sys:String x:Key="轴监控方向正">正</sys:String>
+    <sys:String x:Key="轴监控方向负">负</sys:String>
     <sys:String x:Key="报警状态">报警</sys:String>
     <sys:String x:Key="报警信息">报警信息</sys:String>
     <sys:String x:Key="有效">有效</sys:String>

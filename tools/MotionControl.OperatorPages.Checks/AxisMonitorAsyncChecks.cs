@@ -23,6 +23,10 @@ namespace MotionControl.OperatorPages.Checks
             var card = new SampleCard(first, second);
             Guid? session = Guid.NewGuid();
             var view = new AxisMonitorView(true, new MotionCardGroup(new[] { card }), new MotionControl.Framework.Contracts.Configuration.AxisHardwareDefinition[0], () => session);
+            var waitingRows = (IList)typeof(AxisMonitorView).GetField("_axisRows", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(view);
+            Assert((string)Get(waitingRows[0], "AlarmStateText") == "未知"
+                && (string)Get(waitingRows[0], "HardLimitText") == "未知"
+                && (string)Get(waitingRows[0], "ReadStateText") == "等待首次读取", "首次反馈尚未返回时必须显示待确认。");
             var window = new Window { Content = view, Width = 1000, Height = 600, ShowActivated = false,
                 ShowInTaskbar = false, Opacity = 0, WindowStartupLocation = WindowStartupLocation.Manual, Left = -32000, Top = -32000 };
             try
@@ -39,15 +43,14 @@ namespace MotionControl.OperatorPages.Checks
                     && ((string)Get(rows[0], "PhysicalAxisText")).Contains("未提供"), "空映射的控制器轴应保留行并明确物理映射未提供。");
                 Assert(Get(rows[0], "LastStatus") != null, "单轴失败清除了其他轴结果。");
                 Assert((bool)Get(rows[1], "HasReadError"), "单轴失败没有标为未知。");
+                Assert(Equals(((Button)view.FindName("AlarmFilterButton")).Content, "报警未确认"), "部分轴读取失败时不能汇总为零报警。");
                 Assert(((TextBlock)view.FindName("MonitorStatusText")).Text.Contains("设备采样时间"), "时间说明缺少设备采样能力边界。");
                 Assert(((TextBlock)view.FindName("MonitorStatusText")).Text.Contains("控制器轴")
                     && !((TextBlock)view.FindName("MonitorStatusText")).Text.Contains("逻辑轴 2"), "连接状态错误地把控制器轴当作逻辑映射。");
                 var grid = (DataGrid)view.FindName("AxisStatusGrid");
                 var search = (TextBox)view.FindName("AxisSearchBox");
-                var attention = (CheckBox)view.FindName("AttentionOnlyBox");
                 grid.SelectedItem = rows[0];
-                Assert((string)grid.Columns[0].Header == (string)view.FindResource("轴监控控制器轴列")
-                    && ((TextBlock)view.FindName("AxisDetailTitle")).Text.Contains((string)view.FindResource("轴监控控制器轴列")),
+                Assert((string)grid.Columns[0].Header == (string)view.FindResource("轴监控控制器轴列"),
                     "回退行未明确标为控制器轴。");
                 int readsBeforeLanguage = first.ReadCount;
                 view.Resources["轴监控控制器轴列"] = "Controller Axis";
@@ -56,8 +59,6 @@ namespace MotionControl.OperatorPages.Checks
                 view.RefreshLocalizedText();
                 Assert((string)grid.Columns[0].Header == "Controller Axis"
                     && (string)Get(rows[0], "PhysicalAxisText") == "Physical mapping not provided"
-                    && ((TextBlock)view.FindName("AxisMappingText")).Text == "Physical mapping not provided"
-                    && ((TextBlock)view.FindName("AxisDetailTitle")).Text.Contains("Controller Axis")
                     && ((TextBlock)view.FindName("MonitorStatusText")).Text.Contains("Physical mapping not provided")
                     && ((TextBlock)view.FindName("MonitorStatusText")).Text.Contains("displayed axes")
                     && first.ReadCount == readsBeforeLanguage, "语言更新未重绘回退轴标识，或额外读取了控制卡。");
@@ -65,7 +66,8 @@ namespace MotionControl.OperatorPages.Checks
                 view.Resources.Remove("轴监控未配置物理轴");
                 view.Resources.Remove("轴监控连接状态格式");
                 view.RefreshLocalizedText();
-                search.Text = "SECOND"; attention.IsChecked = true;
+                search.Text = "SECOND";
+                ((Button)view.FindName("AlarmFilterButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 Assert(grid.ItemsSource is System.ComponentModel.ICollectionView && grid.Items.Count == 1 && ReferenceEquals(grid.Items[0], rows[1]),
                     "失败轴筛选不一致：可见=" + grid.Items.Count + "，查询=" + search.Text + "，失败轴=" + Get(rows[1], "LogicalAxisName")
                     + "，读取失败=" + Get(rows[1], "HasReadError") + "，匹配提示=" + ((TextBlock)view.FindName("AxisMatchText")).Text);
@@ -75,7 +77,7 @@ namespace MotionControl.OperatorPages.Checks
                 search.Text = "no-matching-axis";
                 Assert(grid.Items.Count == 0 && ((TextBlock)view.FindName("AxisMatchText")).Text.Contains("匹配 0 / 轴 2"), "无匹配被误报为无映射。");
                 ((Button)view.FindName("ClearAxisFilterButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                Assert(grid.Items.Count == 2 && ReferenceEquals(grid.SelectedItem, rows[0]) && (bool)Get(rows[1], "HasReadError"), "清除筛选丢选择或清除了轴错误。");
+                Assert(grid.Items.Count == 2 && (bool)Get(rows[1], "HasReadError"), "清除筛选丢失轴或清除了读取错误。");
                 await CheckStopFeedbackAsync(view, first, rows[0]);
                 await CheckLimitFilterAsync(view, first, rows[0]);
 
@@ -167,16 +169,14 @@ namespace MotionControl.OperatorPages.Checks
                 null, false, double.PositiveInfinity));
             await Refresh(view);
             string position = (string)Get(row, "PositionText");
-            Assert(position.Split(new[] { "未知" }, StringSplitOptions.None).Length == 3
+            Assert(position == "未知"
                 && (string)Get(row, "ReadStateText") == "部分反馈待确认", "无效反馈位置或指令位置仍显示为有效。");
         }
 
         /// <summary>四种限位触发或无法确认都保留；单纯原点未配置不冒充轴故障。</summary>
         private static async Task CheckLimitFilterAsync(AxisMonitorView view, SampleAxis axis, object row)
         {
-            var attention = (CheckBox)view.FindName("AttentionOnlyBox");
             var grid = (DataGrid)view.FindName("AxisStatusGrid");
-            attention.IsChecked = true;
             foreach (int index in new[] { 0, 1, 2, 3 })
                 foreach (bool? state in new bool?[] { true, null })
                 {
@@ -184,16 +184,22 @@ namespace MotionControl.OperatorPages.Checks
                     axis.Pending = new TaskCompletionSource<AxisStatus>();
                     axis.Pending.SetResult(new AxisStatus(0, 0, true, false, true, limits[0], limits[1], limits[2], limits[3], false, null, false, 0, null));
                     await Refresh(view);
-                    Assert(grid.Items.Contains(row), "异常/未知筛选隐藏触发或未确认限位：" + index);
+                    string property = index < 2 ? "HardLimitText" : "SoftLimitText";
+                    Assert(grid.Items.Contains(row) && ((string)Get(row, property)).Contains(state == true ? "触发" : "未知"),
+                        "软硬限位未显示触发或未确认：" + index);
                 }
             axis.Pending = new TaskCompletionSource<AxisStatus>();
             axis.Pending.SetResult(new AxisStatus(0, 0, true, false, true, false, false, false, false, false, null, false, 0, null));
             await Refresh(view);
-            Assert(!grid.Items.Contains(row) && ((string)Get(row, "OriginInputStateText")).Contains("未配置"), "仅原点未配置被误当成轴故障。");
+            Assert((string)Get(row, "HardLimitText") == "正常" && (string)Get(row, "SoftLimitText") == "正常", "正常限位未显示正常。");
             axis.Pending = new TaskCompletionSource<AxisStatus>();
             axis.Pending.SetResult(new AxisStatus(0, 0, true, false, true, false, false, false, false, true, "真实轴报警", false, 0, null));
             await Refresh(view);
-            Assert(grid.Items.Contains(row), "真实轴报警被异常筛选隐藏。");
+            Assert(grid.Items.Contains(row) && (string)Get(row, "AlarmStateText") == "轴报警", "真实轴报警未显示。");
+            var filter = (Button)view.FindName("AlarmFilterButton");
+            Assert(Equals(filter.Content, "报警 1 · 未确认"), "已确认报警与未知反馈同时存在时必须同时提示。");
+            filter.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert(grid.Items.Count == 2 && grid.Items.Contains(row) && filter.Content.ToString().Contains("筛选中"), "报警筛选漏掉已报警或反馈未知的轴，或未提示筛选状态。");
             ((Button)view.FindName("ClearAxisFilterButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         }
 

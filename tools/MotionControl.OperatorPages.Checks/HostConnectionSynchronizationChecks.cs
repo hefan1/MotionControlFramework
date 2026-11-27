@@ -97,7 +97,7 @@ namespace MotionControl.OperatorPages.Checks
                 string expected = (string)page.FindResource("轴监控映射未提供");
                 if (((TextBlock)page.FindName("AxisListEmptyText")).Text != expected
                     || ((TextBlock)page.FindName("MonitorStatusText")).Text != expected
-                    || !((TextBlock)page.FindName("AxisMatchText")).Text.Contains(expected))
+                    || !Equals(((Button)page.FindName("AlarmFilterButton")).Content, page.FindResource("轴监控报警未确认")))
                     throw new InvalidOperationException("Host 未连接时把连接器初始空列表当成已读空映射。");
             }
             finally { window.Close(); }

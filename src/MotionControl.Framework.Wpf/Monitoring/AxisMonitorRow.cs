@@ -23,7 +23,7 @@ namespace MotionControl.Framework.Wpf.Monitoring
         /// <summary>控制器最近一次成功返回的轴状态，用于切换语言时重绘。</summary>
         public AxisStatus LastStatus { get; set; }
 
-        /// <summary>反馈位置和控制器指令位置的显示文字，均带工程单位。</summary>
+        /// <summary>实际位置的显示文字，带工程单位。</summary>
         public string PositionText { get; set; }
 
         /// <summary>当前速度的显示文字，包含每秒工程单位。</summary>
@@ -38,14 +38,14 @@ namespace MotionControl.Framework.Wpf.Monitoring
         /// <summary>当前轴是否已完成回零的显示文字。</summary>
         public string HomedStateText { get; set; }
 
-        /// <summary>当前控制器原点输入的状态；未知时提示维护人员检查回零输入配置。</summary>
-        public string OriginInputStateText { get; set; }
-
-        /// <summary>正向硬限位和软件限位的状态文字。</summary>
-        public string PositiveLimitText { get; set; }
-
-        /// <summary>负向硬限位和软件限位的状态文字。</summary>
-        public string NegativeLimitText { get; set; }
+        /// <summary>正负硬限位汇总；任一方向未确认时保留未知提示。</summary>
+        public string HardLimitText { get; set; }
+        /// <summary>正负软限位汇总；任一方向未确认时保留未知提示。</summary>
+        public string SoftLimitText { get; set; }
+        /// <summary>已确认有方向触发，用于突出显示。</summary>
+        public bool HardLimitActive { get; set; }
+        /// <summary>已确认软限位触发，用于突出显示。</summary>
+        public bool SoftLimitActive { get; set; }
 
         /// <summary>当前报警状态或报警原因的显示文字。</summary>
         public string AlarmStateText { get; set; }

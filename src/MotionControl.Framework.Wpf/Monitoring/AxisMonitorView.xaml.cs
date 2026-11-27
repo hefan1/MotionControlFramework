@@ -179,32 +179,54 @@ namespace MotionControl.Framework.Wpf.Monitoring
                 {
                     SetReadError(row, GetText("轴监控轴未连接到控制卡"));
                 }
+                else
+                {
+                    // 连接存在不代表已经取得该轴反馈；首轮读取前按未知显示。
+                    SetReadError(row, GetText("轴监控等待刷新"));
+                    row.HasReadError = false;
+                    row.PositionText = GetText("轴监控无数据");
+                    row.VelocityText = GetText("轴监控无数据");
+                    row.ReadStateText = GetText("轴监控等待刷新");
+                }
             }
         }
 
-        /// <summary>主表保留常看反馈；映射、回零和限位放在右侧详情，减少横向滚动。</summary>
+        /// <summary>与原型一致，仅显示现场常看的反馈，所有状态来自同一次轴读取。</summary>
         private void BuildColumns()
         {
             AxisStatusGrid.Columns.Clear();
             AddTextColumn(_axisRows.Any(row => row.IsControllerFallback) ? "轴监控控制器轴列" : "轴监控逻辑轴列", "LogicalAxisName", 110);
-            AddTextColumn("轴监控位置列", "PositionText", 150);
-            AddTextColumn("轴监控当前速度列", "VelocityText", 95);
-            AddTextColumn("轴监控伺服状态列", "ServoStateText", 78);
-            AddTextColumn("轴监控运动状态列", "MotionStateText", 90);
             AddAlarmColumn();
-            AddStatusColumn();
+            AddTextColumn("轴监控伺服状态列", "ServoStateText", 85);
+            AddTextColumn("轴监控运动状态列", "MotionStateText", 90);
+            AddTextColumn("轴监控回零状态列", "HomedStateText", 80);
+            AddTextColumn("轴监控实际位置列", "PositionText", 100);
+            AddTextColumn("轴监控当前速度列", "VelocityText", 100);
+            AddTextColumn("轴监控硬限位列", "HardLimitText", 110, "HardLimitActive");
+            AddTextColumn("轴监控软限位列", "SoftLimitText", 110, "SoftLimitActive");
             foreach (DataGridColumn column in AxisStatusGrid.Columns)
+            {
+                column.MinWidth = 72;
                 column.Width = new DataGridLength(column.Width.Value / 100, DataGridLengthUnitType.Star);
+            }
         }
 
-        /// <summary>添加左对齐的只读列，实际文字可通过工具提示核对。</summary>
-        private void AddTextColumn(string headerKey, string bindingPath, double width)
+        /// <summary>添加左对齐的只读列；较长轴名和限位状态可通过工具提示查看。</summary>
+        private void AddTextColumn(string headerKey, string bindingPath, double width, string activeProperty = null)
         {
             var textStyle = new Style(typeof(TextBlock));
             textStyle.Setters.Add(new Setter(TextBlock.TextAlignmentProperty, TextAlignment.Left));
             textStyle.Setters.Add(new Setter(TextBlock.VerticalAlignmentProperty, VerticalAlignment.Center));
             textStyle.Setters.Add(new Setter(TextBlock.TextTrimmingProperty, TextTrimming.CharacterEllipsis));
             textStyle.Setters.Add(new Setter(TextBlock.MarginProperty, new Thickness(7, 0, 4, 0)));
+            if (bindingPath == "LogicalAxisName" || bindingPath == "HardLimitText" || bindingPath == "SoftLimitText")
+                textStyle.Setters.Add(new Setter(FrameworkElement.ToolTipProperty, new Binding(bindingPath)));
+            if (!string.IsNullOrEmpty(activeProperty))
+            {
+                var activeTrigger = new DataTrigger { Binding = new Binding(activeProperty), Value = true };
+                activeTrigger.Setters.Add(new Setter(TextBlock.ForegroundProperty, System.Windows.Media.Brushes.Firebrick));
+                textStyle.Triggers.Add(activeTrigger);
+            }
             AxisStatusGrid.Columns.Add(new DataGridTextColumn
             {
                 Header = GetText(headerKey),
@@ -246,7 +268,7 @@ namespace MotionControl.Framework.Wpf.Monitoring
                 Binding = new System.Windows.Data.Binding("HasReadError"),
                 Value = true
             };
-            errorTrigger.Setters.Add(new Setter(TextBlock.ForegroundProperty, System.Windows.Media.Brushes.Firebrick));
+            errorTrigger.Setters.Add(new Setter(TextBlock.ForegroundProperty, System.Windows.Media.Brushes.Gray));
             textStyle.Triggers.Add(errorTrigger);
 
             AxisStatusGrid.Columns.Add(new DataGridTextColumn
@@ -256,49 +278,6 @@ namespace MotionControl.Framework.Wpf.Monitoring
                 Width = new DataGridLength(130),
                 IsReadOnly = true,
                 ElementStyle = textStyle
-            });
-        }
-
-        /// <summary>添加带状态颜色的轴读取结果列，区分正常、未连接和读取失败。</summary>
-        private void AddStatusColumn()
-        {
-            var textStyle = new Style(typeof(TextBlock));
-            textStyle.Setters.Add(new Setter(TextBlock.TextAlignmentProperty, TextAlignment.Left));
-            textStyle.Setters.Add(new Setter(TextBlock.VerticalAlignmentProperty, VerticalAlignment.Center));
-            textStyle.Setters.Add(new Setter(TextBlock.TextTrimmingProperty, TextTrimming.CharacterEllipsis));
-            textStyle.Setters.Add(new Setter(TextBlock.MarginProperty, new Thickness(7, 0, 4, 0)));
-            textStyle.Setters.Add(new Setter(TextBlock.ForegroundProperty, System.Windows.Media.Brushes.DarkGreen));
-            var disconnectedTrigger = new DataTrigger
-            {
-                Binding = new System.Windows.Data.Binding("IsConnected"),
-                Value = false
-            };
-            disconnectedTrigger.Setters.Add(new Setter(TextBlock.ForegroundProperty, System.Windows.Media.Brushes.Gray));
-            textStyle.Triggers.Add(disconnectedTrigger);
-            var uncertainTrigger = new DataTrigger
-            {
-                Binding = new System.Windows.Data.Binding(nameof(AxisMonitorRow.HasUncertainFeedback)),
-                Value = true
-            };
-            uncertainTrigger.Setters.Add(new Setter(TextBlock.ForegroundProperty, System.Windows.Media.Brushes.DarkGoldenrod));
-            textStyle.Triggers.Add(uncertainTrigger);
-            var errorTrigger = new DataTrigger
-            {
-                Binding = new System.Windows.Data.Binding("HasReadError"),
-                Value = true
-            };
-            errorTrigger.Setters.Add(new Setter(TextBlock.ForegroundProperty, System.Windows.Media.Brushes.Firebrick));
-            textStyle.Triggers.Add(errorTrigger);
-
-            var textFactory = new FrameworkElementFactory(typeof(TextBlock));
-            textFactory.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding("ReadStateText"));
-            textFactory.SetBinding(FrameworkElement.ToolTipProperty, new System.Windows.Data.Binding("ReadErrorMessage"));
-            textFactory.SetValue(FrameworkElement.StyleProperty, textStyle);
-            AxisStatusGrid.Columns.Add(new DataGridTemplateColumn
-            {
-                Header = GetText("轴监控读取状态"),
-                Width = new DataGridLength(88),
-                CellTemplate = new DataTemplate { VisualTree = textFactory }
             });
         }
 
@@ -387,12 +366,7 @@ namespace MotionControl.Framework.Wpf.Monitoring
                 return;
             }
 
-            string feedbackPosition = FormatPosition(status.Position, row.EngineeringUnit);
-            string commandPosition = FormatPosition(status.CommandPosition, row.EngineeringUnit);
-            row.PositionText = string.Format(
-                GetText("轴监控反馈指令位置格式"),
-                feedbackPosition,
-                commandPosition);
+            row.PositionText = FormatPosition(status.Position, row.EngineeringUnit);
             row.VelocityText = IsFinite(status.Velocity)
                 ? FormatPosition(status.Velocity, row.EngineeringUnit) + "/s"
                 : GetText("轴监控状态未知");
@@ -400,16 +374,11 @@ namespace MotionControl.Framework.Wpf.Monitoring
             bool stopped = AxisStopFeedback.IsConfirmedStopped(status);
             row.MotionStateText = GetText(status.Moving ? "轴监控运动中" : stopped ? "轴监控已停止" : "轴监控停稳未知");
             row.HomedStateText = status.Homed ? GetText("轴监控已回零") : GetText("轴监控未回零");
-            row.OriginInputStateText = !status.OriginInputActive.HasValue
-                ? GetText("轴监控原点输入未配置或不可读")
-                : GetText(status.OriginInputActive.Value ? "轴监控原点输入已触发" : "轴监控原点输入未触发");
-            row.PositiveLimitText = FormatLimitState(status.PositiveLimitActive, status.PositiveSoftLimitActive);
-            row.NegativeLimitText = FormatLimitState(status.NegativeLimitActive, status.NegativeSoftLimitActive);
-            row.AlarmStateText = status.AlarmActive
-                ? string.IsNullOrWhiteSpace(status.AlarmMessage)
-                    ? GetText("轴监控已报警")
-                    : string.Format(GetText("轴监控报警格式"), status.AlarmMessage)
-                : GetText("轴监控无报警");
+            row.HardLimitText = FormatDirectionalLimit(status.PositiveLimitActive, status.NegativeLimitActive);
+            row.SoftLimitText = FormatDirectionalLimit(status.PositiveSoftLimitActive, status.NegativeSoftLimitActive);
+            row.HardLimitActive = status.PositiveLimitActive == true || status.NegativeLimitActive == true;
+            row.SoftLimitActive = status.PositiveSoftLimitActive == true || status.NegativeSoftLimitActive == true;
+            row.AlarmStateText = GetText(status.AlarmActive ? "轴监控轴报警" : "轴监控无报警");
             row.HasAlarm = status.AlarmActive;
             row.HasUncertainFeedback = !IsFinite(status.Position) || !IsFinite(status.Velocity)
                 || (status.CommandPosition.HasValue && !IsFinite(status.CommandPosition.Value))
@@ -454,9 +423,10 @@ namespace MotionControl.Framework.Wpf.Monitoring
             row.ServoStateText = GetText("轴监控状态未知");
             row.MotionStateText = GetText("轴监控状态未知");
             row.HomedStateText = GetText("轴监控状态未知");
-            row.OriginInputStateText = GetText("轴监控状态未知");
-            row.PositiveLimitText = GetText("轴监控状态未知");
-            row.NegativeLimitText = GetText("轴监控状态未知");
+            row.HardLimitText = GetText("轴监控状态未知");
+            row.SoftLimitText = GetText("轴监控状态未知");
+            row.HardLimitActive = false;
+            row.SoftLimitActive = false;
             row.AlarmStateText = GetText("轴监控状态未知");
             row.HasAlarm = false;
             row.ReadStateText = GetText("轴监控未连接");
@@ -477,30 +447,24 @@ namespace MotionControl.Framework.Wpf.Monitoring
             row.ServoStateText = GetText("轴监控状态未知");
             row.MotionStateText = GetText("轴监控状态未知");
             row.HomedStateText = GetText("轴监控状态未知");
-            row.OriginInputStateText = GetText("轴监控状态未知");
-            row.PositiveLimitText = GetText("轴监控状态未知");
-            row.NegativeLimitText = GetText("轴监控状态未知");
+            row.HardLimitText = GetText("轴监控状态未知");
+            row.SoftLimitText = GetText("轴监控状态未知");
+            row.HardLimitActive = false;
+            row.SoftLimitActive = false;
             row.AlarmStateText = GetText("轴监控状态未知");
             row.HasAlarm = false;
             row.ReadStateText = GetText("轴监控读取失败");
         }
 
-        /// <summary>把正负硬限位和软限位分别显示，未知状态明确标记为未知。</summary>
-        private string FormatLimitState(bool? hardLimitActive, bool? softLimitActive)
+        /// <summary>分别汇总正负方向；已触发与另一方向未知可以同时出现。</summary>
+        private string FormatDirectionalLimit(bool? positive, bool? negative)
         {
-            return GetText("轴监控硬限位简写") + FormatBooleanState(hardLimitActive)
-                + " / " + GetText("轴监控软限位简写") + FormatBooleanState(softLimitActive);
-        }
-
-        /// <summary>将可空限位状态转为触发、未触发或未知文字。</summary>
-        private string FormatBooleanState(bool? isActive)
-        {
-            if (!isActive.HasValue)
-            {
-                return GetText("轴监控状态未知");
-            }
-
-            return isActive.Value ? GetText("轴监控限位触发") : GetText("轴监控限位未触发");
+            if (positive == false && negative == false) return GetText("轴监控限位正常");
+            if (!positive.HasValue && !negative.HasValue) return GetText("轴监控状态未知");
+            var parts = new List<string>();
+            if (positive != false) parts.Add(GetText("轴监控方向正") + GetText(positive == true ? "轴监控限位触发" : "轴监控状态未知"));
+            if (negative != false) parts.Add(GetText("轴监控方向负") + GetText(negative == true ? "轴监控限位触发" : "轴监控状态未知"));
+            return string.Join(" · ", parts);
         }
 
         /// <summary>非有限数值不能作为有效的轴反馈显示。</summary>
@@ -530,125 +494,49 @@ namespace MotionControl.Framework.Wpf.Monitoring
             return controllerName + " / " + axisNumber.ToString(CultureInfo.InvariantCulture);
         }
 
-        /// <summary>筛选隐藏时仍保留真实行对象，不把第一条匹配轴变成选择目标。</summary>
-        private AxisMonitorRow _filterSelection;
-        /// <summary>未知页签仅筛选缺少可靠反馈的轴，不改变状态采集。</summary>
-        private bool _unknownAxesOnly;
+        /// <summary>报警筛选不改变设备采集，未知反馈始终保留在结果中。</summary>
+        private bool _alarmFilterOnly;
 
-        /// <summary>按当前缓存判断是否需要关注，保留原有异常与限位未知规则。</summary>
-        private static bool NeedsAttention(AxisMonitorRow row)
+        private static bool IsAlarmUnknown(AxisMonitorRow row)
         {
-            var status = row.LastStatus;
-            bool limitAttention = status != null && (status.PositiveLimitActive != false || status.NegativeLimitActive != false
-                || status.PositiveSoftLimitActive != false || status.NegativeSoftLimitActive != false);
-            return IsFeedbackUnknown(row) || row.HasAlarm || limitAttention;
+            return !row.IsConnected || row.LastStatus == null || row.HasReadError;
         }
 
-        /// <summary>反馈失效、断开、缺失或不一致均归入未知；不把未知显示成正常。</summary>
-        private static bool IsFeedbackUnknown(AxisMonitorRow row)
-        {
-            return !row.IsConnected || row.LastStatus == null || row.HasReadError || row.HasUncertainFeedback;
-        }
-        /// <summary>仅按逻辑名与真实未知/异常字段筛选，采集仍遍历全量轴。</summary>
         private bool MatchesAxisFilter(AxisMonitorRow row)
         {
             string query = AxisSearchBox.Text.Trim();
             bool matchesName = (row.LogicalAxisName ?? string.Empty).IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0;
-            bool matchesMapping = (row.PhysicalAxisText ?? string.Empty).IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0;
-            return (matchesName || matchesMapping)
-                && (AttentionOnlyBox.IsChecked != true || NeedsAttention(row))
-                && (!_unknownAxesOnly || IsFeedbackUnknown(row));
+            return matchesName && (!_alarmFilterOnly || row.HasAlarm || IsAlarmUnknown(row));
         }
-        /// <summary>刷新显示视图与匹配数，不读硬件或修改全量行集合。</summary>
+
+        /// <summary>只更新显示与报警汇总；未知不计为零报警。</summary>
         private void RefreshFilteredRows()
         {
             if (AxisStatusGrid == null || AxisStatusGrid.ItemsSource == null) return;
-            _filterSelection = AxisStatusGrid.SelectedItem as AxisMonitorRow ?? _filterSelection;
             ((System.ComponentModel.ICollectionView)AxisStatusGrid.ItemsSource).Refresh();
-            if (_filterSelection != null && _axisRows.Contains(_filterSelection) && MatchesAxisFilter(_filterSelection))
-                AxisStatusGrid.SelectedItem = _filterSelection;
             int count = _axisRows.Count(MatchesAxisFilter);
             AxisStatusGrid.Visibility = count == 0 ? Visibility.Collapsed : Visibility.Visible;
             AxisListEmptyText.Visibility = count == 0 ? Visibility.Visible : Visibility.Collapsed;
             AxisListEmptyText.Text = GetText(_axisRows.Count > 0 ? "轴筛选无匹配" : "轴监控映射未提供");
-            AxisMatchText.Text = string.Format(GetText("轴筛选数量"), count, _axisRows.Count)
-                + (_axisRows.Count == 0 ? " · " + GetText("轴监控映射未提供") : count == 0 ? " · " + GetText("轴筛选无匹配") : string.Empty);
-            RefreshAxisDetail();
-            AllAxesButton.Content = GetText("轴监控筛选全部") + " · " + _axisRows.Count;
-            AttentionAxesButton.Content = GetText("轴监控筛选关注") + " · " + _axisRows.Count(NeedsAttention);
-            UnknownAxesButton.Content = GetText("轴监控筛选未知") + " · " + _axisRows.Count(IsFeedbackUnknown);
-            foreach (Button button in new[] { AllAxesButton, AttentionAxesButton, UnknownAxesButton })
-            {
-                bool selected = button == UnknownAxesButton ? _unknownAxesOnly
-                    : button == AttentionAxesButton ? AttentionOnlyBox.IsChecked == true : !_unknownAxesOnly && AttentionOnlyBox.IsChecked != true;
-                button.Background = new System.Windows.Media.SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(selected ? "#FFFFFF" : "#EDF2F8"));
-                button.Foreground = new System.Windows.Media.SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(selected ? "#2375D1" : "#5E718A"));
-            }
-            ClearAxisFilterButton.IsEnabled = AxisSearchBox.Text.Length > 0 || AttentionOnlyBox.IsChecked == true || _unknownAxesOnly;
-        }
-        /// <summary>选择轴仅重绘缓存详情，不读取硬件或发送动作。</summary>
-        private void AxisSelectionChanged(object sender, SelectionChangedEventArgs e)
-        {
-            RefreshAxisDetail();
+            AxisMatchText.Text = count == _axisRows.Count ? string.Empty : string.Format(GetText("轴筛选数量"), count, _axisRows.Count);
+            int alarms = _axisRows.Count(row => row.HasAlarm && !IsAlarmUnknown(row));
+            bool unknown = _axisRows.Count == 0 || _axisRows.Any(IsAlarmUnknown);
+            string summary = unknown
+                ? (alarms == 0 ? GetText("轴监控报警未确认") : string.Format(GetText("轴监控报警数及未确认"), alarms))
+                : string.Format(GetText("轴监控报警数"), alarms);
+            AlarmFilterButton.Content = _alarmFilterOnly ? string.Format(GetText("轴监控筛选中格式"), summary) : summary;
+            AlarmFilterButton.ToolTip = GetText(_alarmFilterOnly ? "轴监控显示全部" : "轴监控只看报警");
+            AlarmFilterButton.Background = new System.Windows.Media.SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(_alarmFilterOnly ? "#E7F1FE" : "#FFFFFF"));
+            ClearAxisFilterButton.Visibility = AxisSearchBox.Text.Length > 0 || _alarmFilterOnly ? Visibility.Visible : Visibility.Collapsed;
         }
 
-        /// <summary>展示完整映射、缓存反馈与原始错误；无状态时明确未知。</summary>
-        private void RefreshAxisDetail()
-        {
-            if (AxisDetailText == null) return;
-            var row = AxisStatusGrid.SelectedItem as AxisMonitorRow;
-            AxisDetailFields.Visibility = row == null ? Visibility.Collapsed : Visibility.Visible;
-            AxisDetailEmptyText.Visibility = row == null ? Visibility.Visible : Visibility.Collapsed;
-            AxisDetailTitle.Text = row == null ? GetText("轴监控详情标题")
-                : row.IsControllerFallback ? GetText("轴监控控制器轴列") + " · " + row.LogicalAxisName : row.LogicalAxisName;
-            AxisMappingText.Text = row?.PhysicalAxisText ?? "—";
-            AxisReadText.Text = row?.ReadStateText ?? "—";
-            AxisPositionText.Text = row?.PositionText ?? "—";
-            AxisVelocityText.Text = row?.VelocityText ?? "—";
-            AxisMotionText.Text = row?.MotionStateText ?? "—";
-            AxisServoText.Text = row?.ServoStateText ?? "—";
-            AxisHomeText.Text = row?.HomedStateText ?? "—";
-            AxisOriginText.Text = row?.OriginInputStateText ?? "—";
-            AxisPositiveText.Text = row?.PositiveLimitText ?? "—";
-            AxisNegativeText.Text = row?.NegativeLimitText ?? "—";
-            AxisAlarmText.Text = row?.AlarmStateText ?? "—";
-            if (row == null) { AxisDetailText.Text = GetText("轴详情未选择"); return; }
-            string unknown = GetText("轴详情未知");
-            bool valid = row.LastStatus != null && !row.HasReadError && row.IsConnected;
-            // XAML 字符串会折叠普通换行；先展开模板分隔符，避免改变设备名称或原始错误。
-            string template = GetText("轴详情格式").Replace("|", Environment.NewLine);
-            AxisDetailText.Text = string.Format(template, row.LogicalAxisName,
-                row.PhysicalAxisText, valid ? row.PositionText : unknown, valid ? row.VelocityText : unknown,
-                valid ? row.PositiveLimitText : unknown, valid ? row.NegativeLimitText : unknown,
-                row.ReadStateText, string.IsNullOrWhiteSpace(row.ReadErrorMessage) ? GetText("轴详情无错误") : row.ReadErrorMessage)
-                .Replace("\r\n", "\n").Replace("\n", Environment.NewLine);
-        }
-
-        /// <summary>编辑查询只刷新视图，不改变采样集合。</summary>
         private void AxisFilterChanged(object sender, TextChangedEventArgs e) { RefreshFilteredRows(); }
-        /// <summary>切换异常条件只刷新视图，不发送命令。</summary>
-        private void AxisFilterToggled(object sender, RoutedEventArgs e) { RefreshFilteredRows(); }
-        /// <summary>清除名称及异常条件，不清除设备报警或未知标志。</summary>
+        private void AlarmFilter_Click(object sender, RoutedEventArgs e) { _alarmFilterOnly = !_alarmFilterOnly; RefreshFilteredRows(); }
         private void ClearAxisFilter_Click(object sender, RoutedEventArgs e)
         {
-            _unknownAxesOnly = false;
-            AxisSearchBox.Clear(); AttentionOnlyBox.IsChecked = false;
+            _alarmFilterOnly = false;
+            AxisSearchBox.Clear();
             RefreshFilteredRows();
-        }
-
-        /// <summary>切换全部、需关注与未知页签，只调整列表显示。</summary>
-        private void AxisScope_Click(object sender, RoutedEventArgs e)
-        {
-            string scope = (sender as Button)?.Tag as string;
-            _unknownAxesOnly = scope == "unknown";
-            AttentionOnlyBox.IsChecked = scope == "attention";
-            RefreshFilteredRows();
-        }
-
-        /// <summary>使用已有只读采集入口刷新，沿用连接会话与并发保护。</summary>
-        private async void RefreshStatus_Click(object sender, RoutedEventArgs e)
-        {
-            await RefreshAxisStatusesAsync().ConfigureAwait(true);
         }
 
         /// <summary>根据连接、轴数量、刷新时间和失败数更新页面顶部状态提示。</summary>
