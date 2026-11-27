@@ -13,7 +13,9 @@ using System.Windows.Shapes;
 using System.Windows.Threading;
 using MotionControl.Framework.Contracts.Motion;
 using MotionControl.Framework.Contracts.Configuration;
+using MotionControl.Framework.Contracts.Flow;
 using MotionControl.Framework.Runtime.Machine;
+using MotionControl.TaskEngine.Device;
 using MotionControl.TaskEngine.Wpf.Simulation;
 using MotionControl.TaskEngine.Wpf.Monitoring;
 using MotionControl.TaskEngine.Definitions;
@@ -49,6 +51,7 @@ namespace MotionControl.Host.Wpf.Operation
         private DateTime _trialStarted;
         private string _trialResult;
         private const string NoCommand = "当前设备未接入经验证的手动插补及组停止，暂不能下发。";
+        private bool _isCommandRunning;
 
         public InterpolationMotionView(Func<MachineRuntime> getRuntime, Func<TaskMonitorSession> getSession)
             : this(getRuntime, getSession, null) { }
@@ -79,6 +82,7 @@ namespace MotionControl.Host.Wpf.Operation
             AxesGrid.ItemsSource = _rows;
             SegmentsGrid.ItemsSource = _segments;
             StartInterpolationButton.ToolTip = NoCommand;
+            if (InterpolationCommandHint != null) InterpolationCommandHint.Text = "手动插补命令未接入。现场停止请使用顶栏“停止”。";
             DetailText.Text = string.Empty;
             _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(600) };
             _trialTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(30) };
@@ -86,6 +90,49 @@ namespace MotionControl.Host.Wpf.Operation
             _timer.Tick += async (sender, args) => await RefreshFeedbackAsync();
             Loaded += async (sender, args) => { _timer.Start(); await RefreshFeedbackAsync(); };
             Unloaded += (sender, args) => { _timer.Stop(); StopTrial("预演已停止。"); };
+        }
+
+        private void UpdateCommandAvailability()
+        {
+            if (StartInterpolationButton == null) return;
+            bool ready = CanIssueCoordinatedMotion(out string reason);
+            StartInterpolationButton.IsEnabled = !_isCommandRunning && ready;
+            StartInterpolationButton.ToolTip = ready ? null : reason ?? NoCommand;
+            if (InterpolationCommandHint != null)
+                InterpolationCommandHint.Text = ready
+                    ? "将按当前输入下发直线插补（仅支持两轴、毫米单位）。停止请使用顶栏“停止”。"
+                    : "手动插补当前不可用：" + (reason ?? NoCommand) + " 现场停止请使用顶栏“停止”。";
+        }
+
+        private bool CanIssueCoordinatedMotion(out string reason)
+        {
+            reason = null;
+            if (_sampling) { reason = "正在读取轴反馈，请稍后。"; return false; }
+            if (!IsCurrentFeedbackContext()) { reason = "设备上下文未确认或已变化，请重新读取。"; return false; }
+            var session = _publishedSession;
+            if (session?.TaskDevice == null) { reason = "任务会话尚未发布，不能下发插补。请先在任务页装载并发布任务会话。"; return false; }
+            var coordinated = session.TaskDevice as ITaskCoordinatedMotion;
+            if (coordinated == null || !coordinated.SupportsCoordinatedMotion) { reason = NoCommand; return false; }
+            if (_runtime == null || _runtime.ControlOwner != MachineControlOwner.TaskEngine || !_runtime.IsTaskEngineControlClaimed)
+            { reason = "当前控制权不属于任务执行入口，不能下发插补。"; return false; }
+            if (_runtime.State != MachineRunState.Ready && _runtime.State != MachineRunState.Paused)
+            { reason = "设备状态必须为就绪或暂停，当前状态：" + _runtime.State + "。"; return false; }
+            var group = GroupSelector.SelectedItem as InterpolationCard;
+            if (group == null || group.Card == null || !group.Card.IsConnected) { reason = "请选择已连接的控制器轴组。"; return false; }
+            var selected = _rows.Where(row => row.Selected).ToArray();
+            if (selected.Length != 2) { reason = "当前仅支持两轴直线插补，请选择两根轴。"; return false; }
+            if (selected.Any(row => !row.Observed.HasValue || DateTime.UtcNow - row.SampleTime > TimeSpan.FromSeconds(3)))
+            { reason = "轴反馈未确认或已过期，请先读取当前位置。"; return false; }
+            if (selected.Any(row => !string.Equals(row.Unit, "mm", StringComparison.OrdinalIgnoreCase)))
+            { reason = "所选轴的毫米单位未确认，不能下发插补。"; return false; }
+            if (CoordinateModeSelector.SelectedIndex == 1) { reason = "当前仅支持绝对坐标插补，请切换为绝对坐标。"; return false; }
+            if (KindSelector.SelectedIndex != 0) { reason = "当前仅支持直线插补；圆弧与空移仅供几何预演。"; return false; }
+            if (_segments.Count > 0) { reason = "多段轨迹下发尚未接入；请清空段列表，仅使用单段输入。"; return false; }
+            if (!double.TryParse(selected[0].Target, NumberStyles.Float, CultureInfo.InvariantCulture, out double x)
+                || !double.TryParse(selected[1].Target, NumberStyles.Float, CultureInfo.InvariantCulture, out double y)
+                || double.IsNaN(x) || double.IsInfinity(x) || double.IsNaN(y) || double.IsInfinity(y))
+            { reason = "请填写两个有效终点。"; return false; }
+            return true;
         }
 
         /// <summary>读取同一连接周期的映射和实际位置，失败或过期均显示未知。</summary>
@@ -137,6 +184,7 @@ namespace MotionControl.Host.Wpf.Operation
                     StatusText.Text = runtime == null || !runtime.IsConnectionSessionCurrent(connection) ? "设备未连接" : "请选择控制器和参与轴";
                     DetailText.Text = runtime == null || !runtime.IsConnectionSessionCurrent(connection) ? "连接后可查看当前工程轴映射。" : string.Empty;
                     DrawPreview();
+                    UpdateCommandAvailability();
                     return;
                 }
                 long version = runtime.SafetyObservationVersion;
@@ -187,6 +235,7 @@ namespace MotionControl.Host.Wpf.Operation
                 string context = group.StepId == null ? _groupReadError : "仅引用任务工步轴组；预演使用本页输入，不修改任务。流程调试使用已读取的任务参数。";
                 DetailText.Text = string.Join("。", new[] { context, error }.Where(value => !string.IsNullOrWhiteSpace(value)));
                 if (_trial == null) DrawPreview();
+                UpdateCommandAvailability();
             }
             catch (Exception error)
             {
@@ -195,6 +244,7 @@ namespace MotionControl.Host.Wpf.Operation
                 StatusText.Text = "轴反馈未确认";
                 DetailText.Text = "读取失败：" + error.GetBaseException().Message;
                 TrialCanvas.Children.Clear(); TrialStatusText.Text = "轴反馈未确认，不能预览路径。";
+                UpdateCommandAvailability();
             }
             finally { _sampling = false; }
         }
@@ -220,6 +270,7 @@ namespace MotionControl.Host.Wpf.Operation
             if (SelectionColumn != null) SelectionColumn.IsReadOnly = (GroupSelector.SelectedItem as InterpolationCard)?.StepId != null;
             RefreshOutputChoices();
             DrawPreview();
+            UpdateCommandAvailability();
         }
 
         private static InterpolationCard[] ReadGroups(MachineRuntime runtime, TaskMonitorSession session)
@@ -290,10 +341,11 @@ namespace MotionControl.Host.Wpf.Operation
             CopyCenterButton.Visibility = circle ? Visibility.Visible : Visibility.Collapsed;
             StopTrial("运动类型已变化，预演已停止。");
             DrawPreview();
+            UpdateCommandAvailability();
         }
 
         private void Direction_Changed(object sender, SelectionChangedEventArgs e)
-        { _trialResult = null; StopTrial("圆弧方向已变化，预演已停止。"); DrawPreview(); }
+        { _trialResult = null; StopTrial("圆弧方向已变化，预演已停止。"); DrawPreview(); UpdateCommandAvailability(); }
 
         private void AxisRow_Changed(object sender, PropertyChangedEventArgs e)
         {
@@ -301,6 +353,80 @@ namespace MotionControl.Host.Wpf.Operation
                 && e.PropertyName != nameof(InterpolationAxisRow.Center)) return;
             _trialResult = null;
             StopTrial("预演输入已变化，预演已停止。"); DrawPreview();
+            UpdateCommandAvailability();
+        }
+
+        private async void StartInterpolation_Click(object sender, RoutedEventArgs e)
+        {
+            if (_isCommandRunning) return;
+            AxesGrid.CommitEdit(DataGridEditingUnit.Cell, true);
+            AxesGrid.CommitEdit(DataGridEditingUnit.Row, true);
+
+            if (!CanIssueCoordinatedMotion(out string reason))
+            {
+                TrialStatusText.Text = reason;
+                UpdateCommandAvailability();
+                return;
+            }
+
+            var selected = _rows.Where(row => row.Selected).ToArray();
+            var session = _publishedSession;
+            var device = session.TaskDevice as ITaskCoordinatedMotion;
+            var group = GroupSelector.SelectedItem as InterpolationCard;
+            if (device == null || group == null)
+            {
+                TrialStatusText.Text = "任务会话或轴组未确认。";
+                UpdateCommandAvailability();
+                return;
+            }
+
+            double x = double.Parse(selected[0].Target, CultureInfo.InvariantCulture);
+            double y = double.Parse(selected[1].Target, CultureInfo.InvariantCulture);
+            var targets = new[]
+            {
+                new CoordinatedAxisTarget(selected[0].Name, x),
+                new CoordinatedAxisTarget(selected[1].Name, y)
+            };
+            var profile = ReadMotionProfile();
+            _isCommandRunning = true;
+            UpdateCommandAvailability();
+            TrialStatusText.Text = "插补下发中…";
+            try
+            {
+                // 入口仍会在 MachineTaskDevice / Runtime 内再次核对：连接会话、控制权、急停与报警、轴状态与行程。
+                await device.MoveLinearAbsoluteAsync(targets, profile, CancellationToken.None);
+                _trialResult = "插补完成；轴到位已确认。";
+                TrialStatusText.Text = _trialResult;
+                await RefreshFeedbackAsync();
+            }
+            catch (Exception error)
+            {
+                _trialResult = null;
+                TrialStatusText.Text = "插补失败：" + error.GetBaseException().Message;
+            }
+            finally
+            {
+                _isCommandRunning = false;
+                UpdateCommandAvailability();
+            }
+        }
+
+        private AxisMotionProfile ReadMotionProfile()
+        {
+            double ReadOrDefault(TextBox box, double fallback)
+            {
+                if (box == null) return fallback;
+                if (!double.TryParse(box.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out double value)
+                    || double.IsNaN(value) || double.IsInfinity(value) || value <= 0)
+                    return fallback;
+                return value;
+            }
+
+            // 参数框未明确接入真实设备时提供保守默认值；实际运动入口仍会按轴/卡能力校验。
+            double speed = ReadOrDefault(PathSpeed, 50);
+            double acc = ReadOrDefault(PathAcceleration, 200);
+            double dec = ReadOrDefault(PathDeceleration, 200);
+            return new AxisMotionProfile(speed, acc, dec);
         }
 
         private GeometryPlan ReadGeometry(out string reason, PathSegment segment = null, Point? startOverride = null)

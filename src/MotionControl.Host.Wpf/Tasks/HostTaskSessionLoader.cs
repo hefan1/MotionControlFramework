@@ -1,11 +1,13 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using MotionControl.Framework.Contracts.Preparation;
 using MotionControl.TaskEngine.Device;
 using MotionControl.Framework.Contracts.IO;
 using MotionControl.Framework.Runtime.Configuration;
 using MotionControl.Framework.Runtime.Machine;
 using MotionControl.Framework.Runtime.Variables;
+using MotionControl.Adapter.MotionCard.Virtual;
 using MotionControl.TaskEngine.Catalog;
 using MotionControl.TaskEngine.Configuration;
 using MotionControl.TaskEngine.MachineDevice;
@@ -26,8 +28,10 @@ namespace MotionControl.Host.Wpf.Tasks
             var namedResources = new TaskMachineConfigurationStore(store).LoadNamedResources(machineId);
             var catalog = new TaskResourceCatalogLoader(store).Load(machineId, namedResources);
             var journal = new TaskResourceJournal(store.GetMachineDirectory(machineId), machineId);
+
+            bool supportsCoordinatedMotion = motionCards?.Cards?.Count == 1 && motionCards.Cards.FirstOrDefault() is VirtualMotionCard;
             var device = new MachineTaskDevice(catalog, motionCards, logicalIo, variables, runtime, sessionId, journal,
-                new TaskFileRecordSink(store.GetMachineDirectory(machineId), machineId));
+                new TaskFileRecordSink(store.GetMachineDirectory(machineId), machineId), supportsCoordinatedMotion);
             // 任务控制器一旦接管就交给调用方；后续准备解析失败也能持有并重试清理同一会话。
             return TaskMonitorSession.LoadMachine(store, machineId, device, runtime.AlarmService);
         }

@@ -23,8 +23,12 @@ namespace MotionControl.TaskEngine.MachineDevice
     /// </summary>
     public sealed partial class MachineTaskDevice : ITaskDevice, ITaskInterlockSupport, ITaskAxisGroupSupport, ITaskCoordinatedMotion, ITaskResourceRecoveryState, ITaskResourceJournalCleanup, ITaskRecordSink, ITaskShutdownHandoff, IAutomaticProductionPause
     {
-        /// <summary>插补派发与停止竞态尚待完整验证，正式任务准入前始终拒绝。</summary>
-        public bool SupportsCoordinatedMotion { get { return false; } }
+        /// <summary>
+        /// 是否允许插补命令进入本设备。
+        /// 默认 false；只有 Host 在明确识别“已验证的后端”时才允许打开（例如软件控制器）。
+        /// 该开关不应由用户可编辑配置文件控制。
+        /// </summary>
+        public bool SupportsCoordinatedMotion { get { return _supportsCoordinatedMotion; } }
         /// <summary>正式设备尚未实现组定位的完整接受和收尾，装载前必须拒绝相关步骤。</summary>
         public bool SupportsAxisGroupMove { get { return false; } }
 
@@ -50,6 +54,8 @@ namespace MotionControl.TaskEngine.MachineDevice
 
         /// <summary>已连接的控制卡组，按逻辑轴名称取轴。</summary>
         private readonly MotionCardGroup _motionCards;
+
+        private readonly bool _supportsCoordinatedMotion;
 
         /// <summary>按逻辑名称读写 DI/DO 的入口。</summary>
         private readonly ILogicalIo _logicalIo;
@@ -124,7 +130,7 @@ namespace MotionControl.TaskEngine.MachineDevice
             MotionCardGroup motionCards,
             ILogicalIo logicalIo,
             IDeviceVariableStore variables,
-            MachineRuntime runtime, TaskResourceJournal journal = null, ITaskRecordSink recordSink = null)
+            MachineRuntime runtime, TaskResourceJournal journal = null, ITaskRecordSink recordSink = null, bool supportsCoordinatedMotion = false)
         {
             Catalog = catalog ?? throw new ArgumentNullException(nameof(catalog));
             _motionCards = motionCards ?? throw new ArgumentNullException(nameof(motionCards));
@@ -133,14 +139,15 @@ namespace MotionControl.TaskEngine.MachineDevice
             _runtime = runtime ?? throw new ArgumentNullException(nameof(runtime));
             _journal = journal;
             _recordSink = recordSink;
+            _supportsCoordinatedMotion = supportsCoordinatedMotion;
             _resources = new TaskResourceCoordinator(catalog.Resources, journal);
         }
 
         /// <summary>正式 Host 设备必须沿用调用方在异步装载前捕获的连接。</summary>
         public MachineTaskDevice(TaskResourceCatalog catalog, MotionCardGroup motionCards, ILogicalIo logicalIo,
             IDeviceVariableStore variables, MachineRuntime runtime, Guid expectedSession,
-            TaskResourceJournal journal = null, ITaskRecordSink recordSink = null)
-            : this(catalog, motionCards, logicalIo, variables, runtime, journal, recordSink)
+            TaskResourceJournal journal = null, ITaskRecordSink recordSink = null, bool supportsCoordinatedMotion = false)
+            : this(catalog, motionCards, logicalIo, variables, runtime, journal, recordSink, supportsCoordinatedMotion)
         {
             if (!runtime.IsConnectionSessionCurrent(expectedSession))
                 throw new InvalidOperationException("装载任务期间控制器连接会话已变化。");

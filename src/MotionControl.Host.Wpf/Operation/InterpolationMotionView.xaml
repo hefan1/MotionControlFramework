@@ -132,8 +132,8 @@
                 <StackPanel>
                     <TextBlock Text="操作" Style="{StaticResource SectionHeading}"/>
                     <Button x:Name="StartInterpolationButton" Content="开始" HorizontalAlignment="Left"
-                            IsEnabled="False" ToolTipService.ShowOnDisabled="True"/>
-                    <TextBlock Text="手动插补命令未接入。现场停止请使用顶栏“停止”。" Style="{StaticResource Hint}"/>
+                            IsEnabled="False" ToolTipService.ShowOnDisabled="True" Click="StartInterpolation_Click"/>
+                    <TextBlock x:Name="InterpolationCommandHint" Text="手动插补命令未接入。现场停止请使用顶栏“停止”。" Style="{StaticResource Hint}"/>
                     <TextBlock Text="离线几何预演" Style="{StaticResource SectionHeading}"/>
                     <TextBlock x:Name="TrialStatusText" Style="{StaticResource Hint}" Text="请选择两根轴并填写终点。"/>
                     <Viewbox HorizontalAlignment="Left" Stretch="Uniform" MaxHeight="190">
