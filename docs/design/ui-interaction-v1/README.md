@@ -10,7 +10,7 @@
 - `方案正文.md`：可搜索和批注的正文。
 - `build_document.py`：PDF 排版与正文生成源文件，使用 ReportLab；方法含中文说明。
 - `assets/`：四张最终 AI 工作区概念稿。现有外壳及已完成页面基本布局保持不动。
-- `image-generation.json`：内置 `image_gen.imagegen` 工具使用的完整提示词、两次针对性修正与最终图片清单。
+- `docs/ai/ui-interaction-v1/image-generation.json`：AI 图像生成的完整提示词、两次针对性修正与最终图片清单（过程资料，和生产代码无关，已集中归档）。
 - `quality-check.json`：PDF 页数、书签、文本边界与目视检查记录。
 
 ## 讨论范围
