@@ -93,6 +93,23 @@
                 <Setter Property="Margin" Value="0,0,6,0"/>
                 <Setter Property="MinWidth" Value="92"/>
             </Style>
+
+            <Style x:Key="InterpolationStatusCard" TargetType="Border" BasedOn="{StaticResource InterpolationPreviewCard}">
+                <Setter Property="Padding" Value="10,8"/>
+            </Style>
+
+            <Style x:Key="InterpolationStatusLabel" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+                <Setter Property="FontSize" Value="12"/>
+                <Setter Property="Foreground" Value="{StaticResource InterpolationView.HintTextBrush}"/>
+                <Setter Property="Margin" Value="0,0,6,0"/>
+                <Setter Property="VerticalAlignment" Value="Center"/>
+            </Style>
+
+            <Style x:Key="InterpolationStatusValue" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+                <Setter Property="FontWeight" Value="SemiBold"/>
+                <Setter Property="TextWrapping" Value="Wrap"/>
+                <Setter Property="VerticalAlignment" Value="Center"/>
+            </Style>
         </ResourceDictionary>
     </UserControl.Resources>
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
@@ -243,8 +260,15 @@
                         <Button x:Name="OpenStepButton" Content="去流程调试" Visibility="Collapsed" Click="OpenStep_Click" Style="{StaticResource InterpolationCompactToolbarButton}"/>
                         <Button x:Name="OpenTaskConfigButton" Content="去任务配置" Click="OpenTaskConfig_Click" Style="{StaticResource InterpolationCompactToolbarButton}" Margin="0"/>
                     </WrapPanel>
-                    <TextBlock x:Name="DetailText" Style="{StaticResource Hint}"/>
-                    <TextBlock x:Name="StatusText" Text="准备读取" TextWrapping="Wrap"/>
+                    <Border Style="{StaticResource InterpolationStatusCard}" Margin="0,10,0,0">
+                        <StackPanel>
+                            <DockPanel>
+                                <TextBlock Text="状态" Style="{StaticResource InterpolationStatusLabel}"/>
+                                <TextBlock x:Name="StatusText" Text="准备读取" Style="{StaticResource InterpolationStatusValue}"/>
+                            </DockPanel>
+                            <TextBlock x:Name="DetailText" Style="{StaticResource Hint}" Margin="0,8,0,0"/>
+                        </StackPanel>
+                    </Border>
                 </StackPanel>
             </Border>
         </Grid>
