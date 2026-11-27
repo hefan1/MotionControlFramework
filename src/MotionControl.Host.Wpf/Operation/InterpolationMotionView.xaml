@@ -1,147 +1,21 @@
 <UserControl x:Class="MotionControl.Host.Wpf.Operation.InterpolationMotionView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             Background="{DynamicResource InterpolationView.PageBackgroundBrush}">
+             Background="{DynamicResource OperatorPage.PageBackgroundBrush}">
     <UserControl.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
-                <ResourceDictionary Source="/MotionControl.Framework.Wpf;component/Styles/PrototypeStyles.xaml"/>
+                <ResourceDictionary Source="/MotionControl.Framework.Wpf;component/Styles/OperatorPageStyles.xaml"/>
             </ResourceDictionary.MergedDictionaries>
 
-            <SolidColorBrush x:Key="InterpolationView.PageBackgroundBrush" Color="#F3F6FA"/>
-            <SolidColorBrush x:Key="InterpolationView.HintBackgroundBrush" Color="#F5F8FC"/>
-            <SolidColorBrush x:Key="InterpolationView.HintTextBrush" Color="#516579"/>
-            <SolidColorBrush x:Key="InterpolationView.PrimaryBrush" Color="#2375D1"/>
-            <SolidColorBrush x:Key="InterpolationView.ExpanderBackgroundBrush" Color="#F8FAFC"/>
-            <SolidColorBrush x:Key="InterpolationView.ExpanderBorderBrush" Color="#D9E4EE"/>
-            <SolidColorBrush x:Key="InterpolationView.WarningBackgroundBrush" Color="#FFF3F3"/>
-            <SolidColorBrush x:Key="InterpolationView.WarningTextBrush" Color="#8A1F1F"/>
-            <Style x:Key="SectionHeading" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
-                <Setter Property="FontWeight" Value="SemiBold"/>
-                <Setter Property="FontSize" Value="14"/>
-                <Setter Property="Margin" Value="0,0,0,8"/>
-            </Style>
-            <Style x:Key="Hint" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
-                <Setter Property="Background" Value="{StaticResource InterpolationView.HintBackgroundBrush}"/>
-                <Setter Property="Foreground" Value="{StaticResource InterpolationView.HintTextBrush}"/>
-                <Setter Property="Padding" Value="10,8"/>
-                <Setter Property="Margin" Value="0,8"/>
-                <Setter Property="TextWrapping" Value="Wrap"/>
-            </Style>
-
-            <Style x:Key="InterpolationCommandHintStyle" TargetType="TextBlock" BasedOn="{StaticResource Hint}">
+            <Style x:Key="InterpolationCommandHintStyle" TargetType="TextBlock" BasedOn="{StaticResource OperatorPage.Hint}">
                 <Style.Triggers>
                     <DataTrigger Binding="{Binding IsEnabled, ElementName=StartInterpolationButton}" Value="False">
-                        <Setter Property="Background" Value="{StaticResource InterpolationView.WarningBackgroundBrush}"/>
-                        <Setter Property="Foreground" Value="{StaticResource InterpolationView.WarningTextBrush}"/>
+                        <Setter Property="Background" Value="{StaticResource OperatorPage.WarningBackgroundBrush}"/>
+                        <Setter Property="Foreground" Value="{StaticResource OperatorPage.WarningTextBrush}"/>
                         <Setter Property="FontWeight" Value="SemiBold"/>
                     </DataTrigger>
                 </Style.Triggers>
-            </Style>
-
-            <Style x:Key="SubHeading" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
-                <Setter Property="FontWeight" Value="SemiBold"/>
-                <Setter Property="Margin" Value="0,10,0,5"/>
-            </Style>
-
-            <Style x:Key="InterpolationInfoExpander" TargetType="Expander" BasedOn="{StaticResource {x:Type Expander}}">
-                <Setter Property="Background" Value="{StaticResource InterpolationView.ExpanderBackgroundBrush}"/>
-                <Setter Property="BorderBrush" Value="{StaticResource InterpolationView.ExpanderBorderBrush}"/>
-                <Setter Property="BorderThickness" Value="1"/>
-            </Style>
-
-            <Style x:Key="InterpolationPrimaryActionButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-                <Setter Property="Background" Value="{StaticResource InterpolationView.PrimaryBrush}"/>
-                <Setter Property="Foreground" Value="White"/>
-                <Setter Property="BorderBrush" Value="{StaticResource InterpolationView.PrimaryBrush}"/>
-                <Setter Property="Padding" Value="12,6"/>
-            </Style>
-
-            <Style x:Key="InterpolationTable" TargetType="DataGrid" BasedOn="{StaticResource {x:Type DataGrid}}">
-                <Setter Property="BorderThickness" Value="0"/>
-                <Setter Property="RowHeight" Value="44"/>
-                <Setter Property="VerticalScrollBarVisibility" Value="Auto"/>
-                <Setter Property="HorizontalScrollBarVisibility" Value="Disabled"/>
-            </Style>
-
-            <Style x:Key="InterpolationToolbar" TargetType="Border">
-                <Setter Property="Background" Value="{StaticResource InterpolationView.ExpanderBackgroundBrush}"/>
-                <Setter Property="BorderBrush" Value="{StaticResource InterpolationView.ExpanderBorderBrush}"/>
-                <Setter Property="BorderThickness" Value="1"/>
-                <Setter Property="CornerRadius" Value="4"/>
-                <Setter Property="Padding" Value="8,7"/>
-            </Style>
-
-            <Style x:Key="InterpolationToolbarButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-                <Setter Property="Margin" Value="0,0,6,6"/>
-                <Setter Property="MinWidth" Value="76"/>
-            </Style>
-
-            <Style x:Key="InterpolationPreviewCard" TargetType="Border">
-                <Setter Property="Background" Value="{StaticResource InterpolationView.ExpanderBackgroundBrush}"/>
-                <Setter Property="BorderBrush" Value="{StaticResource InterpolationView.ExpanderBorderBrush}"/>
-                <Setter Property="BorderThickness" Value="1"/>
-                <Setter Property="CornerRadius" Value="4"/>
-                <Setter Property="Padding" Value="10"/>
-            </Style>
-
-            <Style x:Key="InterpolationPreviewPrimaryButton" TargetType="Button" BasedOn="{StaticResource InterpolationPrimaryActionButton}">
-                <Setter Property="Margin" Value="0,0,6,0"/>
-            </Style>
-
-            <Style x:Key="InterpolationCompactToolbarButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-                <Setter Property="Margin" Value="0,0,6,0"/>
-                <Setter Property="MinWidth" Value="92"/>
-            </Style>
-
-            <Style x:Key="InterpolationStatusCard" TargetType="Border" BasedOn="{StaticResource InterpolationPreviewCard}">
-                <Setter Property="Padding" Value="10,8"/>
-            </Style>
-
-            <Style x:Key="InterpolationStatusLabel" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
-                <Setter Property="FontSize" Value="12"/>
-                <Setter Property="Foreground" Value="{StaticResource InterpolationView.HintTextBrush}"/>
-                <Setter Property="Margin" Value="0,0,6,0"/>
-                <Setter Property="VerticalAlignment" Value="Center"/>
-            </Style>
-
-            <Style x:Key="InterpolationStatusValue" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
-                <Setter Property="FontWeight" Value="SemiBold"/>
-                <Setter Property="TextWrapping" Value="Wrap"/>
-                <Setter Property="VerticalAlignment" Value="Center"/>
-            </Style>
-
-            <Style x:Key="InterpolationFormField" TargetType="StackPanel">
-                <Setter Property="Margin" Value="0,3,0,9"/>
-            </Style>
-
-            <Style x:Key="InterpolationFormLabel" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
-                <Setter Property="FontSize" Value="12"/>
-                <Setter Property="Foreground" Value="{StaticResource InterpolationView.HintTextBrush}"/>
-                <Setter Property="Margin" Value="0,0,0,3"/>
-            </Style>
-
-            <Style x:Key="InterpolationFormComboBox" TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
-                <Setter Property="MinWidth" Value="180"/>
-            </Style>
-
-            <Style x:Key="InterpolationParamField" TargetType="StackPanel">
-                <Setter Property="Width" Value="150"/>
-                <Setter Property="Margin" Value="0,0,10,0"/>
-            </Style>
-
-            <Style x:Key="InterpolationParamTextBox" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
-                <Setter Property="AutomationProperties.Name" Value="参数输入"/>
-            </Style>
-
-            <Style x:Key="InterpolationEventField" TargetType="StackPanel">
-                <Setter Property="Width" Value="150"/>
-                <Setter Property="Margin" Value="0,0,10,0"/>
-            </Style>
-
-            <Style x:Key="InterpolationEventStateField" TargetType="StackPanel">
-                <Setter Property="Width" Value="110"/>
-                <Setter Property="Margin" Value="0,0,10,0"/>
             </Style>
         </ResourceDictionary>
     </UserControl.Resources>
@@ -154,7 +28,7 @@
             </Grid.ColumnDefinitions>
             <Border Style="{StaticResource 内容边框}" Padding="12" VerticalAlignment="Top">
                 <StackPanel>
-                    <TextBlock Text="插补运动" Style="{StaticResource SectionHeading}"/>
+                    <TextBlock Text="插补运动" Style="{StaticResource OperatorPage.SectionHeading}"/>
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition/><ColumnDefinition Width="12"/><ColumnDefinition/>
@@ -162,47 +36,47 @@
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
                         </Grid.RowDefinitions>
-                        <StackPanel Style="{StaticResource InterpolationFormField}">
-                            <TextBlock Text="轴组" Style="{StaticResource InterpolationFormLabel}"/>
+                        <StackPanel Style="{StaticResource OperatorPage.FormField}">
+                            <TextBlock Text="轴组" Style="{StaticResource OperatorPage.FormLabel}"/>
                             <ComboBox x:Name="GroupSelector" DisplayMemberPath="DisplayName" AutomationProperties.Name="轴组"
-                                      Style="{StaticResource InterpolationFormComboBox}"
+                                      Style="{StaticResource OperatorPage.FormComboBox}"
                                       SelectionChanged="GroupSelector_SelectionChanged"/>
                         </StackPanel>
-                        <StackPanel Grid.Column="2" Style="{StaticResource InterpolationFormField}">
-                            <TextBlock Text="运动类型" Style="{StaticResource InterpolationFormLabel}"/>
+                        <StackPanel Grid.Column="2" Style="{StaticResource OperatorPage.FormField}">
+                            <TextBlock Text="运动类型" Style="{StaticResource OperatorPage.FormLabel}"/>
                             <ComboBox x:Name="KindSelector" SelectedIndex="0" AutomationProperties.Name="运动类型"
-                                      Style="{StaticResource InterpolationFormComboBox}"
+                                      Style="{StaticResource OperatorPage.FormComboBox}"
                                       SelectionChanged="InterpolationKind_Changed">
                                 <ComboBoxItem Content="直线"/><ComboBoxItem Content="圆弧"/><ComboBoxItem Content="空移"/>
                             </ComboBox>
                         </StackPanel>
-                        <StackPanel Grid.Row="1" Style="{StaticResource InterpolationFormField}">
-                            <TextBlock Text="坐标模式" Style="{StaticResource InterpolationFormLabel}"/>
-                            <ComboBox x:Name="CoordinateModeSelector" SelectedIndex="0" AutomationProperties.Name="坐标模式" SelectionChanged="CoordinateMode_Changed" Style="{StaticResource InterpolationFormComboBox}">
+                        <StackPanel Grid.Row="1" Style="{StaticResource OperatorPage.FormField}">
+                            <TextBlock Text="坐标模式" Style="{StaticResource OperatorPage.FormLabel}"/>
+                            <ComboBox x:Name="CoordinateModeSelector" SelectedIndex="0" AutomationProperties.Name="坐标模式" SelectionChanged="CoordinateMode_Changed" Style="{StaticResource OperatorPage.FormComboBox}">
                                 <ComboBoxItem Content="绝对坐标"/><ComboBoxItem Content="相对位移"/>
                             </ComboBox>
                         </StackPanel>
-                        <StackPanel x:Name="CircleDirection" Grid.Row="1" Grid.Column="2" Visibility="Collapsed" Style="{StaticResource InterpolationFormField}">
-                            <TextBlock Text="圆弧方向" Style="{StaticResource InterpolationFormLabel}"/>
+                        <StackPanel x:Name="CircleDirection" Grid.Row="1" Grid.Column="2" Visibility="Collapsed" Style="{StaticResource OperatorPage.FormField}">
+                            <TextBlock Text="圆弧方向" Style="{StaticResource OperatorPage.FormLabel}"/>
                             <ComboBox x:Name="DirectionSelector" SelectedIndex="0" AutomationProperties.Name="圆弧方向"
-                                      Style="{StaticResource InterpolationFormComboBox}"
+                                      Style="{StaticResource OperatorPage.FormComboBox}"
                                       SelectionChanged="Direction_Changed">
                                 <ComboBoxItem Content="顺时针"/><ComboBoxItem Content="逆时针"/>
                             </ComboBox>
                         </StackPanel>
                     </Grid>
-                    <Expander Header="运动参数" IsExpanded="False" Margin="0,3,0,8" Style="{StaticResource InterpolationInfoExpander}">
+                    <Expander Header="运动参数" IsExpanded="False" Margin="0,3,0,8" Style="{StaticResource OperatorPage.InfoExpander}">
                         <StackPanel>
-                            <TextBlock Text="参数暂不参与预演。" Style="{StaticResource Hint}" Margin="0,0,0,8"/>
+                            <TextBlock Text="参数暂不参与预演。" Style="{StaticResource OperatorPage.Hint}" Margin="0,0,0,8"/>
                             <WrapPanel>
-                                <StackPanel x:Name="SpeedField" Style="{StaticResource InterpolationParamField}"><TextBlock Text="路径速度 (mm/s)" Style="{StaticResource InterpolationFormLabel}"/><TextBox x:Name="PathSpeed" AutomationProperties.Name="路径速度" Style="{StaticResource InterpolationParamTextBox}"/></StackPanel>
-                                <StackPanel x:Name="AccelerationField" Style="{StaticResource InterpolationParamField}"><TextBlock Text="加速度 (mm/s²)" Style="{StaticResource InterpolationFormLabel}"/><TextBox x:Name="PathAcceleration" AutomationProperties.Name="加速度" Style="{StaticResource InterpolationParamTextBox}"/></StackPanel>
-                                <StackPanel x:Name="DecelerationField" Width="150"><TextBlock Text="减速度 (mm/s²)" Style="{StaticResource InterpolationFormLabel}"/><TextBox x:Name="PathDeceleration" AutomationProperties.Name="减速度" Style="{StaticResource InterpolationParamTextBox}"/></StackPanel>
+                                <StackPanel x:Name="SpeedField" Style="{StaticResource OperatorPage.ParamField}"><TextBlock Text="路径速度 (mm/s)" Style="{StaticResource OperatorPage.FormLabel}"/><TextBox x:Name="PathSpeed" AutomationProperties.Name="路径速度"/></StackPanel>
+                                <StackPanel x:Name="AccelerationField" Style="{StaticResource OperatorPage.ParamField}"><TextBlock Text="加速度 (mm/s²)" Style="{StaticResource OperatorPage.FormLabel}"/><TextBox x:Name="PathAcceleration" AutomationProperties.Name="加速度"/></StackPanel>
+                                <StackPanel x:Name="DecelerationField" Width="150"><TextBlock Text="减速度 (mm/s²)" Style="{StaticResource OperatorPage.FormLabel}"/><TextBox x:Name="PathDeceleration" AutomationProperties.Name="减速度"/></StackPanel>
                             </WrapPanel>
                         </StackPanel>
                     </Expander>
                     <DataGrid x:Name="AxesGrid" AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False"
-                              HeadersVisibility="Column" MinHeight="50" MaxHeight="380" Style="{StaticResource InterpolationTable}">
+                              HeadersVisibility="Column" MinHeight="50" MaxHeight="380" Style="{StaticResource OperatorPage.Table}">
                         <DataGrid.Columns>
                             <DataGridCheckBoxColumn x:Name="SelectionColumn" Header="选择" Width="47"
                                                     Binding="{Binding Selected, UpdateSourceTrigger=PropertyChanged}"/>
@@ -221,20 +95,20 @@
                             </DataGridTemplateColumn>
                         </DataGrid.Columns>
                     </DataGrid>
-                    <Expander Header="段内输出事件" Margin="0,10,0,0" IsExpanded="False" Style="{StaticResource InterpolationInfoExpander}">
+                    <Expander Header="段内输出事件" Margin="0,10,0,0" IsExpanded="False" Style="{StaticResource OperatorPage.InfoExpander}">
                         <StackPanel>
-                            <TextBlock Text="未选择表示无事件；ON/OFF 为逻辑值。添加或修改轨迹段后生效；空移不会自动切换输出。" Style="{StaticResource Hint}"/>
+                            <TextBlock Text="未选择表示无事件；ON/OFF 为逻辑值。添加或修改轨迹段后生效；空移不会自动切换输出。" Style="{StaticResource OperatorPage.Hint}"/>
                             <WrapPanel>
-                                <StackPanel Style="{StaticResource InterpolationEventField}"><TextBlock Text="段起点输出" Style="{StaticResource InterpolationFormLabel}"/><ComboBox x:Name="StartOutputSelector" AutomationProperties.Name="段起点输出"/></StackPanel>
-                                <StackPanel Style="{StaticResource InterpolationEventStateField}"><TextBlock Text="起点状态" Style="{StaticResource InterpolationFormLabel}"/><ComboBox x:Name="StartOutputStateSelector" SelectedIndex="0"><ComboBoxItem Content="ON"/><ComboBoxItem Content="OFF"/></ComboBox></StackPanel>
-                                <StackPanel Style="{StaticResource InterpolationEventField}"><TextBlock Text="段终点输出" Style="{StaticResource InterpolationFormLabel}"/><ComboBox x:Name="EndOutputSelector" AutomationProperties.Name="段终点输出"/></StackPanel>
-                                <StackPanel Width="110"><TextBlock Text="终点状态" Style="{StaticResource InterpolationFormLabel}"/><ComboBox x:Name="EndOutputStateSelector" SelectedIndex="1"><ComboBoxItem Content="ON"/><ComboBoxItem Content="OFF"/></ComboBox></StackPanel>
+                                <StackPanel Style="{StaticResource OperatorPage.EventField}"><TextBlock Text="段起点输出" Style="{StaticResource OperatorPage.FormLabel}"/><ComboBox x:Name="StartOutputSelector" AutomationProperties.Name="段起点输出"/></StackPanel>
+                                <StackPanel Style="{StaticResource OperatorPage.EventStateField}"><TextBlock Text="起点状态" Style="{StaticResource OperatorPage.FormLabel}"/><ComboBox x:Name="StartOutputStateSelector" SelectedIndex="0"><ComboBoxItem Content="ON"/><ComboBoxItem Content="OFF"/></ComboBox></StackPanel>
+                                <StackPanel Style="{StaticResource OperatorPage.EventField}"><TextBlock Text="段终点输出" Style="{StaticResource OperatorPage.FormLabel}"/><ComboBox x:Name="EndOutputSelector" AutomationProperties.Name="段终点输出"/></StackPanel>
+                                <StackPanel Width="110"><TextBlock Text="终点状态" Style="{StaticResource OperatorPage.FormLabel}"/><ComboBox x:Name="EndOutputStateSelector" SelectedIndex="1"><ComboBoxItem Content="ON"/><ComboBoxItem Content="OFF"/></ComboBox></StackPanel>
                             </WrapPanel>
-                            <TextBlock x:Name="OutputOptionsStatus" TextWrapping="Wrap" Style="{StaticResource Hint}" Margin="0,8,0,0"/>
+                            <TextBlock x:Name="OutputOptionsStatus" TextWrapping="Wrap" Style="{StaticResource OperatorPage.Hint}" Margin="0,8,0,0"/>
                         </StackPanel>
                     </Expander>
-                    <TextBlock Text="轨迹段" Style="{StaticResource SectionHeading}" Margin="0,12,0,8"/>
-                    <DataGrid x:Name="SegmentsGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" SelectionMode="Single" MinHeight="65" MaxHeight="180" SelectionChanged="SegmentsGrid_SelectionChanged" Style="{StaticResource InterpolationTable}">
+                    <TextBlock Text="轨迹段" Style="{StaticResource OperatorPage.SectionHeading}" Margin="0,12,0,8"/>
+                    <DataGrid x:Name="SegmentsGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" SelectionMode="Single" MinHeight="65" MaxHeight="180" SelectionChanged="SegmentsGrid_SelectionChanged" Style="{StaticResource OperatorPage.Table}">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="段" Binding="{Binding Number}" Width="35"/>
                             <DataGridTextColumn Header="类型" Binding="{Binding KindText}" Width="*"/>
@@ -245,64 +119,64 @@
                             <DataGridTextColumn Header="输出事件" Binding="{Binding EventText}" Width="2*"/>
                         </DataGrid.Columns>
                     </DataGrid>
-                    <Border Style="{StaticResource InterpolationToolbar}" Margin="0,8,0,0">
+                    <Border Style="{StaticResource OperatorPage.Toolbar}" Margin="0,8,0,0">
                         <WrapPanel>
-                            <Button x:Name="AddSegmentButton" Content="添加段" Click="AddSegment_Click" Style="{StaticResource InterpolationToolbarButton}"/>
-                            <Button x:Name="UpdateSegmentButton" Content="修改选中段" Click="UpdateSegment_Click" Style="{StaticResource InterpolationToolbarButton}"/>
-                            <Button x:Name="MoveSegmentUpButton" Content="上移" Click="MoveSegmentUp_Click" Style="{StaticResource InterpolationToolbarButton}"/>
-                            <Button x:Name="MoveSegmentDownButton" Content="下移" Click="MoveSegmentDown_Click" Style="{StaticResource InterpolationToolbarButton}"/>
-                            <Button x:Name="CopySegmentButton" Content="复制段" Click="CopySegment_Click" Style="{StaticResource InterpolationToolbarButton}"/>
-                            <Button x:Name="DeleteSegmentButton" Content="删除" Click="DeleteSegment_Click" Style="{StaticResource InterpolationToolbarButton}" Margin="0,0,0,6"/>
+                            <Button x:Name="AddSegmentButton" Content="添加段" Click="AddSegment_Click" Style="{StaticResource OperatorPage.ToolbarButton}"/>
+                            <Button x:Name="UpdateSegmentButton" Content="修改选中段" Click="UpdateSegment_Click" Style="{StaticResource OperatorPage.ToolbarButton}"/>
+                            <Button x:Name="MoveSegmentUpButton" Content="上移" Click="MoveSegmentUp_Click" Style="{StaticResource OperatorPage.ToolbarButton}"/>
+                            <Button x:Name="MoveSegmentDownButton" Content="下移" Click="MoveSegmentDown_Click" Style="{StaticResource OperatorPage.ToolbarButton}"/>
+                            <Button x:Name="CopySegmentButton" Content="复制段" Click="CopySegment_Click" Style="{StaticResource OperatorPage.ToolbarButton}"/>
+                            <Button x:Name="DeleteSegmentButton" Content="删除" Click="DeleteSegment_Click" Style="{StaticResource OperatorPage.ToolbarButton}" Margin="0,0,0,6"/>
                         </WrapPanel>
                     </Border>
-                    <TextBlock Text="相对坐标以本段起点为参照；轴表顺序决定圆弧方向。" Style="{StaticResource Hint}"/>
+                    <TextBlock Text="相对坐标以本段起点为参照；轴表顺序决定圆弧方向。" Style="{StaticResource OperatorPage.Hint}"/>
                 </StackPanel>
             </Border>
             <Border Grid.Column="2" Style="{StaticResource 内容边框}" Padding="12" VerticalAlignment="Top">
                 <StackPanel>
-                    <TextBlock Text="操作" Style="{StaticResource SectionHeading}"/>
+                    <TextBlock Text="操作" Style="{StaticResource OperatorPage.SectionHeading}"/>
                     <Button x:Name="StartInterpolationButton" Content="开始" HorizontalAlignment="Left"
-                            IsEnabled="False" ToolTipService.ShowOnDisabled="True" Click="StartInterpolation_Click" Style="{StaticResource InterpolationPrimaryActionButton}"/>
+                            IsEnabled="False" ToolTipService.ShowOnDisabled="True" Click="StartInterpolation_Click" Style="{StaticResource OperatorPage.PrimaryActionButton}"/>
                     <TextBlock x:Name="InterpolationCommandHint" Text="手动插补命令未接入。现场停止请使用顶栏“停止”。" Style="{StaticResource InterpolationCommandHintStyle}"/>
-                    <TextBlock Text="离线几何预演" Style="{StaticResource SectionHeading}"/>
-                    <Border Style="{StaticResource InterpolationPreviewCard}" Margin="0,0,0,8">
+                    <TextBlock Text="离线几何预演" Style="{StaticResource OperatorPage.SectionHeading}"/>
+                    <Border Style="{StaticResource OperatorPage.Card}" Margin="0,0,0,8">
                         <StackPanel>
-                            <TextBlock x:Name="TrialStatusText" Style="{StaticResource Hint}" Text="请选择两根轴并填写终点。" Margin="0,0,0,8"/>
+                            <TextBlock x:Name="TrialStatusText" Style="{StaticResource OperatorPage.Hint}" Text="请选择两根轴并填写终点。" Margin="0,0,0,8"/>
                             <Viewbox HorizontalAlignment="Left" Stretch="Uniform" MaxHeight="190">
-                                <Canvas x:Name="TrialCanvas" Width="240" Height="160" Background="{StaticResource InterpolationView.HintBackgroundBrush}" ClipToBounds="True"/>
+                                <Canvas x:Name="TrialCanvas" Width="240" Height="160" Background="{StaticResource OperatorPage.HintBackgroundBrush}" ClipToBounds="True"/>
                             </Viewbox>
-                            <TextBlock Text="实线 加工　虚线 空移" Foreground="{StaticResource InterpolationView.HintTextBrush}" Margin="0,6,0,6"/>
+                            <TextBlock Text="实线 加工　虚线 空移" Foreground="{StaticResource OperatorPage.HintTextBrush}" Margin="0,6,0,6"/>
                             <WrapPanel>
-                                <Button x:Name="StartTrialButton" Content="试走轨迹" Click="StartTrial_Click" Style="{StaticResource InterpolationPreviewPrimaryButton}"/>
+                                <Button x:Name="StartTrialButton" Content="试走轨迹" Click="StartTrial_Click" Style="{StaticResource OperatorPage.CardPrimaryButton}"/>
                                 <Button x:Name="StopTrialButton" Content="停止预演" Click="StopTrial_Click" Margin="0"/>
                             </WrapPanel>
-                            <TextBlock Text="预演显示轨迹和输出时刻，不写设备 IO。" Style="{StaticResource Hint}" Margin="0,8,0,0"/>
+                            <TextBlock Text="预演显示轨迹和输出时刻，不写设备 IO。" Style="{StaticResource OperatorPage.Hint}" Margin="0,8,0,0"/>
                         </StackPanel>
                     </Border>
-                    <TextBlock Text="输出事件记录" Style="{StaticResource SubHeading}"/>
-                    <Border Style="{StaticResource InterpolationPreviewCard}" Margin="0,0,0,8">
+                    <TextBlock Text="输出事件记录" Style="{StaticResource OperatorPage.SubHeading}"/>
+                    <Border Style="{StaticResource OperatorPage.Card}" Margin="0,0,0,8">
                         <ScrollViewer MaxHeight="120" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                             <TextBlock x:Name="OutputEventLog" Text="尚未预演输出事件。" TextWrapping="Wrap"/>
                         </ScrollViewer>
                     </Border>
-                    <TextBlock Text="示教" Style="{StaticResource SectionHeading}"/>
+                    <TextBlock Text="示教" Style="{StaticResource OperatorPage.SectionHeading}"/>
                     <WrapPanel>
-                        <Button x:Name="RefreshFeedbackButton" Content="读取当前位置" Click="RefreshFeedback_Click" Style="{StaticResource InterpolationCompactToolbarButton}"/>
-                        <Button x:Name="CopyTargetButton" Content="当前位置 → 终点" Click="CopyTarget_Click" Style="{StaticResource InterpolationCompactToolbarButton}"/>
-                        <Button x:Name="CopyCenterButton" Content="当前位置 → 圆心" Visibility="Collapsed" Click="CopyCenter_Click" Style="{StaticResource InterpolationCompactToolbarButton}" Margin="0"/>
+                        <Button x:Name="RefreshFeedbackButton" Content="读取当前位置" Click="RefreshFeedback_Click" Style="{StaticResource OperatorPage.CompactToolbarButton}"/>
+                        <Button x:Name="CopyTargetButton" Content="当前位置 → 终点" Click="CopyTarget_Click" Style="{StaticResource OperatorPage.CompactToolbarButton}"/>
+                        <Button x:Name="CopyCenterButton" Content="当前位置 → 圆心" Visibility="Collapsed" Click="CopyCenter_Click" Style="{StaticResource OperatorPage.CompactToolbarButton}" Margin="0"/>
                     </WrapPanel>
-                    <TextBlock Text="任务入口" Style="{StaticResource SubHeading}"/>
+                    <TextBlock Text="任务入口" Style="{StaticResource OperatorPage.SubHeading}"/>
                     <WrapPanel>
-                        <Button x:Name="OpenStepButton" Content="去流程调试" Visibility="Collapsed" Click="OpenStep_Click" Style="{StaticResource InterpolationCompactToolbarButton}"/>
-                        <Button x:Name="OpenTaskConfigButton" Content="去任务配置" Click="OpenTaskConfig_Click" Style="{StaticResource InterpolationCompactToolbarButton}" Margin="0"/>
+                        <Button x:Name="OpenStepButton" Content="去流程调试" Visibility="Collapsed" Click="OpenStep_Click" Style="{StaticResource OperatorPage.CompactToolbarButton}"/>
+                        <Button x:Name="OpenTaskConfigButton" Content="去任务配置" Click="OpenTaskConfig_Click" Style="{StaticResource OperatorPage.CompactToolbarButton}" Margin="0"/>
                     </WrapPanel>
-                    <Border Style="{StaticResource InterpolationStatusCard}" Margin="0,10,0,0">
+                    <Border Style="{StaticResource OperatorPage.StatusCard}" Margin="0,10,0,0">
                         <StackPanel>
                             <DockPanel>
-                                <TextBlock Text="状态" Style="{StaticResource InterpolationStatusLabel}"/>
-                                <TextBlock x:Name="StatusText" Text="准备读取" Style="{StaticResource InterpolationStatusValue}"/>
+                                <TextBlock Text="状态" Style="{StaticResource OperatorPage.StatusLabel}"/>
+                                <TextBlock x:Name="StatusText" Text="准备读取" Style="{StaticResource OperatorPage.StatusValue}"/>
                             </DockPanel>
-                            <TextBlock x:Name="DetailText" Style="{StaticResource Hint}" Margin="0,8,0,0"/>
+                            <TextBlock x:Name="DetailText" Style="{StaticResource OperatorPage.Hint}" Margin="0,8,0,0"/>
                         </StackPanel>
                     </Border>
                 </StackPanel>

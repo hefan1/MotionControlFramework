@@ -1,0 +1,142 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!--
+    操作页通用样式：用于逐页对齐浏览器原型时复用“卡片/提示块/工具栏/主按钮/表单字段”等视觉规范。
+    目标是减少页面内联样式与重复资源，方便初级工程师维护。
+  -->
+  <ResourceDictionary.MergedDictionaries>
+    <ResourceDictionary Source="PrototypeStyles.xaml"/>
+  </ResourceDictionary.MergedDictionaries>
+
+  <!-- Common brushes -->
+  <SolidColorBrush x:Key="OperatorPage.PageBackgroundBrush" Color="#F3F6FA"/>
+  <SolidColorBrush x:Key="OperatorPage.PrimaryBrush" Color="#2375D1"/>
+
+  <SolidColorBrush x:Key="OperatorPage.HintBackgroundBrush" Color="#F5F8FC"/>
+  <SolidColorBrush x:Key="OperatorPage.HintTextBrush" Color="#516579"/>
+
+  <SolidColorBrush x:Key="OperatorPage.CardBackgroundBrush" Color="#F8FAFC"/>
+  <SolidColorBrush x:Key="OperatorPage.CardBorderBrush" Color="#D9E4EE"/>
+
+  <SolidColorBrush x:Key="OperatorPage.WarningBackgroundBrush" Color="#FFF3F3"/>
+  <SolidColorBrush x:Key="OperatorPage.WarningTextBrush" Color="#8A1F1F"/>
+
+  <!-- Headings & hint blocks -->
+  <Style x:Key="OperatorPage.SectionHeading" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+    <Setter Property="FontWeight" Value="SemiBold"/>
+    <Setter Property="FontSize" Value="14"/>
+    <Setter Property="Margin" Value="0,0,0,8"/>
+  </Style>
+
+  <Style x:Key="OperatorPage.SubHeading" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+    <Setter Property="FontWeight" Value="SemiBold"/>
+    <Setter Property="Margin" Value="0,10,0,5"/>
+  </Style>
+
+  <Style x:Key="OperatorPage.Hint" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+    <Setter Property="Background" Value="{StaticResource OperatorPage.HintBackgroundBrush}"/>
+    <Setter Property="Foreground" Value="{StaticResource OperatorPage.HintTextBrush}"/>
+    <Setter Property="Padding" Value="10,8"/>
+    <Setter Property="Margin" Value="0,8"/>
+    <Setter Property="TextWrapping" Value="Wrap"/>
+  </Style>
+
+  <!-- Buttons / expander -->
+  <Style x:Key="OperatorPage.PrimaryActionButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+    <Setter Property="Background" Value="{StaticResource OperatorPage.PrimaryBrush}"/>
+    <Setter Property="Foreground" Value="White"/>
+    <Setter Property="BorderBrush" Value="{StaticResource OperatorPage.PrimaryBrush}"/>
+    <Setter Property="Padding" Value="12,6"/>
+  </Style>
+
+  <Style x:Key="OperatorPage.InfoExpander" TargetType="Expander" BasedOn="{StaticResource {x:Type Expander}}">
+    <Setter Property="Background" Value="{StaticResource OperatorPage.CardBackgroundBrush}"/>
+    <Setter Property="BorderBrush" Value="{StaticResource OperatorPage.CardBorderBrush}"/>
+    <Setter Property="BorderThickness" Value="1"/>
+  </Style>
+
+  <!-- Table / toolbars / cards -->
+  <Style x:Key="OperatorPage.Table" TargetType="DataGrid" BasedOn="{StaticResource {x:Type DataGrid}}">
+    <Setter Property="BorderThickness" Value="0"/>
+    <Setter Property="RowHeight" Value="44"/>
+    <Setter Property="VerticalScrollBarVisibility" Value="Auto"/>
+    <Setter Property="HorizontalScrollBarVisibility" Value="Disabled"/>
+  </Style>
+
+  <Style x:Key="OperatorPage.Toolbar" TargetType="Border">
+    <Setter Property="Background" Value="{StaticResource OperatorPage.CardBackgroundBrush}"/>
+    <Setter Property="BorderBrush" Value="{StaticResource OperatorPage.CardBorderBrush}"/>
+    <Setter Property="BorderThickness" Value="1"/>
+    <Setter Property="CornerRadius" Value="4"/>
+    <Setter Property="Padding" Value="8,7"/>
+  </Style>
+
+  <Style x:Key="OperatorPage.ToolbarButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+    <Setter Property="Margin" Value="0,0,6,6"/>
+    <Setter Property="MinWidth" Value="76"/>
+  </Style>
+
+  <Style x:Key="OperatorPage.CompactToolbarButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+    <Setter Property="Margin" Value="0,0,6,0"/>
+    <Setter Property="MinWidth" Value="92"/>
+  </Style>
+
+  <Style x:Key="OperatorPage.Card" TargetType="Border">
+    <Setter Property="Background" Value="{StaticResource OperatorPage.CardBackgroundBrush}"/>
+    <Setter Property="BorderBrush" Value="{StaticResource OperatorPage.CardBorderBrush}"/>
+    <Setter Property="BorderThickness" Value="1"/>
+    <Setter Property="CornerRadius" Value="4"/>
+    <Setter Property="Padding" Value="10"/>
+  </Style>
+
+  <Style x:Key="OperatorPage.CardPrimaryButton" TargetType="Button" BasedOn="{StaticResource OperatorPage.PrimaryActionButton}">
+    <Setter Property="Margin" Value="0,0,6,0"/>
+  </Style>
+
+  <!-- Status card -->
+  <Style x:Key="OperatorPage.StatusCard" TargetType="Border" BasedOn="{StaticResource OperatorPage.Card}">
+    <Setter Property="Padding" Value="10,8"/>
+  </Style>
+
+  <Style x:Key="OperatorPage.StatusLabel" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+    <Setter Property="FontSize" Value="12"/>
+    <Setter Property="Foreground" Value="{StaticResource OperatorPage.HintTextBrush}"/>
+    <Setter Property="Margin" Value="0,0,6,0"/>
+    <Setter Property="VerticalAlignment" Value="Center"/>
+  </Style>
+
+  <Style x:Key="OperatorPage.StatusValue" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+    <Setter Property="FontWeight" Value="SemiBold"/>
+    <Setter Property="TextWrapping" Value="Wrap"/>
+    <Setter Property="VerticalAlignment" Value="Center"/>
+  </Style>
+
+  <!-- Form styles -->
+  <Style x:Key="OperatorPage.FormField" TargetType="StackPanel">
+    <Setter Property="Margin" Value="0,3,0,9"/>
+  </Style>
+
+  <Style x:Key="OperatorPage.FormLabel" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+    <Setter Property="FontSize" Value="12"/>
+    <Setter Property="Foreground" Value="{StaticResource OperatorPage.HintTextBrush}"/>
+    <Setter Property="Margin" Value="0,0,0,3"/>
+  </Style>
+
+  <Style x:Key="OperatorPage.FormComboBox" TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
+    <Setter Property="MinWidth" Value="180"/>
+  </Style>
+
+  <Style x:Key="OperatorPage.ParamField" TargetType="StackPanel">
+    <Setter Property="Width" Value="150"/>
+    <Setter Property="Margin" Value="0,0,10,0"/>
+  </Style>
+
+  <Style x:Key="OperatorPage.EventField" TargetType="StackPanel">
+    <Setter Property="Width" Value="150"/>
+    <Setter Property="Margin" Value="0,0,10,0"/>
+  </Style>
+
+  <Style x:Key="OperatorPage.EventStateField" TargetType="StackPanel">
+    <Setter Property="Width" Value="110"/>
+    <Setter Property="Margin" Value="0,0,10,0"/>
+  </Style>
+</ResourceDictionary>
