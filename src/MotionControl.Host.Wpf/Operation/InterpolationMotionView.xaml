@@ -110,6 +110,20 @@
                 <Setter Property="TextWrapping" Value="Wrap"/>
                 <Setter Property="VerticalAlignment" Value="Center"/>
             </Style>
+
+            <Style x:Key="InterpolationFormField" TargetType="StackPanel">
+                <Setter Property="Margin" Value="0,3,0,9"/>
+            </Style>
+
+            <Style x:Key="InterpolationFormLabel" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+                <Setter Property="FontSize" Value="12"/>
+                <Setter Property="Foreground" Value="{StaticResource InterpolationView.HintTextBrush}"/>
+                <Setter Property="Margin" Value="0,0,0,3"/>
+            </Style>
+
+            <Style x:Key="InterpolationFormComboBox" TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
+                <Setter Property="MinWidth" Value="180"/>
+            </Style>
         </ResourceDictionary>
     </UserControl.Resources>
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
@@ -129,27 +143,30 @@
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
                         </Grid.RowDefinitions>
-                        <StackPanel Margin="0,3,0,7">
-                            <TextBlock Text="轴组"/>
+                        <StackPanel Style="{StaticResource InterpolationFormField}">
+                            <TextBlock Text="轴组" Style="{StaticResource InterpolationFormLabel}"/>
                             <ComboBox x:Name="GroupSelector" DisplayMemberPath="DisplayName" AutomationProperties.Name="轴组"
+                                      Style="{StaticResource InterpolationFormComboBox}"
                                       SelectionChanged="GroupSelector_SelectionChanged"/>
                         </StackPanel>
-                        <StackPanel Grid.Column="2" Margin="0,3,0,7">
-                            <TextBlock Text="运动类型"/>
+                        <StackPanel Grid.Column="2" Style="{StaticResource InterpolationFormField}">
+                            <TextBlock Text="运动类型" Style="{StaticResource InterpolationFormLabel}"/>
                             <ComboBox x:Name="KindSelector" SelectedIndex="0" AutomationProperties.Name="运动类型"
+                                      Style="{StaticResource InterpolationFormComboBox}"
                                       SelectionChanged="InterpolationKind_Changed">
                                 <ComboBoxItem Content="直线"/><ComboBoxItem Content="圆弧"/><ComboBoxItem Content="空移"/>
                             </ComboBox>
                         </StackPanel>
-                        <StackPanel Grid.Row="1" Margin="0,3,0,7">
-                            <TextBlock Text="坐标模式"/>
-                            <ComboBox x:Name="CoordinateModeSelector" SelectedIndex="0" AutomationProperties.Name="坐标模式" SelectionChanged="CoordinateMode_Changed">
+                        <StackPanel Grid.Row="1" Style="{StaticResource InterpolationFormField}">
+                            <TextBlock Text="坐标模式" Style="{StaticResource InterpolationFormLabel}"/>
+                            <ComboBox x:Name="CoordinateModeSelector" SelectedIndex="0" AutomationProperties.Name="坐标模式" SelectionChanged="CoordinateMode_Changed" Style="{StaticResource InterpolationFormComboBox}">
                                 <ComboBoxItem Content="绝对坐标"/><ComboBoxItem Content="相对位移"/>
                             </ComboBox>
                         </StackPanel>
-                        <StackPanel x:Name="CircleDirection" Grid.Row="1" Grid.Column="2" Visibility="Collapsed" Margin="0,3,0,7">
-                            <TextBlock Text="圆弧方向"/>
+                        <StackPanel x:Name="CircleDirection" Grid.Row="1" Grid.Column="2" Visibility="Collapsed" Style="{StaticResource InterpolationFormField}">
+                            <TextBlock Text="圆弧方向" Style="{StaticResource InterpolationFormLabel}"/>
                             <ComboBox x:Name="DirectionSelector" SelectedIndex="0" AutomationProperties.Name="圆弧方向"
+                                      Style="{StaticResource InterpolationFormComboBox}"
                                       SelectionChanged="Direction_Changed">
                                 <ComboBoxItem Content="顺时针"/><ComboBoxItem Content="逆时针"/>
                             </ComboBox>
