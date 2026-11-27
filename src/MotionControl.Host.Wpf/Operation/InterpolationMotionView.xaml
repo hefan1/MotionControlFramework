@@ -88,6 +88,11 @@
             <Style x:Key="InterpolationPreviewPrimaryButton" TargetType="Button" BasedOn="{StaticResource InterpolationPrimaryActionButton}">
                 <Setter Property="Margin" Value="0,0,6,0"/>
             </Style>
+
+            <Style x:Key="InterpolationCompactToolbarButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                <Setter Property="Margin" Value="0,0,6,0"/>
+                <Setter Property="MinWidth" Value="92"/>
+            </Style>
         </ResourceDictionary>
     </UserControl.Resources>
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
@@ -222,17 +227,21 @@
                         </StackPanel>
                     </Border>
                     <TextBlock Text="输出事件记录" Style="{StaticResource SubHeading}"/>
-                    <TextBlock x:Name="OutputEventLog" Text="尚未预演输出事件。" Style="{StaticResource Hint}"/>
+                    <Border Style="{StaticResource InterpolationPreviewCard}" Margin="0,0,0,8">
+                        <ScrollViewer MaxHeight="120" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                            <TextBlock x:Name="OutputEventLog" Text="尚未预演输出事件。" TextWrapping="Wrap"/>
+                        </ScrollViewer>
+                    </Border>
                     <TextBlock Text="示教" Style="{StaticResource SectionHeading}"/>
                     <WrapPanel>
-                        <Button x:Name="RefreshFeedbackButton" Content="读取当前位置" Click="RefreshFeedback_Click"/>
-                        <Button x:Name="CopyTargetButton" Content="当前位置 → 终点" Click="CopyTarget_Click"/>
-                        <Button x:Name="CopyCenterButton" Content="当前位置 → 圆心" Visibility="Collapsed" Click="CopyCenter_Click"/>
+                        <Button x:Name="RefreshFeedbackButton" Content="读取当前位置" Click="RefreshFeedback_Click" Style="{StaticResource InterpolationCompactToolbarButton}"/>
+                        <Button x:Name="CopyTargetButton" Content="当前位置 → 终点" Click="CopyTarget_Click" Style="{StaticResource InterpolationCompactToolbarButton}"/>
+                        <Button x:Name="CopyCenterButton" Content="当前位置 → 圆心" Visibility="Collapsed" Click="CopyCenter_Click" Style="{StaticResource InterpolationCompactToolbarButton}" Margin="0"/>
                     </WrapPanel>
                     <TextBlock Text="任务入口" Style="{StaticResource SubHeading}"/>
                     <WrapPanel>
-                        <Button x:Name="OpenStepButton" Content="去流程调试" Visibility="Collapsed" Click="OpenStep_Click"/>
-                        <Button x:Name="OpenTaskConfigButton" Content="去任务配置" Click="OpenTaskConfig_Click"/>
+                        <Button x:Name="OpenStepButton" Content="去流程调试" Visibility="Collapsed" Click="OpenStep_Click" Style="{StaticResource InterpolationCompactToolbarButton}"/>
+                        <Button x:Name="OpenTaskConfigButton" Content="去任务配置" Click="OpenTaskConfig_Click" Style="{StaticResource InterpolationCompactToolbarButton}" Margin="0"/>
                     </WrapPanel>
                     <TextBlock x:Name="DetailText" Style="{StaticResource Hint}"/>
                     <TextBlock x:Name="StatusText" Text="准备读取" TextWrapping="Wrap"/>
