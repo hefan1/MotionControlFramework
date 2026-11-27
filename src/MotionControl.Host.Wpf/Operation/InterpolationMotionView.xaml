@@ -63,6 +63,19 @@
                 <Setter Property="VerticalScrollBarVisibility" Value="Auto"/>
                 <Setter Property="HorizontalScrollBarVisibility" Value="Disabled"/>
             </Style>
+
+            <Style x:Key="InterpolationToolbar" TargetType="Border">
+                <Setter Property="Background" Value="{StaticResource InterpolationView.ExpanderBackgroundBrush}"/>
+                <Setter Property="BorderBrush" Value="{StaticResource InterpolationView.ExpanderBorderBrush}"/>
+                <Setter Property="BorderThickness" Value="1"/>
+                <Setter Property="CornerRadius" Value="4"/>
+                <Setter Property="Padding" Value="8,7"/>
+            </Style>
+
+            <Style x:Key="InterpolationToolbarButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                <Setter Property="Margin" Value="0,0,6,6"/>
+                <Setter Property="MinWidth" Value="76"/>
+            </Style>
         </ResourceDictionary>
     </UserControl.Resources>
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
@@ -162,14 +175,16 @@
                             <DataGridTextColumn Header="输出事件" Binding="{Binding EventText}" Width="2*"/>
                         </DataGrid.Columns>
                     </DataGrid>
-                    <WrapPanel Margin="0,8,0,0">
-                        <Button x:Name="AddSegmentButton" Content="添加段" Click="AddSegment_Click"/>
-                        <Button x:Name="UpdateSegmentButton" Content="修改选中段" Click="UpdateSegment_Click"/>
-                        <Button x:Name="MoveSegmentUpButton" Content="上移" Click="MoveSegmentUp_Click"/>
-                        <Button x:Name="MoveSegmentDownButton" Content="下移" Click="MoveSegmentDown_Click"/>
-                        <Button x:Name="CopySegmentButton" Content="复制段" Click="CopySegment_Click"/>
-                        <Button x:Name="DeleteSegmentButton" Content="删除" Click="DeleteSegment_Click"/>
-                    </WrapPanel>
+                    <Border Style="{StaticResource InterpolationToolbar}" Margin="0,8,0,0">
+                        <WrapPanel>
+                            <Button x:Name="AddSegmentButton" Content="添加段" Click="AddSegment_Click" Style="{StaticResource InterpolationToolbarButton}"/>
+                            <Button x:Name="UpdateSegmentButton" Content="修改选中段" Click="UpdateSegment_Click" Style="{StaticResource InterpolationToolbarButton}"/>
+                            <Button x:Name="MoveSegmentUpButton" Content="上移" Click="MoveSegmentUp_Click" Style="{StaticResource InterpolationToolbarButton}"/>
+                            <Button x:Name="MoveSegmentDownButton" Content="下移" Click="MoveSegmentDown_Click" Style="{StaticResource InterpolationToolbarButton}"/>
+                            <Button x:Name="CopySegmentButton" Content="复制段" Click="CopySegment_Click" Style="{StaticResource InterpolationToolbarButton}"/>
+                            <Button x:Name="DeleteSegmentButton" Content="删除" Click="DeleteSegment_Click" Style="{StaticResource InterpolationToolbarButton}" Margin="0,0,0,6"/>
+                        </WrapPanel>
+                    </Border>
                     <TextBlock Text="相对坐标以本段起点为参照；轴表顺序决定圆弧方向。" Style="{StaticResource Hint}"/>
                 </StackPanel>
             </Border>
