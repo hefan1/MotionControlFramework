@@ -124,6 +124,15 @@
             <Style x:Key="InterpolationFormComboBox" TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
                 <Setter Property="MinWidth" Value="180"/>
             </Style>
+
+            <Style x:Key="InterpolationParamField" TargetType="StackPanel">
+                <Setter Property="Width" Value="150"/>
+                <Setter Property="Margin" Value="0,0,10,0"/>
+            </Style>
+
+            <Style x:Key="InterpolationParamTextBox" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+                <Setter Property="AutomationProperties.Name" Value="参数输入"/>
+            </Style>
         </ResourceDictionary>
     </UserControl.Resources>
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
@@ -174,11 +183,11 @@
                     </Grid>
                     <Expander Header="运动参数" IsExpanded="False" Margin="0,3,0,8" Style="{StaticResource InterpolationInfoExpander}">
                         <StackPanel>
-                            <TextBlock Text="参数暂不参与预演。" Foreground="{StaticResource InterpolationView.HintTextBrush}" Margin="0,4"/>
+                            <TextBlock Text="参数暂不参与预演。" Style="{StaticResource Hint}" Margin="0,0,0,8"/>
                             <WrapPanel>
-                                <StackPanel x:Name="SpeedField" Width="140" Margin="0,0,8,0"><TextBlock Text="路径速度 (mm/s)"/><TextBox x:Name="PathSpeed" AutomationProperties.Name="路径速度"/></StackPanel>
-                                <StackPanel x:Name="AccelerationField" Width="140" Margin="0,0,8,0"><TextBlock Text="加速度 (mm/s²)"/><TextBox x:Name="PathAcceleration" AutomationProperties.Name="加速度"/></StackPanel>
-                                <StackPanel x:Name="DecelerationField" Width="140"><TextBlock Text="减速度 (mm/s²)"/><TextBox x:Name="PathDeceleration" AutomationProperties.Name="减速度"/></StackPanel>
+                                <StackPanel x:Name="SpeedField" Style="{StaticResource InterpolationParamField}"><TextBlock Text="路径速度 (mm/s)" Style="{StaticResource InterpolationFormLabel}"/><TextBox x:Name="PathSpeed" AutomationProperties.Name="路径速度" Style="{StaticResource InterpolationParamTextBox}"/></StackPanel>
+                                <StackPanel x:Name="AccelerationField" Style="{StaticResource InterpolationParamField}"><TextBlock Text="加速度 (mm/s²)" Style="{StaticResource InterpolationFormLabel}"/><TextBox x:Name="PathAcceleration" AutomationProperties.Name="加速度" Style="{StaticResource InterpolationParamTextBox}"/></StackPanel>
+                                <StackPanel x:Name="DecelerationField" Width="150"><TextBlock Text="减速度 (mm/s²)" Style="{StaticResource InterpolationFormLabel}"/><TextBox x:Name="PathDeceleration" AutomationProperties.Name="减速度" Style="{StaticResource InterpolationParamTextBox}"/></StackPanel>
                             </WrapPanel>
                         </StackPanel>
                     </Expander>
