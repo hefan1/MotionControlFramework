@@ -1,6 +1,6 @@
 <UserControl x:Class="MotionControl.Host.Wpf.Operation.EquipmentPreparationView"
  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
- xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Background="#F3F6FA" UseLayoutRounding="True">
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Background="{DynamicResource PreparationView.PageBackgroundBrush}" UseLayoutRounding="True">
  <UserControl.Resources>
   <ResourceDictionary>
    <ResourceDictionary.MergedDictionaries>
@@ -8,14 +8,44 @@
     <ResourceDictionary Source="/MotionControl.Framework.Wpf;component/Styles/ScrollBarStyles.xaml"/>
     <ResourceDictionary Source="Localization/Strings.Operation.zh-CN.xaml"/>
    </ResourceDictionary.MergedDictionaries>
+
+   <SolidColorBrush x:Key="PreparationView.PageBackgroundBrush" Color="#F3F6FA"/>
+   <SolidColorBrush x:Key="PreparationView.MutedTextBrush" Color="#60748B"/>
+   <SolidColorBrush x:Key="PreparationView.ErrorTextBrush" Color="#B23B3B"/>
+   <SolidColorBrush x:Key="PreparationView.PrimaryBrush" Color="#2375D1"/>
+   <SolidColorBrush x:Key="PreparationView.PrimaryDarkBrush" Color="#1D5E9F"/>
+   <SolidColorBrush x:Key="PreparationView.ToolbarBackgroundBrush" Color="#F7F9FC"/>
+   <SolidColorBrush x:Key="PreparationView.ToolbarBorderBrush" Color="#D8E2EE"/>
+   <SolidColorBrush x:Key="PreparationView.InfoPanelBackgroundBrush" Color="#F4F8FD"/>
+   <SolidColorBrush x:Key="PreparationView.InfoPanelBorderBrush" Color="#D9E6F4"/>
+   <SolidColorBrush x:Key="PreparationView.ExpanderBackgroundBrush" Color="#F8FAFC"/>
+   <SolidColorBrush x:Key="PreparationView.ExpanderBorderBrush" Color="#D9E4EE"/>
+   <SolidColorBrush x:Key="PreparationView.ListHeaderBackgroundBrush" Color="#EAF0F6"/>
+   <SolidColorBrush x:Key="PreparationView.ListSelectedBackgroundBrush" Color="#E8F2FE"/>
+   <SolidColorBrush x:Key="PreparationView.SearchBorderBrush" Color="#CAD5E2"/>
+   <SolidColorBrush x:Key="PreparationView.OverlayMaskBrush" Color="#550E2745"/>
+
+   <Style x:Key="PreparationPrimaryActionButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+    <Setter Property="Background" Value="{StaticResource PreparationView.PrimaryBrush}"/>
+    <Setter Property="Foreground" Value="White"/>
+    <Setter Property="BorderBrush" Value="{StaticResource PreparationView.PrimaryBrush}"/>
+    <Setter Property="Padding" Value="12,6"/>
+   </Style>
+
+   <Style x:Key="PreparationInfoExpander" TargetType="Expander" BasedOn="{StaticResource {x:Type Expander}}">
+    <Setter Property="Background" Value="{StaticResource PreparationView.ExpanderBackgroundBrush}"/>
+    <Setter Property="BorderBrush" Value="{StaticResource PreparationView.ExpanderBorderBrush}"/>
+    <Setter Property="BorderThickness" Value="1"/>
+   </Style>
+
    <Style x:Key="PreparationListHeader" TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
-    <Setter Property="Background" Value="#EAF0F6"/>
+    <Setter Property="Background" Value="{StaticResource PreparationView.ListHeaderBackgroundBrush}"/>
    </Style>
    <Style x:Key="PreparationListRow" TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
-    <Style.Triggers><Trigger Property="IsSelected" Value="True"><Setter Property="Background" Value="#E8F2FE"/></Trigger></Style.Triggers>
+    <Style.Triggers><Trigger Property="IsSelected" Value="True"><Setter Property="Background" Value="{StaticResource PreparationView.ListSelectedBackgroundBrush}"/></Trigger></Style.Triggers>
    </Style>
    <Style x:Key="PreparationListCell" TargetType="DataGridCell" BasedOn="{StaticResource {x:Type DataGridCell}}">
-    <Style.Triggers><Trigger Property="IsSelected" Value="True"><Setter Property="Background" Value="#E8F2FE"/></Trigger></Style.Triggers>
+    <Style.Triggers><Trigger Property="IsSelected" Value="True"><Setter Property="Background" Value="{StaticResource PreparationView.ListSelectedBackgroundBrush}"/></Trigger></Style.Triggers>
    </Style>
   </ResourceDictionary>
  </UserControl.Resources>
@@ -40,21 +70,20 @@
          </StackPanel>
          <StackPanel VerticalAlignment="Center" Margin="0,10">
           <TextBlock x:Name="SummaryText" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap"/>
-          <TextBlock x:Name="GuidanceText" Foreground="#60748B" FontSize="12" TextWrapping="Wrap" Margin="0,5,0,0"/>
+          <TextBlock x:Name="GuidanceText" Foreground="{StaticResource PreparationView.MutedTextBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,5,0,0"/>
           <TextBlock x:Name="ActivePreparationText" Visibility="Collapsed" FontWeight="SemiBold"
                      Foreground="#234D77" TextWrapping="Wrap" Margin="0,5,0,0"/>
-          <TextBlock x:Name="ErrorText" Foreground="#B23B3B" TextWrapping="Wrap" Margin="0,5,0,0" Visibility="Collapsed"/>
+          <TextBlock x:Name="ErrorText" Foreground="{StaticResource PreparationView.ErrorTextBrush}" TextWrapping="Wrap" Margin="0,5,0,0" Visibility="Collapsed"/>
          </StackPanel>
         </DockPanel>
-        <Expander x:Name="DiagnosticExpander" Header="{DynamicResource 任务关联诊断详情}" Visibility="Collapsed"
-                  Background="#F8FAFC" BorderBrush="#D9E4EE" BorderThickness="1" Margin="0,0,0,10">
+        <Expander x:Name="DiagnosticExpander" Header="{DynamicResource 任务关联诊断详情}" Visibility="Collapsed" Style="{StaticResource PreparationInfoExpander}" Margin="0,0,0,10">
          <TextBox x:Name="DiagnosticText" IsReadOnly="True" TextWrapping="Wrap" MaxHeight="100" VerticalScrollBarVisibility="Auto"/>
         </Expander>
        </StackPanel>
       </Grid>
      </Border>
 
-     <Border x:Name="InitializationPreviewPanel" Background="#F4F8FD" BorderBrush="#D9E6F4" BorderThickness="1"
+     <Border x:Name="InitializationPreviewPanel" Background="{StaticResource PreparationView.InfoPanelBackgroundBrush}" BorderBrush="{StaticResource PreparationView.InfoPanelBorderBrush}" BorderThickness="1"
              CornerRadius="5" Padding="12" Margin="0,10,0,0" Visibility="Collapsed">
       <StackPanel>
        <TextBlock x:Name="InitializationPreviewTitle" FontWeight="SemiBold"/>
@@ -62,11 +91,10 @@
       </StackPanel>
      </Border>
 
-     <Border Background="#F7F9FC" BorderBrush="#D8E2EE" BorderThickness="1" CornerRadius="6" Padding="10,8" Margin="0,11,0,11">
+     <Border Background="{StaticResource PreparationView.ToolbarBackgroundBrush}" BorderBrush="{StaticResource PreparationView.ToolbarBorderBrush}" BorderThickness="1" CornerRadius="6" Padding="10,8" Margin="0,11,0,11">
       <DockPanel>
        <WrapPanel DockPanel.Dock="Right" Margin="8,0,0,0" VerticalAlignment="Center">
-        <Button x:Name="PrepareAllButton" Content="{DynamicResource 操作页.全部工位回零}" Click="PrepareAll_Click"
-                Background="#2375D1" Foreground="White" BorderBrush="#2375D1" Padding="12,6" Margin="0,0,8,0"/>
+        <Button x:Name="PrepareAllButton" Content="{DynamicResource 操作页.全部工位回零}" Click="PrepareAll_Click" Style="{StaticResource PreparationPrimaryActionButton}" Margin="0,0,8,0"/>
         <Button x:Name="StopPreparationButton" Click="StopPreparation_Click" Padding="12,6" Margin="0,0,8,0" Visibility="Collapsed"/>
         <Button x:Name="RefreshPreparationButton" Content="{DynamicResource 操作页.刷新准备记录}" Click="RefreshPreparation_Click" Padding="12,6" Margin="0"/>
        </WrapPanel>
@@ -76,7 +104,7 @@
         <Grid Width="240" MaxWidth="240">
          <TextBox x:Name="PreparationSearchBox" TextChanged="PreparationSearch_Changed"
                   AutomationProperties.Name="{DynamicResource 操作页.查找准备项目}"
-                  MinHeight="34" Padding="8,5" VerticalContentAlignment="Center" BorderBrush="#CAD5E2" BorderThickness="1"/>
+                  MinHeight="34" Padding="8,5" VerticalContentAlignment="Center" BorderBrush="{StaticResource PreparationView.SearchBorderBrush}" BorderThickness="1"/>
          <TextBlock Text="{DynamicResource 操作页.查找准备项目}" Foreground="#728399" TextTrimming="CharacterEllipsis"
                     VerticalAlignment="Center" Margin="9,0" IsHitTestVisible="False">
           <TextBlock.Style>
@@ -122,7 +150,7 @@
           <DataGridTextColumn x:Name="StationColumn" Binding="{Binding Name}" Width="1.4*">
            <DataGridTextColumn.ElementStyle>
             <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
-              <Setter Property="Foreground" Value="#2375D1"/>
+              <Setter Property="Foreground" Value="{StaticResource PreparationView.PrimaryBrush}"/>
              <Setter Property="FontSize" Value="12"/>
              <Setter Property="VerticalAlignment" Value="Center"/>
              <Setter Property="Margin" Value="8,0,5,0"/>
@@ -131,7 +159,7 @@
              <Style.Triggers>
               <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=DataGridRow}}" Value="True">
                <Setter Property="FontWeight" Value="SemiBold"/>
-               <Setter Property="Foreground" Value="#1D5E9F"/>
+               <Setter Property="Foreground" Value="{StaticResource PreparationView.PrimaryDarkBrush}"/>
               </DataTrigger>
              </Style.Triggers>
             </Style>
@@ -180,19 +208,18 @@
            <TextBlock x:Name="PreparationDetailActionText" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center"/>
           </DockPanel>
           <TextBlock x:Name="DetailText" TextWrapping="Wrap" Foreground="#40536A" Margin="0,8,0,0" Visibility="Collapsed"/>
-          <Border x:Name="PreparationScopePanel" Background="#F4F8FD" BorderBrush="#D9E6F4" BorderThickness="1"
+          <Border x:Name="PreparationScopePanel" Background="{StaticResource PreparationView.InfoPanelBackgroundBrush}" BorderBrush="{StaticResource PreparationView.InfoPanelBorderBrush}" BorderThickness="1"
                   CornerRadius="5" Padding="12,11" Margin="0,12,0,0" Visibility="Collapsed">
            <StackPanel>
             <TextBlock Text="{DynamicResource 操作页.本次准备范围}" FontWeight="SemiBold"/>
             <TextBlock x:Name="DependencyPreviewText" TextWrapping="Wrap" Foreground="#40536A" FontSize="12" Margin="0,6,0,0"/>
-            <Button x:Name="PrepareSelectedButton" Content="{DynamicResource 操作页.所选工位回零}" Click="PrepareSelected_Click"
-                    HorizontalAlignment="Left" Padding="12,6" Margin="0,8,0,0"/>
+            <Button x:Name="PrepareSelectedButton" Content="{DynamicResource 操作页.所选工位回零}" Click="PrepareSelected_Click" Style="{StaticResource PreparationPrimaryActionButton}"
+                    HorizontalAlignment="Left" Margin="0,8,0,0"/>
            </StackPanel>
           </Border>
          </StackPanel>
         </ScrollViewer>
-        <Expander x:Name="ChecksExpander" Header="{DynamicResource 操作页.当前缺项与后续检查}" Margin="0,10,0,0"
-                  Background="#F8FAFC" BorderBrush="#D9E4EE" BorderThickness="1">
+        <Expander x:Name="ChecksExpander" Header="{DynamicResource 操作页.当前缺项与后续检查}" Margin="0,10,0,0" Style="{StaticResource PreparationInfoExpander}">
          <StackPanel>
           <ScrollViewer MaxHeight="160" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
            <TextBlock x:Name="ReadOnlyChecksText" TextWrapping="Wrap" Foreground="#40536A" FontSize="12" Margin="0,2,0,0"/>
@@ -211,11 +238,11 @@
     </StackPanel>
    </ScrollViewer>
   </Grid>
- <Grid x:Name="StartConditionsContent" Visibility="Collapsed" Background="#550E2745">
+ <Grid x:Name="StartConditionsContent" Visibility="Collapsed" Background="{StaticResource PreparationView.OverlayMaskBrush}">
   <Border MaxWidth="820" MaxHeight="580" Margin="20" Background="White" BorderBrush="#CAD5E2" BorderThickness="1" CornerRadius="6">
   <Grid>
   <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-  <Border Background="#F7F9FC" BorderBrush="#D8E2EE" BorderThickness="0,0,0,1" CornerRadius="6,6,0,0" Padding="12,9">
+  <Border Background="{StaticResource PreparationView.ToolbarBackgroundBrush}" BorderBrush="{StaticResource PreparationView.ToolbarBorderBrush}" BorderThickness="0,0,0,1" CornerRadius="6,6,0,0" Padding="12,9">
    <WrapPanel>
     <Button x:Name="ReturnToPreparationButton" Click="ReturnToPreparation_Click" Padding="12,8" Margin="0,0,8,0"/>
     <Button x:Name="RefreshStartConditionsButton" Click="RefreshStartConditions_Click" Padding="12,8"/>
