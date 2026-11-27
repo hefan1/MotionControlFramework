@@ -20,6 +20,7 @@ internal static class MotionControlNavigationChecks
             var content = (ContentControl)window.FindName("ManualDebugContent");
             var axisMapping = new UserControl();
             var ioMapping = new UserControl();
+            var interlocks = new UserControl();
             var manualAxis = new UserControl();
             var axisMonitor = new UserControl();
             var ioMonitor = new UserControl();
@@ -27,6 +28,7 @@ internal static class MotionControlNavigationChecks
             var taskMonitor = new UserControl();
             window.SetAxisMappingConfigurationPage(axisMapping);
             window.SetIoMappingConfigurationPage(ioMapping);
+            window.SetSafetyInterlockConfigurationPage(interlocks);
             window.SetManualMotionDebugPage(manualAxis);
             window.SetAxisMonitorPage(axisMonitor);
             window.SetIoMonitorPage(ioMonitor);
@@ -35,12 +37,13 @@ internal static class MotionControlNavigationChecks
 
             nav.Children.OfType<ToggleButton>().Single(b => Equals(b.Tag, "MotionControl"))
                 .RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
-            var required = new[] { "设备总览", "设备准备", "工位运行", "轴与IO监控", "轴手动", "流程调试", "轴映射配置", "IO映射", "安全联锁", "任务配置", "设备变量", "当前报警", "报警库", "设备工程" };
+            var required = new[] { "设备总览", "设备准备", "工位运行", "轴与IO监控", "轴手动", "流程调试", "设备配置", "任务配置", "设备变量", "当前报警", "报警库" };
             foreach (string page in required)
                 if (sidebar.Children.OfType<ToggleButton>().Count(b => Equals(b.Tag, page)) != 1)
                     throw new InvalidOperationException("集中入口缺少或重复：" + page);
             if (sidebar.Children.OfType<ToggleButton>().Any(b => Equals(b.Tag, "IO手动") || Equals(b.Tag, "历史报警")
-                || Equals(b.Tag, "轴监控") || Equals(b.Tag, "IO监控")))
+                || Equals(b.Tag, "轴监控") || Equals(b.Tag, "IO监控") || Equals(b.Tag, "轴映射配置")
+                || Equals(b.Tag, "IO映射") || Equals(b.Tag, "安全联锁") || Equals(b.Tag, "设备工程")))
                 throw new InvalidOperationException("运动控制仍显示已移除的重复页面。");
             if (sidebar.Children.OfType<ToggleButton>().Any(b => Equals(b.Tag, "流程状态") || Equals(b.Tag, "任务接入状态")))
                 throw new InvalidOperationException("仍向操作员暴露按执行器划分的重复入口。");
@@ -57,10 +60,30 @@ internal static class MotionControlNavigationChecks
 
             Select(sidebar, "设备总览");
             if (!(content.Content is EquipmentOverviewView)) throw new InvalidOperationException("设备总览未显示。");
-            Select(sidebar, "轴映射配置");
-            if (!ReferenceEquals(content.Content, axisMapping)) throw new InvalidOperationException("轴映射未复用原页面。");
-            Select(sidebar, "IO映射");
-            if (!ReferenceEquals(content.Content, ioMapping)) throw new InvalidOperationException("IO 映射未复用原页面。");
+            Select(sidebar, "设备配置");
+            var deviceConfiguration = content.Content as EquipmentConfigurationWorkspace;
+            var configurationTabs = deviceConfiguration?.FindName("ConfigurationTabs") as TabControl;
+            if (configurationTabs == null || configurationTabs.Items.Count != 4) throw new InvalidOperationException("设备配置入口缺少页面。");
+            configurationTabs.SelectedIndex = 1;
+            if (!ReferenceEquals(configurationTabs.SelectedContent, axisMapping)) throw new InvalidOperationException("轴映射未复用原页面。");
+            configurationTabs.SelectedIndex = 2;
+            if (!ReferenceEquals(configurationTabs.SelectedContent, ioMapping)) throw new InvalidOperationException("IO 映射未复用原页面。");
+            configurationTabs.SelectedIndex = 3;
+            if (!ReferenceEquals(configurationTabs.SelectedContent, interlocks)) throw new InvalidOperationException("安全联锁未复用原页面。");
+            configurationTabs.SelectedIndex = 0;
+            var setBusy = typeof(MainWindow).GetMethod("SetEquipmentProjectNavigationBusy", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            setBusy.Invoke(window, new object[] { true });
+            if (!((TabItem)configurationTabs.Items[0]).IsEnabled || ((TabItem)configurationTabs.Items[1]).IsEnabled
+                || ((TabItem)configurationTabs.Items[2]).IsEnabled || ((TabItem)configurationTabs.Items[3]).IsEnabled)
+                throw new InvalidOperationException("工程事务期间未锁住其他配置页。");
+            setBusy.Invoke(window, new object[] { false });
+            typeof(MainWindow).GetMethod("ShowConfigurationPage", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+                .Invoke(window, new object[] { "轴映射配置" });
+            if (!ReferenceEquals(content.Content, deviceConfiguration) || !ReferenceEquals(configurationTabs.SelectedContent, axisMapping))
+                throw new InvalidOperationException("旧轴映射关联入口没有打开合并后的轴映射。");
+            ((Button)window.FindName("OperationReturnButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            if (!ReferenceEquals(content.Content, deviceConfiguration) || configurationTabs.SelectedIndex != 0)
+                throw new InvalidOperationException("从轴映射返回时没有回到设备工程。");
             Select(sidebar, "轴手动");
             if (!ReferenceEquals(content.Content, manualAxis)) throw new InvalidOperationException("轴手动未复用原页面。");
             Select(sidebar, "轴与IO监控");

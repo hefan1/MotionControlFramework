@@ -17,6 +17,7 @@ namespace MotionControl.Host.Wpf
         /// <summary>设备定义与任务列表共用的工位回零页面。</summary>
         private EquipmentPreparationView _equipmentPreparationPage;
         private EquipmentPreparationWorkspace _equipmentPreparationWorkspace;
+        private EquipmentConfigurationWorkspace _equipmentConfigurationWorkspace;
         /// <summary>轴与 IO 使用同一导航页，各自复用现有监控控件。</summary>
         private AxisIoMonitorView _axisIoMonitorPage;
         private InterpolationMotionView _interpolationMotionPage;
@@ -38,7 +39,7 @@ namespace MotionControl.Host.Wpf
         private void SetOperationReturnTarget(string section, string page)
         {
             _operationReturnSection = section;
-            _operationReturnPage = page;
+            _operationReturnPage = page == "设备配置" ? _equipmentConfigurationWorkspace.SelectedPage : page;
             OperationReturnButton.Visibility = string.IsNullOrWhiteSpace(section) || string.IsNullOrWhiteSpace(page)
                 ? Visibility.Collapsed
                 : Visibility.Visible;
@@ -65,6 +66,8 @@ namespace MotionControl.Host.Wpf
         {
             _equipmentOverviewPage = new EquipmentOverviewView();
             _axisIoMonitorPage = new AxisIoMonitorView();
+            _equipmentConfigurationWorkspace = new EquipmentConfigurationWorkspace();
+            _equipmentConfigurationWorkspace.SelectedPageChanged += EquipmentConfigurationPageChanged;
             _equipmentOverviewPage.SetTaskPreparationScopeProvider(
                 (runtime, session) => (_taskMonitorPage as Tasks.TaskMonitorLauncher)?.HasPublishedPreparationSession(runtime, session) == true);
             _currentAlarmsPage = new CurrentAlarmsView();
@@ -237,9 +240,15 @@ namespace MotionControl.Host.Wpf
                 return;
             }
 
-            _currentPageResourceKey = _operationReturnPage;
+            string page = _operationReturnPage;
             string section = _operationReturnSection;
             ClearOperationReturnTarget();
+            if (page == "设备工程" || page == "轴映射配置" || page == "IO映射" || page == "安全联锁")
+            {
+                _equipmentConfigurationWorkspace.SelectPage(page);
+                page = "设备配置";
+            }
+            _currentPageResourceKey = page;
             NavigateToSection(section);
         }
     }

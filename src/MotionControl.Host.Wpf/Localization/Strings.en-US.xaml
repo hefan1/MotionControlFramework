@@ -799,6 +799,7 @@
     <sys:String x:Key="任务关联定位成功">Item located</sys:String>
     <sys:String x:Key="任务关联定位未找到">Item is not present on this page</sys:String>
     <sys:String x:Key="任务配置">Task configuration</sys:String>
+    <sys:String x:Key="设备配置">Equipment configuration</sys:String>
     <sys:String x:Key="设备工程">Equipment project</sys:String>
     <sys:String x:Key="设备工程页面说明">Create or open an equipment project, and configure its controller and resources.</sys:String>
     <sys:String x:Key="任务配置页面说明">Edit station assignment, task library and step drafts. Saving or applying configuration does not start the equipment.</sys:String>

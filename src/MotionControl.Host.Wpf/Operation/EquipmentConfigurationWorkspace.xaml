@@ -1,0 +1,12 @@
+<UserControl x:Class="MotionControl.Host.Wpf.Operation.EquipmentConfigurationWorkspace"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Background="#F3F6FA">
+ <UserControl.Resources><ResourceDictionary Source="WorkspaceTabs.xaml"/></UserControl.Resources>
+ <TabControl x:Name="ConfigurationTabs" Style="{StaticResource WorkspaceTabs}" SelectedIndex="0"
+             SelectionChanged="ConfigurationTabs_SelectionChanged">
+  <TabItem x:Name="ProjectTab" Header="{DynamicResource 设备工程}" Style="{StaticResource WorkspaceTab}"/>
+  <TabItem x:Name="AxisTab" Header="{DynamicResource 轴映射配置}" Style="{StaticResource WorkspaceTab}"/>
+  <TabItem x:Name="IoTab" Header="{DynamicResource IO映射}" Style="{StaticResource WorkspaceTab}"/>
+  <TabItem x:Name="InterlockTab" Header="{DynamicResource 安全联锁}" Style="{StaticResource WorkspaceTab}"/>
+ </TabControl>
+</UserControl>

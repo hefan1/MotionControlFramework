@@ -24,31 +24,41 @@ namespace MotionControl.Host.Wpf
             NavigateToRelatedPage("设备工程", "Settings");
         }
 
-        /// <summary>只在设置分区选择设备工程时创建并显示该页。</summary>
-        private bool TryShowEquipmentProjectPage()
+        /// <summary>在同一设备配置入口中复用工程及映射页面。</summary>
+        private bool TryShowEquipmentConfigurationPage()
         {
             if (!IsCurrentPageInSection("Settings")
-                || !string.Equals(_currentPageResourceKey, "设备工程", StringComparison.Ordinal)) return false;
+                || !string.Equals(_currentPageResourceKey, "设备配置", StringComparison.Ordinal)) return false;
             if (_equipmentProjectPage == null && Application.Current is App app)
             {
                 try
                 {
                     _equipmentProjectPage = app.CreateEquipmentProjectPage();
                     _equipmentProjectPage.Unloaded += EquipmentProjectPage_Unloaded;
+                    _equipmentConfigurationWorkspace.SetProjectPage(_equipmentProjectPage);
                 }
                 catch (Exception error)
                 {
                     MessageBox.Show("设备工程页面初始化失败，未改变设备配置。\n" + error.Message,
                         "设备工程", MessageBoxButton.OK, MessageBoxImage.Warning);
-                    return false;
                 }
             }
-            if (_equipmentProjectPage == null) return false;
-            ManualDebugContent.Content = _equipmentProjectPage;
+            ManualDebugContent.Content = _equipmentConfigurationWorkspace;
             ManualDebugContent.Visibility = Visibility.Visible;
             PagePlaceholder.Visibility = Visibility.Collapsed;
-            PageDescription.SetResourceReference(TextBlock.TextProperty, "设备工程页面说明");
+            EquipmentConfigurationPageChanged();
             return true;
+        }
+
+        /// <summary>切换配置项时仅更新页面说明，实际数据仍由各原页面提供。</summary>
+        private void EquipmentConfigurationPageChanged()
+        {
+            if (!string.Equals(_currentPageResourceKey, "设备配置", StringComparison.Ordinal)) return;
+            string selected = _equipmentConfigurationWorkspace.SelectedPage;
+            string description = selected == "轴映射配置" ? "轴映射页面说明"
+                : selected == "IO映射" ? "IO映射页面说明"
+                : selected == "安全联锁" ? "安全联锁页面说明" : "设备工程页面说明";
+            PageDescription.SetResourceReference(TextBlock.TextProperty, description);
         }
 
         /// <summary>在设备工程页显示当前已读取的设备身份，不推断反馈状态或工艺。</summary>
@@ -56,7 +66,8 @@ namespace MotionControl.Host.Wpf
         {
             if (!ReferenceEquals(_equipmentProjectPage, source)
                 || !IsCurrentPageInSection("Settings")
-                || !string.Equals(_currentPageResourceKey, "设备工程", StringComparison.Ordinal)) return;
+                || !string.Equals(_currentPageResourceKey, "设备配置", StringComparison.Ordinal)
+                || _equipmentConfigurationWorkspace.SelectedPage != "设备工程") return;
 
             string[] parts = { equipmentName, equipmentId };
             string context = string.Join(" · ", parts.Where(part => !string.IsNullOrWhiteSpace(part)));
@@ -80,6 +91,7 @@ namespace MotionControl.Host.Wpf
             _equipmentProjectRestartRequired = true;
             PrimaryNavigation.IsEnabled = false;
             SidebarNavigation.IsEnabled = false;
+            _equipmentConfigurationWorkspace.SetNavigationBusy(true);
             OperationReturnButton.IsEnabled = false;
             FinishPanelConfirmation(false, false);
             SetPanelConfirmationFocus(false);
@@ -90,6 +102,7 @@ namespace MotionControl.Host.Wpf
         {
             PrimaryNavigation.IsEnabled = !busy && !_equipmentProjectRestartRequired;
             SidebarNavigation.IsEnabled = !busy && !_equipmentProjectRestartRequired;
+            _equipmentConfigurationWorkspace.SetNavigationBusy(busy || _equipmentProjectRestartRequired);
             OperationReturnButton.IsEnabled = !busy && !_equipmentProjectRestartRequired;
         }
     }

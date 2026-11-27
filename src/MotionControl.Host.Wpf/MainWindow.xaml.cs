@@ -35,7 +35,7 @@ namespace MotionControl.Host.Wpf
         private readonly Dictionary<string, string[]> _pagesBySection = new Dictionary<string, string[]>
         {
             { "Home", new[] { "运行日志" } },
-            { "MotionControl", new[] { "设备总览", "设备准备", "工位运行", "轴与IO监控", "当前报警", "轴手动", "插补运动", "流程调试", "轴映射配置", "IO映射", "安全联锁", "任务配置", "设备变量", "报警库", "设备工程", "密码登录", "刷卡登录", "权限说明" } },
+            { "MotionControl", new[] { "设备总览", "设备准备", "工位运行", "轴与IO监控", "当前报警", "轴手动", "插补运动", "流程调试", "设备配置", "任务配置", "设备变量", "报警库", "密码登录", "刷卡登录", "权限说明" } },
             { "Statistics", new[] { "产量统计", "节拍统计", "运行统计" } },
             { "Monitor", new string[0] },
             { "Manual", new[] { "气缸手动", "通讯调试" } },
@@ -220,6 +220,11 @@ namespace MotionControl.Host.Wpf
                 else _axisIoMonitorPage.SelectIo();
                 page = "轴与IO监控";
             }
+            if (page == "设备工程" || page == "轴映射配置" || page == "IO映射" || page == "安全联锁")
+            {
+                _equipmentConfigurationWorkspace.SelectPage(page);
+                page = "设备配置";
+            }
             bool isMotionControlPage = Array.IndexOf(_pagesBySection["MotionControl"], page) >= 0;
             _currentPageResourceKey = page;
             NavigateToSection(isMotionControlPage ? "MotionControl" : defaultSection);
@@ -264,7 +269,7 @@ namespace MotionControl.Host.Wpf
                 {
                     string groupKey = pageResourceKey == "设备总览" ? "运动控制导航.运行监控"
                         : pageResourceKey == "轴手动" ? "运动控制导航.手动调试"
-                        : pageResourceKey == "轴映射配置" ? "运动控制导航.工程配置"
+                        : pageResourceKey == "设备配置" ? "运动控制导航.工程配置"
                         : pageResourceKey == "密码登录" ? "用户权限" : null;
                     if (groupKey != null)
                         SidebarNavigation.Children.Add(new TextBlock
@@ -424,6 +429,7 @@ namespace MotionControl.Host.Wpf
         public void SetAxisMappingConfigurationPage(UserControl axisMappingConfigurationPage)
         {
             _axisMappingConfigurationPage = axisMappingConfigurationPage;
+            _equipmentConfigurationWorkspace.SetAxisPage(axisMappingConfigurationPage);
             UpdatePageContent();
         }
 
@@ -431,6 +437,7 @@ namespace MotionControl.Host.Wpf
         public void SetIoMappingConfigurationPage(UserControl ioMappingConfigurationPage)
         {
             _ioMappingConfigurationPage = ioMappingConfigurationPage;
+            _equipmentConfigurationWorkspace.SetIoPage(ioMappingConfigurationPage);
             UpdatePageContent();
         }
 
@@ -438,6 +445,7 @@ namespace MotionControl.Host.Wpf
         public void SetSafetyInterlockConfigurationPage(UserControl safetyInterlockConfigurationPage)
         {
             _safetyInterlockConfigurationPage = safetyInterlockConfigurationPage;
+            _equipmentConfigurationWorkspace.SetInterlockPage(safetyInterlockConfigurationPage);
             UpdatePageContent();
         }
 
@@ -518,39 +526,13 @@ namespace MotionControl.Host.Wpf
             if (string.IsNullOrEmpty(_currentPageResourceKey)) return;
             if (TryShowIdentityPage()) return;
             if (TryShowOperationPage()) return;
-            if (TryShowEquipmentProjectPage()) return;
+            if (TryShowEquipmentConfigurationPage()) return;
             if (_taskConfigurationPage != null && IsCurrentPageInSection("Settings") && _currentPageResourceKey == "任务配置")
             {
                 ManualDebugContent.Content = _taskConfigurationPage; ManualDebugContent.Visibility = Visibility.Visible;
                 PagePlaceholder.Visibility = Visibility.Collapsed;
                 PageDescription.SetResourceReference(TextBlock.TextProperty, "任务配置页面说明"); return;
             }
-            var isAxisMappingPage = _axisMappingConfigurationPage != null
-                && IsCurrentPageInSection("Settings")
-                && string.Equals(_currentPageResourceKey, "轴映射配置", StringComparison.Ordinal);
-
-            if (isAxisMappingPage)
-            {
-                ManualDebugContent.Content = _axisMappingConfigurationPage;
-                ManualDebugContent.Visibility = Visibility.Visible;
-                PagePlaceholder.Visibility = Visibility.Collapsed;
-                PageDescription.SetResourceReference(TextBlock.TextProperty, "轴映射页面说明");
-                return;
-            }
-
-            var isIoMappingPage = _ioMappingConfigurationPage != null
-                && IsCurrentPageInSection("Settings")
-                && string.Equals(_currentPageResourceKey, "IO映射", StringComparison.Ordinal);
-
-            if (isIoMappingPage)
-            {
-                ManualDebugContent.Content = _ioMappingConfigurationPage;
-                ManualDebugContent.Visibility = Visibility.Visible;
-                PagePlaceholder.Visibility = Visibility.Collapsed;
-                PageDescription.SetResourceReference(TextBlock.TextProperty, "IO映射页面说明");
-                return;
-            }
-
             var isAxisIoMonitorPage = _axisIoMonitorPage != null
                 && IsCurrentPageInSection("Monitor")
                 && string.Equals(_currentPageResourceKey, "轴与IO监控", StringComparison.Ordinal);
@@ -575,19 +557,6 @@ namespace MotionControl.Host.Wpf
                 ManualDebugContent.Visibility = Visibility.Visible;
                 PagePlaceholder.Visibility = Visibility.Collapsed;
                 PageDescription.SetResourceReference(TextBlock.TextProperty, "设备变量页面说明");
-                return;
-            }
-
-            var isSafetyInterlockPage = _safetyInterlockConfigurationPage != null
-                && IsCurrentPageInSection("Settings")
-                && string.Equals(_currentPageResourceKey, "安全联锁", StringComparison.Ordinal);
-
-            if (isSafetyInterlockPage)
-            {
-                ManualDebugContent.Content = _safetyInterlockConfigurationPage;
-                ManualDebugContent.Visibility = Visibility.Visible;
-                PagePlaceholder.Visibility = Visibility.Collapsed;
-                PageDescription.SetResourceReference(TextBlock.TextProperty, "安全联锁页面说明");
                 return;
             }
 
