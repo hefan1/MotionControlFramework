@@ -36,27 +36,6 @@ namespace MotionControl.OperatorPages.Checks
             var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
             app.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("/MotionControl.Host.Wpf;component/Localization/Strings.zh-CN.xaml", UriKind.Relative) });
             int failures = 0;
-            if (args.Length == 1 && args[0] == "--monitor-visual")
-            {
-                // 仅用于离线检查真实 Host 窗口与监控控件的排版，不创建连接。
-                var preview = new MainWindow { Title = "运控监控布局检查（离线控件）" };
-                var axes = new[] {
-                    new MotionControl.Framework.Contracts.Configuration.AxisHardwareDefinition { Name = "上料轴", ControllerId = "CARD-A", AxisNumber = 0, EngineeringUnit = "mm" },
-                    new MotionControl.Framework.Contracts.Configuration.AxisHardwareDefinition { Name = "搬运轴", ControllerId = "CARD-A", AxisNumber = 1, EngineeringUnit = "mm" }
-                };
-                preview.SetAxisMonitorPage(new MotionControl.Framework.Wpf.Monitoring.AxisMonitorView(false, null, axes));
-                preview.SetIoMonitorPage(new IoMonitorView(false, null, null, null, null, null));
-                preview.Closed += (sender, eventArgs) => app.Shutdown();
-                preview.Show();
-                var previewNav = (StackPanel)preview.FindName("PrimaryNavigation");
-                previewNav.Children.OfType<ToggleButton>().Single(b => Equals(b.Tag, "MotionControl"))
-                    .RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
-                var previewSidebar = (StackPanel)preview.FindName("SidebarNavigation");
-                previewSidebar.Children.OfType<ToggleButton>().Single(b => Equals(b.Tag, "轴与IO监控"))
-                    .RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
-                app.Run();
-                return 0;
-            }
             if (args.Length == 1 && args[0] == "--motion-navigation")
             {
                 Check("运动控制集中导航及关联返回", MotionControlNavigationChecks.Run, ref failures);

@@ -68,9 +68,21 @@
     <TextBlock x:Name="StatusText" TextWrapping="Wrap" FontSize="12" Foreground="#33638F"/>
    </ScrollViewer>
   </Border>
-  <Grid Grid.Row="4">
-   <Grid.ColumnDefinitions><ColumnDefinition Width="2*" MinWidth="270"/><ColumnDefinition Width="12"/><ColumnDefinition Width="3*" MinWidth="340"/></Grid.ColumnDefinitions>
-   <Border Style="{StaticResource 内容边框}">
+  <Grid x:Name="EditorWorkspace" Grid.Row="4" SizeChanged="EditorWorkspace_SizeChanged">
+   <Grid.ColumnDefinitions><ColumnDefinition x:Name="EditorTaskColumn" Width="0"/><ColumnDefinition x:Name="EditorTaskGap" Width="0"/><ColumnDefinition Width="2*" MinWidth="270"/><ColumnDefinition Width="12"/><ColumnDefinition Width="3*" MinWidth="340"/></Grid.ColumnDefinitions>
+   <Border x:Name="EditorTaskNavigator" Style="{StaticResource 内容边框}" Visibility="Collapsed">
+    <DockPanel Margin="12">
+     <TextBlock DockPanel.Dock="Top" Text="{DynamicResource 任务编辑.任务库}" Style="{StaticResource 编辑卡片标题}" Margin="0,0,0,8"/>
+     <Grid DockPanel.Dock="Top" Margin="0,0,0,8">
+      <TextBox x:Name="EditorTaskSearch" MinHeight="34" TextChanged="EditorTaskSearchChanged" AutomationProperties.Name="{DynamicResource 任务编辑.任务搜索标签}"/>
+      <TextBlock Text="{DynamicResource 任务编辑.任务搜索标签}" Foreground="#728399" Margin="7,0" VerticalAlignment="Center" IsHitTestVisible="False" TextTrimming="CharacterEllipsis">
+       <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding Text, ElementName=EditorTaskSearch}" Value=""><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
+      </TextBlock>
+     </Grid>
+     <ListBox x:Name="EditorTaskList" DisplayMemberPath="Definition.Name" SelectionChanged="EditorTaskSelectionChanged" ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
+    </DockPanel>
+   </Border>
+   <Border Grid.Column="2" Style="{StaticResource 内容边框}">
     <DockPanel>
      <Border DockPanel.Dock="Top" BorderBrush="#EDF1F5" BorderThickness="0,0,0,1" Padding="12,9">
       <DockPanel>
@@ -93,7 +105,7 @@
      </DockPanel>
     </DockPanel>
    </Border>
-   <GridSplitter Grid.Column="1" Width="8" HorizontalAlignment="Center" ResizeBehavior="PreviousAndNext">
+   <GridSplitter Grid.Column="3" Width="8" HorizontalAlignment="Center" ResizeBehavior="PreviousAndNext">
     <GridSplitter.Style><Style TargetType="GridSplitter">
      <Setter Property="Background" Value="Transparent"/>
      <Style.Triggers>
@@ -102,7 +114,7 @@
      </Style.Triggers>
     </Style></GridSplitter.Style>
    </GridSplitter>
-   <Border Grid.Column="2" Style="{StaticResource 内容边框}">
+   <Border Grid.Column="4" Style="{StaticResource 内容边框}">
     <DockPanel>
      <Border DockPanel.Dock="Top" BorderBrush="#EDF1F5" BorderThickness="0,0,0,1" Padding="12,9">
       <DockPanel>

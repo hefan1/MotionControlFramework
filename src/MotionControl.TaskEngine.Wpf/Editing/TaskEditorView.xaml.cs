@@ -8,6 +8,7 @@ using System.Windows.Media;
 using MotionControl.TaskEngine.Catalog;
 using MotionControl.TaskEngine.Configuration;
 using MotionControl.TaskEngine.Definitions;
+using MotionControl.TaskEngine.Editing;
 using MotionControl.TaskEngine.Validation;
 using MotionControl.TaskEngine.Wpf.Monitoring;
 using MotionControl.TaskEngine.Wpf.Views;
@@ -80,6 +81,10 @@ namespace MotionControl.TaskEngine.Wpf.Editing
         private readonly Dictionary<string, FrameworkElement> _fields = new Dictionary<string, FrameworkElement>();
         /// <summary>允许下一相邻简单字段使用的当前双列表单行。</summary>
         private Grid _parameterRow;
+        /// <summary>导航只引用当前工作区条目，切换仍由所属配置页处理未保存草稿。</summary>
+        private IReadOnlyList<TaskWorkspaceTask> _navigatorTasks;
+        private Func<string, bool> _openNavigatorTask;
+        private bool _updatingTaskNavigator;
 
         /// <summary>复制定义后建立列表，并保留重新读取当前设备资源目录的入口；构造不运行任何步骤。</summary>
         public TaskEditorView(TaskDefinition definition, TaskResourceCatalog catalog,
@@ -99,6 +104,62 @@ namespace MotionControl.TaskEngine.Wpf.Editing
             RefreshSourceSummary();
             _savedDefinitionJson = TaskDefinitionJson.Serialize(Definition);
         }
+
+        /// <summary>提供当前工程任务列表；独立编辑器未提供时保持原有两栏。</summary>
+        internal void SetTaskNavigator(IEnumerable<TaskWorkspaceTask> tasks, Func<string, bool> openTask)
+        {
+            _navigatorTasks = tasks.ToList();
+            _openNavigatorTask = openTask;
+            RefreshTaskNavigator();
+            UpdateTaskNavigatorLayout(EditorWorkspace.ActualWidth);
+        }
+
+        private void EditorWorkspace_SizeChanged(object sender, SizeChangedEventArgs e)
+        {
+            UpdateTaskNavigatorLayout(e.NewSize.Width);
+        }
+
+        /// <summary>窗口太窄时保留返回任务库入口，避免挤压步骤和参数。</summary>
+        private void UpdateTaskNavigatorLayout(double width)
+        {
+            bool show = _navigatorTasks != null && width >= 950;
+            EditorTaskColumn.Width = new GridLength(show ? 190 : 0);
+            EditorTaskGap.Width = new GridLength(show ? 12 : 0);
+            EditorTaskNavigator.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        private void EditorTaskSearchChanged(object sender, TextChangedEventArgs e)
+        {
+            if (_navigatorTasks != null) RefreshTaskNavigator();
+        }
+
+        /// <summary>搜索只过滤显示，不改变当前任务或工作区。</summary>
+        private void RefreshTaskNavigator()
+        {
+            string query = (EditorTaskSearch.Text ?? string.Empty).Trim();
+            var visible = _navigatorTasks.Where(task => query.Length == 0
+                || (task.Definition.Name ?? string.Empty).IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0
+                || (task.Definition.TaskId ?? string.Empty).IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0
+                || (task.FileName ?? string.Empty).IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0).ToList();
+            _updatingTaskNavigator = true;
+            try
+            {
+                EditorTaskList.ItemsSource = visible;
+                EditorTaskList.SelectedItem = visible.FirstOrDefault(task => string.Equals(task.Definition.TaskId, Definition.TaskId, StringComparison.OrdinalIgnoreCase));
+            }
+            finally { _updatingTaskNavigator = false; }
+        }
+
+        /// <summary>切换通过配置页已有的草稿确认和保存入口；取消时恢复原选择。</summary>
+        private void EditorTaskSelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (_updatingTaskNavigator || !(EditorTaskList.SelectedItem is TaskWorkspaceTask task)
+                || string.Equals(task.Definition.TaskId, Definition.TaskId, StringComparison.OrdinalIgnoreCase)) return;
+            bool opened = false;
+            try { opened = _openNavigatorTask != null && _openNavigatorTask(task.Definition.TaskId); }
+            catch (Exception error) { StatusText.Text = error.GetBaseException().Message; }
+            if (!opened) RefreshTaskNavigator();
+        }
         /// <summary>切换语言前提交有效字段；无效输入仍原样保留，避免语言切换丢数据。</summary>
         public void SetLanguage(string language)
         {
@@ -112,7 +173,8 @@ namespace MotionControl.TaskEngine.Wpf.Editing
         /// <summary>用户修改输入时标记未保存，构造和选中列表不算编辑。</summary>
         private void ContentChanged(object sender, TextChangedEventArgs e)
         {
-            if (!_building && !ReferenceEquals(e.OriginalSource, StepSearchBox)) IsDirty = true;
+            if (!_building && !ReferenceEquals(e.OriginalSource, StepSearchBox)
+                && !ReferenceEquals(e.OriginalSource, EditorTaskSearch)) IsDirty = true;
         }
         /// <summary>只把人员正在操作的下拉变化作为修改，延后显示绑定值不算编辑。</summary>
         private void ChoiceChanged(object sender, SelectionChangedEventArgs e)
@@ -292,7 +354,7 @@ namespace MotionControl.TaskEngine.Wpf.Editing
             {
                 _readOnlyDetails = true; Details.Children.Clear(); _fields.Clear();
                 Details.Children.Add(new TextBlock { Text = _selected.Name + "\n" + T("当前步骤暂时只读，原定义保留") + "\n" + error.Message, TextWrapping = TextWrapping.Wrap });
-                StatusText.Text = error.ToString();
+                ShowEditorError("步骤显示失败", error);
             }
             finally { _building = false; }
         }
@@ -458,8 +520,10 @@ namespace MotionControl.TaskEngine.Wpf.Editing
         {
             if (!TryRead()) return false;
             try { if (DraftSaved == null) throw new InvalidOperationException("未配置草稿保存入口。"); DraftSaved.Invoke(this, EventArgs.Empty); IsDirty = false;
-                _savedDefinitionJson = TaskDefinitionJson.Serialize(Definition); StatusText.Text = T("草稿已保存，未改变运行版本"); RebuildTree(_selected.Id); return true; }
-            catch (Exception error) { StatusText.Text = error.ToString(); return false; }
+                _savedDefinitionJson = TaskDefinitionJson.Serialize(Definition); StatusText.Text = T("草稿已保存，未改变运行版本");
+                if (_navigatorTasks != null) RefreshTaskNavigator();
+                RebuildTree(_selected.Id); return true; }
+            catch (Exception error) { ShowEditorError("保存草稿失败", error); return false; }
         }
         /// <summary>把当前任务编辑内容交给所属页面导出为设备任务备份。</summary>
         private void ExportBackup_Click(object sender, RoutedEventArgs e)
@@ -470,7 +534,13 @@ namespace MotionControl.TaskEngine.Wpf.Editing
                 if (BackupExportRequested == null) throw new InvalidOperationException("未配置任务备份导出入口。");
                 BackupExportRequested.Invoke(this, EventArgs.Empty);
             }
-            catch (Exception error) { StatusText.Text = error.ToString(); }
+            catch (Exception error) { ShowEditorError("导出任务备份失败", error); }
+        }
+        /// <summary>现场显示可读原因，完整异常和任务标识保留在诊断日志。</summary>
+        private void ShowEditorError(string action, Exception error)
+        {
+            System.Diagnostics.Trace.TraceWarning("任务 '{0}' {1}：{2}", Definition?.TaskId, action, error);
+            StatusText.Text = T(action) + "：" + error.Message;
         }
         /// <summary>显示任务备份的实际路径，未保存标记仍保留。</summary>
         public void ShowBackupExported(string path)

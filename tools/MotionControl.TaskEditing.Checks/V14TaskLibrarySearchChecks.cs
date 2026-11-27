@@ -1,5 +1,7 @@
 ﻿using System;
 using System.Linq;
+using System.Diagnostics;
+using System.IO;
 using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
@@ -15,6 +17,7 @@ namespace MotionControl.TaskEditing.Checks
             using (var test = new Workspace())
             {
                 var page = new TaskConfigurationView(test.Configuration, Workspace.Id, () => null);
+                page.OperatorIdentity = TestIdentity.Engineer();
                 var grid = (DataGrid)page.FindName("TasksGrid");
                 var search = (TextBox)page.FindName("LibrarySearchBox");
                 var count = (TextBlock)page.FindName("LibraryMatchText");
@@ -70,6 +73,58 @@ namespace MotionControl.TaskEditing.Checks
                 grid.SelectedItem = old;
                 search.Text = old.Definition.TaskId;
                 if (!page.OpenTaskById(next.Definition.TaskId)) throw new InvalidOperationException("工位按ID打开任务失败");
+                var editingHost = (ContentControl)page.FindName("ContentHost");
+                var editingView = (TaskEditorView)editingHost.Content;
+                var navigator = editingView.FindName("EditorTaskList") as ListBox;
+                var editorSearch = editingView.FindName("EditorTaskSearch") as TextBox;
+                if (navigator == null || editorSearch == null || navigator.Items.Count != total
+                    || ((MotionControl.TaskEngine.Editing.TaskWorkspaceTask)navigator.SelectedItem)?.Definition.TaskId != next.Definition.TaskId)
+                    throw new InvalidOperationException("任务编辑时未显示当前工程的任务列表及当前任务。");
+                // 模拟所属页面拒绝切换（包括人员取消或保存失败），未保存输入必须保留。
+                var catalog = (MotionControl.TaskEngine.Catalog.TaskResourceCatalog)typeof(TaskConfigurationView)
+                    .GetField("_catalog", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(page);
+                var guardView = new TaskEditorView(next.Definition, catalog, () => catalog,
+                    workspace.Tasks.Where(item => item != next.Source).Select(item => item.Definition));
+                typeof(TaskEditorView).GetMethod("SetTaskNavigator", BindingFlags.Instance | BindingFlags.NonPublic)
+                    .Invoke(guardView, new object[] { workspace.Tasks, new Func<string, bool>(_ => false) });
+                var guardList = (ListBox)guardView.FindName("EditorTaskList");
+                var guardName = (TextBox)guardView.FindName("TaskNameBox");
+                guardName.Text = "尚未保存的名称";
+                guardView.DraftSaved += (sender, args) => { throw new InvalidOperationException("当前用户没有此操作权限，请先登录。"); };
+                using (var traceText = new StringWriter())
+                using (var listener = new TextWriterTraceListener(traceText))
+                {
+                    Trace.Listeners.Add(listener);
+                    try
+                    {
+                        if (guardView.SaveDraft() || !guardView.IsDirty
+                            || !((TextBlock)guardView.FindName("StatusText")).Text.Contains("当前用户没有此操作权限")
+                            || ((TextBlock)guardView.FindName("StatusText")).Text.Contains("System.InvalidOperationException"))
+                            throw new InvalidOperationException("保存被拒绝时应保留草稿并显示简洁原因。");
+                        listener.Flush();
+                        if (!traceText.ToString().Contains("System.InvalidOperationException"))
+                            throw new InvalidOperationException("诊断 Trace 丢失了原始异常。");
+                    }
+                    finally { Trace.Listeners.Remove(listener); }
+                }
+                guardList.SelectedItem = workspace.Tasks.First(item => item.Definition.TaskId == old.Definition.TaskId);
+                if (!guardView.IsDirty || guardName.Text != "尚未保存的名称"
+                    || ((MotionControl.TaskEngine.Editing.TaskWorkspaceTask)guardList.SelectedItem)?.Definition.TaskId != next.Definition.TaskId)
+                    throw new InvalidOperationException("任务切换被拒绝后丢失了当前任务或未保存输入。");
+                editorSearch.Text = old.Definition.TaskId;
+                if (navigator.Items.Count != 1 || editingView.IsDirty || test.ActiveBytes() != before)
+                    throw new InvalidOperationException("编辑器内搜索不应修改草稿或运行文件。");
+                navigator.SelectedItem = navigator.Items[0];
+                var switchedView = (TaskEditorView)editingHost.Content;
+                if (ReferenceEquals(switchedView, editingView) || switchedView.Definition.TaskId != old.Definition.TaskId
+                    || test.ActiveBytes() != before)
+                    throw new InvalidOperationException("任务列表没有安全切换到所选任务。");
+                ((TextBox)switchedView.FindName("TaskNameBox")).Text = "已保存的任务名称";
+                if (!switchedView.SaveDraft()) throw new InvalidOperationException("隔离任务草稿未保存。");
+                var switchedList = (ListBox)switchedView.FindName("EditorTaskList");
+                if (((MotionControl.TaskEngine.Editing.TaskWorkspaceTask)switchedList.SelectedItem)?.Definition.Name != "已保存的任务名称"
+                    || test.ActiveBytes() != before) throw new InvalidOperationException("保存后任务列表未更新名称，或运行文件被更改。");
+                if (!page.OpenTaskById(next.Definition.TaskId)) throw new InvalidOperationException("切回原任务失败。");
                 typeof(TaskConfigurationView).GetMethod("EditorBack", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(page, new object[] { page, EventArgs.Empty });
                 clear.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 if (((TaskLibraryRow)grid.SelectedItem)?.Definition.TaskId != next.Definition.TaskId)

@@ -830,7 +830,9 @@ namespace MotionControl.TaskEngine.Wpf.Editing
             }
             var task = _workspace.Tasks.FirstOrDefault(item => string.Equals(item.Definition.TaskId, taskId, StringComparison.OrdinalIgnoreCase));
             if (task == null) { SetActionStatusText(T("未选择或引用失效")); return false; }
-            OpenEditor(task); return _editor != null;
+            OpenEditor(task);
+            return _editor != null && ReferenceEquals(_editingEntry, task)
+                && string.Equals(_editor.Definition.TaskId, taskId, StringComparison.OrdinalIgnoreCase);
         }
         /// <summary>外部预览导航返回配置页时，仍先让人员决定如何处理未保存任务。</summary>
         public bool ReturnToConfiguration()
@@ -844,13 +846,16 @@ namespace MotionControl.TaskEngine.Wpf.Editing
         {
             try
             {
-                _catalog = _store.LoadCatalog(_workspace); _editingEntry = entry;
-                _editor = new TaskEditorView(entry.Definition, _catalog,
+                var catalog = _store.LoadCatalog(_workspace);
+                var editor = new TaskEditorView(entry.Definition, catalog,
                     () => _store.LoadCatalog(_workspace),
                     _workspace.Tasks.Where(item => !ReferenceEquals(item, entry)).Select(item => item.Definition));
-                _editor.SetLanguage(_language); _editor.DraftSaved += EditorSaved; _editor.BackRequested += EditorBack; _editor.ReferenceRequested += EditorReference;
-                _editor.BackupExportRequested += EditorExportBackup;
-                ContentHost.Content = _editor; ShowEditor(true); RefreshPermission(null, EventArgs.Empty);
+                editor.SetLanguage(_language); editor.DraftSaved += EditorSaved; editor.BackRequested += EditorBack; editor.ReferenceRequested += EditorReference;
+                editor.BackupExportRequested += EditorExportBackup;
+                editor.SetTaskNavigator(_workspace.Tasks, OpenTaskById);
+                // 构造失败时保留原编辑器和原任务身份，不能让后续保存写到另一个任务。
+                _catalog = catalog; _editingEntry = entry; _editor = editor;
+                ContentHost.Content = editor; ShowEditor(true); RefreshPermission(null, EventArgs.Empty);
             }
             catch (Exception error) { ShowError(error); }
         }

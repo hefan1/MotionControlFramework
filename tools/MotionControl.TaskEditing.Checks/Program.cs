@@ -22,9 +22,15 @@ namespace MotionControl.TaskEditing.Checks
     {
         /// <summary>保留明确失败信息和退出状态。</summary>
         [STAThread]
-        private static int Main()
+        private static int Main(string[] args)
         {
             new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+            if (args.Length == 1 && args[0] == "--library-search")
+            {
+                int failures = 0;
+                Check("任务库筛选及编辑导航", V14TaskLibrarySearchChecks.Run, ref failures);
+                return failures == 0 ? 0 : 1;
+            }
             int failed = 0;
             Check("草稿完整保存、无效引用保留与运行文件隔离", DraftIsolation, ref failed);
             Check("应用校验、版本递增与外部修改冲突", ApplyAndConflict, ref failed);

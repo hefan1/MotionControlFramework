@@ -187,6 +187,9 @@
  <sys:String x:Key="任务编辑.检查结果">检查结果</sys:String>
  <sys:String x:Key="任务编辑.当前任务检查范围">仅检查当前任务，不保存草稿或更新设备级检查状态。</sys:String>
  <sys:String x:Key="任务编辑.任务检查失败">任务检查失败</sys:String>
+ <sys:String x:Key="任务编辑.步骤显示失败">步骤显示失败</sys:String>
+ <sys:String x:Key="任务编辑.保存草稿失败">保存草稿失败</sys:String>
+ <sys:String x:Key="任务编辑.导出任务备份失败">导出任务备份失败</sys:String>
  <sys:String x:Key="任务编辑.检查配置">检查配置</sys:String>
  <sys:String x:Key="任务编辑.检查任务">检查任务</sys:String>
  <sys:String x:Key="任务编辑.检查完成，双击问题定位">检查完成，双击问题定位</sys:String>
