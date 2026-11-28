@@ -8,6 +8,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Media;
 using System.Windows.Shapes;
 using System.Windows.Threading;
@@ -39,6 +40,8 @@ namespace MotionControl.Host.Wpf.Operation
         private readonly DispatcherTimer _timer;
         private readonly DispatcherTimer _trialTimer;
         private readonly ObservableCollection<InterpolationAxisRow> _rows = new ObservableCollection<InterpolationAxisRow>();
+        // 勾选列表保留本控制器全部轴；独立视图只把所选轴交给参数表，不复制轴草稿。
+        private readonly ListCollectionView _selectedAxisView;
         private MachineRuntime _runtime;
         private Guid? _connection;
         private long _groupSafetyVersion = -1;
@@ -79,8 +82,12 @@ namespace MotionControl.Host.Wpf.Operation
             _openTaskConfig = openTaskConfig;
             _getOutputs = getOutputs;
             InitializeComponent();
-            AxesGrid.ItemsSource = _rows;
+            _selectedAxisView = new ListCollectionView(_rows) { Filter = item => ((InterpolationAxisRow)item).Selected };
+            AxisChoices.ItemsSource = _rows;
+            AxesGrid.ItemsSource = _selectedAxisView;
             SegmentsGrid.ItemsSource = _segments;
+            _segments.CollectionChanged += (sender, args) => UpdateSegmentEditorState();
+            UpdateSegmentEditorState();
             StartInterpolationButton.ToolTip = NoCommand;
             if (InterpolationCommandHint != null) InterpolationCommandHint.Text = "手动插补命令未接入。现场停止请使用顶栏“停止”。";
             DetailText.Text = string.Empty;
@@ -101,7 +108,7 @@ namespace MotionControl.Host.Wpf.Operation
             if (InterpolationCommandHint != null)
                 InterpolationCommandHint.Text = ready
                     ? "将按当前输入下发直线插补（仅支持两轴、毫米单位）。停止请使用顶栏“停止”。"
-                    : "手动插补当前不可用：" + (reason ?? NoCommand) + " 现场停止请使用顶栏“停止”。";
+                    : "暂不能开始：" + (reason ?? NoCommand);
         }
 
         private bool CanIssueCoordinatedMotion(out string reason)
@@ -119,7 +126,7 @@ namespace MotionControl.Host.Wpf.Operation
             if (_runtime == null || _runtime.ControlOwner != MachineControlOwner.TaskEngine || !_runtime.IsTaskEngineControlClaimed)
             { reason = "当前控制权不属于任务执行入口，不能下发插补。"; return false; }
             if (_runtime.State != MachineRunState.Ready && _runtime.State != MachineRunState.Paused)
-            { reason = "设备状态必须为就绪或暂停，当前状态：" + _runtime.State + "。"; return false; }
+            { reason = "仅在就绪或暂停时可开始；当前：" + OperationUi.StateKey(_runtime.State) + "。"; return false; }
             var group = GroupSelector.SelectedItem as InterpolationCard;
             if (group == null || group.Card == null || !group.Card.IsConnected) { reason = "请选择已连接的控制器轴组。"; return false; }
             var selected = _rows.Where(row => row.Selected).ToArray();
@@ -278,6 +285,7 @@ namespace MotionControl.Host.Wpf.Operation
             if (OpenStepButton != null) OpenStepButton.Visibility = (GroupSelector.SelectedItem as InterpolationCard)?.StepId != null
                 ? Visibility.Visible : Visibility.Collapsed;
             if (SelectionColumn != null) SelectionColumn.IsReadOnly = (GroupSelector.SelectedItem as InterpolationCard)?.StepId != null;
+            if (AxisChoices != null) AxisChoices.IsEnabled = (GroupSelector.SelectedItem as InterpolationCard)?.StepId == null;
             RefreshOutputChoices();
             DrawPreview();
             UpdateCommandAvailability();
@@ -361,6 +369,13 @@ namespace MotionControl.Host.Wpf.Operation
         {
             if (e.PropertyName != nameof(InterpolationAxisRow.Selected) && e.PropertyName != nameof(InterpolationAxisRow.Target)
                 && e.PropertyName != nameof(InterpolationAxisRow.Center)) return;
+            if (e.PropertyName == nameof(InterpolationAxisRow.Selected))
+            {
+                // 切换参与轴前提交参数表内的文本编辑；这里只改变草稿和可见行，不发运动命令。
+                AxesGrid.CommitEdit(DataGridEditingUnit.Cell, true);
+                AxesGrid.CommitEdit(DataGridEditingUnit.Row, true);
+                _selectedAxisView.Refresh();
+            }
             _trialResult = null;
             StopTrial("预演输入已变化，预演已停止。"); DrawPreview();
             UpdateCommandAvailability();
@@ -544,7 +559,8 @@ namespace MotionControl.Host.Wpf.Operation
                 TrialCanvas.Children.Clear(); TrialStatusText.Text = reason; return;
             }
             DrawPlans(plans, null);
-            TrialStatusText.Text = _trialResult ?? "路径预览仅按当前输入计算，不代表控制器连续轨迹。";
+            TrialStatusText.Text = _trialResult ?? (_segments.Count > 0
+                ? "显示已添加的 " + _segments.Count + " 段轨迹。" : "当前单段预览，仅画图。");
         }
 
         private void StartTrial_Click(object sender, RoutedEventArgs e)
@@ -703,6 +719,7 @@ namespace MotionControl.Host.Wpf.Operation
 
         private void SegmentsGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
+            UpdateSegmentEditorState();
             if (!(SegmentsGrid?.SelectedItem is PathSegment segment) || KindSelector == null || CoordinateModeSelector == null) return;
             var selected = _rows.Where(row => row.Selected).ToArray();
             if (selected.Length != 2 || !segment.Axes.SequenceEqual(selected.Select(row => row.Name), StringComparer.OrdinalIgnoreCase)) return;
@@ -713,6 +730,20 @@ namespace MotionControl.Host.Wpf.Operation
             ShowSegmentOutput(EndOutputSelector, segment.EndOutput);
             StartOutputStateSelector.SelectedIndex = segment.StartValue ? 0 : 1;
             EndOutputStateSelector.SelectedIndex = segment.EndValue ? 0 : 1;
+        }
+
+        /// <summary>复用段集合及当前选择显示编辑位置；无段时不占据一张空列表。</summary>
+        private void UpdateSegmentEditorState()
+        {
+            if (SegmentEditorHeading == null || SegmentsGrid == null || SegmentsCard == null || UpdateSegmentButton == null) return;
+            int index = SegmentsGrid.SelectedIndex;
+            bool selected = index >= 0 && index < _segments.Count;
+            SegmentEditorHeading.Text = selected ? "编辑第 " + (index + 1) + " 段" : "添加第 " + (_segments.Count + 1) + " 段";
+            SegmentsCard.Visibility = _segments.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+            UpdateSegmentButton.Visibility = selected ? Visibility.Visible : Visibility.Collapsed;
+            MoveSegmentUpButton.IsEnabled = selected && index > 0;
+            MoveSegmentDownButton.IsEnabled = selected && index < _segments.Count - 1;
+            CopySegmentButton.IsEnabled = DeleteSegmentButton.IsEnabled = selected;
         }
 
         private void MoveSegmentUp_Click(object sender, RoutedEventArgs e) { MoveSegment(-1); }
@@ -889,6 +920,8 @@ namespace MotionControl.Host.Wpf.Operation
             public string StepId { get; }
             public string Name { get; }
             public string DisplayName => Name ?? Card.ControllerId + " · 自选同卡轴";
+            // 页内下拉的收起模板使用对象文本，不能把内部类型名展示给操作员。
+            public override string ToString() => DisplayName;
         }
     }
 

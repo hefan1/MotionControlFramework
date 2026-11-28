@@ -17,18 +17,50 @@
                     </DataTrigger>
                 </Style.Triggers>
             </Style>
+            <DrawingBrush x:Key="InterpolationGridBrush" TileMode="Tile" ViewportUnits="Absolute" Viewport="0,0,16,16">
+                <DrawingBrush.Drawing>
+                    <GeometryDrawing Brush="#F6F9FC" Geometry="M0,0 L16,0 16,16 0,16 Z">
+                        <GeometryDrawing.Pen><Pen Brush="#DCE4ED" Thickness="0.5"/></GeometryDrawing.Pen>
+                    </GeometryDrawing>
+                </DrawingBrush.Drawing>
+            </DrawingBrush>
         </ResourceDictionary>
     </UserControl.Resources>
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
         <Grid Margin="12,6,12,12">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="1.45*"/>
+                <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="12"/>
                 <ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
-            <Border Style="{StaticResource 内容边框}" Padding="12" VerticalAlignment="Top">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+            <Border Grid.ColumnSpan="3" Style="{StaticResource OperatorPage.Toolbar}" Padding="12,8" Margin="0,0,0,12">
+                <Grid>
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="260"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                    <StackPanel Margin="0,0,12,0">
+                        <TextBlock Text="轴组" Style="{StaticResource OperatorPage.FormLabel}"/>
+                        <ComboBox x:Name="GroupSelector" DisplayMemberPath="DisplayName" AutomationProperties.Name="轴组"
+                                  Style="{StaticResource OperatorPage.FormComboBox}" SelectionChanged="GroupSelector_SelectionChanged"/>
+                    </StackPanel>
+                    <ItemsControl x:Name="AxisChoices" Grid.Column="1" VerticalAlignment="Center" Margin="0,0,12,0">
+                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate><DataTemplate>
+                            <CheckBox ToolTip="{Binding Name}" IsChecked="{Binding Selected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Margin="0,5,12,5">
+                                <TextBlock Text="{Binding Name}"/>
+                            </CheckBox>
+                        </DataTemplate></ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                        <TextBlock x:Name="StatusText" Text="准备读取" Style="{StaticResource OperatorPage.StatusValue}" Margin="0,0,0,5"/>
+                        <Button x:Name="RefreshFeedbackButton" Content="读取当前位置" Click="RefreshFeedback_Click"/>
+                    </StackPanel>
+                </Grid>
+            </Border>
+            <Border Grid.Row="1" Style="{StaticResource 内容边框}" Padding="12" VerticalAlignment="Stretch">
                 <StackPanel>
-                    <TextBlock Text="插补运动" Style="{StaticResource OperatorPage.SectionHeading}"/>
+                    <TextBlock x:Name="SegmentEditorHeading" Text="添加第 1 段" Style="{StaticResource OperatorPage.SectionHeading}"/>
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition/><ColumnDefinition Width="12"/><ColumnDefinition/>
@@ -37,20 +69,14 @@
                             <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
                         </Grid.RowDefinitions>
                         <StackPanel Style="{StaticResource OperatorPage.FormField}">
-                            <TextBlock Text="轴组" Style="{StaticResource OperatorPage.FormLabel}"/>
-                            <ComboBox x:Name="GroupSelector" DisplayMemberPath="DisplayName" AutomationProperties.Name="轴组"
-                                      Style="{StaticResource OperatorPage.FormComboBox}"
-                                      SelectionChanged="GroupSelector_SelectionChanged"/>
-                        </StackPanel>
-                        <StackPanel Grid.Column="2" Style="{StaticResource OperatorPage.FormField}">
-                            <TextBlock Text="运动类型" Style="{StaticResource OperatorPage.FormLabel}"/>
+                            <TextBlock Text="步骤类型" Style="{StaticResource OperatorPage.FormLabel}"/>
                             <ComboBox x:Name="KindSelector" SelectedIndex="0" AutomationProperties.Name="运动类型"
                                       Style="{StaticResource OperatorPage.FormComboBox}"
                                       SelectionChanged="InterpolationKind_Changed">
                                 <ComboBoxItem Content="直线"/><ComboBoxItem Content="圆弧"/><ComboBoxItem Content="空移"/>
                             </ComboBox>
                         </StackPanel>
-                        <StackPanel Grid.Row="1" Style="{StaticResource OperatorPage.FormField}">
+                        <StackPanel Grid.Column="2" Style="{StaticResource OperatorPage.FormField}">
                             <TextBlock Text="坐标模式" Style="{StaticResource OperatorPage.FormLabel}"/>
                             <ComboBox x:Name="CoordinateModeSelector" SelectedIndex="0" AutomationProperties.Name="坐标模式" SelectionChanged="CoordinateMode_Changed" Style="{StaticResource OperatorPage.FormComboBox}">
                                 <ComboBoxItem Content="绝对坐标"/><ComboBoxItem Content="相对位移"/>
@@ -65,23 +91,13 @@
                             </ComboBox>
                         </StackPanel>
                     </Grid>
-                    <Expander Header="运动参数" IsExpanded="False" Margin="0,3,0,8" Style="{StaticResource OperatorPage.InfoExpander}">
-                        <StackPanel>
-                            <TextBlock Text="参数暂不参与预演。" Style="{StaticResource OperatorPage.Hint}" Margin="0,0,0,8"/>
-                            <WrapPanel>
-                                <StackPanel x:Name="SpeedField" Style="{StaticResource OperatorPage.ParamField}"><TextBlock Text="路径速度 (mm/s)" Style="{StaticResource OperatorPage.FormLabel}"/><TextBox x:Name="PathSpeed" AutomationProperties.Name="路径速度"/></StackPanel>
-                                <StackPanel x:Name="AccelerationField" Style="{StaticResource OperatorPage.ParamField}"><TextBlock Text="加速度 (mm/s²)" Style="{StaticResource OperatorPage.FormLabel}"/><TextBox x:Name="PathAcceleration" AutomationProperties.Name="加速度"/></StackPanel>
-                                <StackPanel x:Name="DecelerationField" Width="150"><TextBlock Text="减速度 (mm/s²)" Style="{StaticResource OperatorPage.FormLabel}"/><TextBox x:Name="PathDeceleration" AutomationProperties.Name="减速度"/></StackPanel>
-                            </WrapPanel>
-                        </StackPanel>
-                    </Expander>
                     <DataGrid x:Name="AxesGrid" AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False"
                               HeadersVisibility="Column" MinHeight="50" MaxHeight="380" Style="{StaticResource OperatorPage.Table}">
                         <DataGrid.Columns>
                             <DataGridCheckBoxColumn x:Name="SelectionColumn" Header="选择" Width="47"
-                                                    Binding="{Binding Selected, UpdateSourceTrigger=PropertyChanged}"/>
+                                                    Binding="{Binding Selected, UpdateSourceTrigger=PropertyChanged}" Visibility="Collapsed"/>
                             <DataGridTextColumn Header="轴" Binding="{Binding Name}" IsReadOnly="True" Width="*"/>
-                            <DataGridTextColumn Header="单位" Binding="{Binding Unit}" IsReadOnly="True" Width="44"/>
+                            <DataGridTextColumn Header="单位" Binding="{Binding Unit}" IsReadOnly="True" Width="64"/>
                             <DataGridTextColumn Header="当前位置" Binding="{Binding Position}" IsReadOnly="True" Width="*"/>
                             <DataGridTemplateColumn x:Name="TargetColumn" Header="终点坐标" Width="*">
                                 <DataGridTemplateColumn.CellTemplate>
@@ -95,6 +111,17 @@
                             </DataGridTemplateColumn>
                         </DataGrid.Columns>
                     </DataGrid>
+                    <TextBlock Text="请在上方选择参与轴。" Foreground="#596B7D" Margin="0,8">
+                        <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers>
+                            <DataTrigger Binding="{Binding HasItems, ElementName=AxesGrid}" Value="False"><Setter Property="Visibility" Value="Visible"/></DataTrigger>
+                        </Style.Triggers></Style></TextBlock.Style>
+                    </TextBlock>
+                    <Expander Header="示教取点" IsExpanded="False" Margin="0,10,0,0" Style="{StaticResource OperatorPage.InfoExpander}">
+                        <WrapPanel>
+                            <Button x:Name="CopyTargetButton" Content="当前位置 → 终点" Click="CopyTarget_Click" Style="{StaticResource OperatorPage.CompactToolbarButton}"/>
+                            <Button x:Name="CopyCenterButton" Content="当前位置 → 圆心" Visibility="Collapsed" Click="CopyCenter_Click" Style="{StaticResource OperatorPage.CompactToolbarButton}" Margin="0"/>
+                        </WrapPanel>
+                    </Expander>
                     <Expander Header="段内输出事件" Margin="0,10,0,0" IsExpanded="False" Style="{StaticResource OperatorPage.InfoExpander}">
                         <StackPanel>
                             <TextBlock Text="未选择表示无事件；ON/OFF 为逻辑值。添加或修改轨迹段后生效；空移不会自动切换输出。" Style="{StaticResource OperatorPage.Hint}"/>
@@ -107,7 +134,25 @@
                             <TextBlock x:Name="OutputOptionsStatus" TextWrapping="Wrap" Style="{StaticResource OperatorPage.Hint}" Margin="0,8,0,0"/>
                         </StackPanel>
                     </Expander>
-                    <TextBlock Text="轨迹段" Style="{StaticResource OperatorPage.SectionHeading}" Margin="0,12,0,8"/>
+                    <Expander Header="运动参数" IsExpanded="False" Margin="0,10,0,8" Style="{StaticResource OperatorPage.InfoExpander}">
+                        <StackPanel>
+                            <TextBlock Text="参数暂不参与预演。" Style="{StaticResource OperatorPage.Hint}" Margin="0,0,0,8"/>
+                            <WrapPanel>
+                                <StackPanel x:Name="SpeedField" Style="{StaticResource OperatorPage.ParamField}"><TextBlock Text="路径速度 (mm/s)" Style="{StaticResource OperatorPage.FormLabel}"/><TextBox x:Name="PathSpeed" AutomationProperties.Name="路径速度"/></StackPanel>
+                                <StackPanel x:Name="AccelerationField" Style="{StaticResource OperatorPage.ParamField}"><TextBlock Text="加速度 (mm/s²)" Style="{StaticResource OperatorPage.FormLabel}"/><TextBox x:Name="PathAcceleration" AutomationProperties.Name="加速度"/></StackPanel>
+                                <StackPanel x:Name="DecelerationField" Width="150"><TextBlock Text="减速度 (mm/s²)" Style="{StaticResource OperatorPage.FormLabel}"/><TextBox x:Name="PathDeceleration" AutomationProperties.Name="减速度"/></StackPanel>
+                            </WrapPanel>
+                        </StackPanel>
+                    </Expander>
+                    <WrapPanel Margin="0,8,0,0">
+                        <Button x:Name="AddSegmentButton" Content="添加到轨迹" Click="AddSegment_Click" Style="{StaticResource OperatorPage.ToolbarButton}"/>
+                        <Button x:Name="UpdateSegmentButton" Content="更新选中段" Click="UpdateSegment_Click" Style="{StaticResource OperatorPage.ToolbarButton}"/>
+                    </WrapPanel>
+                </StackPanel>
+            </Border>
+            <Border x:Name="SegmentsCard" Grid.Row="2" Grid.ColumnSpan="3" Style="{StaticResource 内容边框}" Padding="12" Margin="0,12,0,0" Visibility="Collapsed">
+                <StackPanel>
+                    <TextBlock Text="轨迹段" Style="{StaticResource OperatorPage.SectionHeading}"/>
                     <DataGrid x:Name="SegmentsGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" SelectionMode="Single" MinHeight="65" MaxHeight="180" SelectionChanged="SegmentsGrid_SelectionChanged" Style="{StaticResource OperatorPage.Table}">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="段" Binding="{Binding Number}" Width="35"/>
@@ -121,8 +166,6 @@
                     </DataGrid>
                     <Border Style="{StaticResource OperatorPage.Toolbar}" Margin="0,8,0,0">
                         <WrapPanel>
-                            <Button x:Name="AddSegmentButton" Content="添加段" Click="AddSegment_Click" Style="{StaticResource OperatorPage.ToolbarButton}"/>
-                            <Button x:Name="UpdateSegmentButton" Content="修改选中段" Click="UpdateSegment_Click" Style="{StaticResource OperatorPage.ToolbarButton}"/>
                             <Button x:Name="MoveSegmentUpButton" Content="上移" Click="MoveSegmentUp_Click" Style="{StaticResource OperatorPage.ToolbarButton}"/>
                             <Button x:Name="MoveSegmentDownButton" Content="下移" Click="MoveSegmentDown_Click" Style="{StaticResource OperatorPage.ToolbarButton}"/>
                             <Button x:Name="CopySegmentButton" Content="复制段" Click="CopySegment_Click" Style="{StaticResource OperatorPage.ToolbarButton}"/>
@@ -132,55 +175,48 @@
                     <TextBlock Text="相对坐标以本段起点为参照；轴表顺序决定圆弧方向。" Style="{StaticResource OperatorPage.Hint}"/>
                 </StackPanel>
             </Border>
-            <Border Grid.Column="2" Style="{StaticResource 内容边框}" Padding="12" VerticalAlignment="Top">
+            <Border Grid.Row="1" Grid.Column="2" Style="{StaticResource 内容边框}" Padding="12" VerticalAlignment="Stretch">
                 <StackPanel>
-                    <TextBlock Text="操作" Style="{StaticResource OperatorPage.SectionHeading}"/>
-                    <Button x:Name="StartInterpolationButton" Content="开始" HorizontalAlignment="Left"
-                            IsEnabled="False" ToolTipService.ShowOnDisabled="True" Click="StartInterpolation_Click" Style="{StaticResource OperatorPage.PrimaryActionButton}"/>
-                    <TextBlock x:Name="InterpolationCommandHint" Text="手动插补命令未接入。现场停止请使用顶栏“停止”。" Style="{StaticResource InterpolationCommandHintStyle}"/>
-                    <TextBlock Text="离线几何预演" Style="{StaticResource OperatorPage.SectionHeading}"/>
+                    <DockPanel>
+                        <TextBlock Text="仅画图 · 不驱动设备" DockPanel.Dock="Right" Foreground="#596B7D" HorizontalAlignment="Right"/>
+                        <TextBlock Text="轨迹预览" Style="{StaticResource OperatorPage.SectionHeading}"/>
+                    </DockPanel>
                     <Border Style="{StaticResource OperatorPage.Card}" Margin="0,0,0,8">
                         <StackPanel>
                             <TextBlock x:Name="TrialStatusText" Style="{StaticResource OperatorPage.Hint}" Text="请选择两根轴并填写终点。" Margin="0,0,0,8"/>
-                            <Viewbox HorizontalAlignment="Left" Stretch="Uniform" MaxHeight="190">
-                                <Canvas x:Name="TrialCanvas" Width="240" Height="160" Background="{StaticResource OperatorPage.HintBackgroundBrush}" ClipToBounds="True"/>
+                            <Viewbox HorizontalAlignment="Stretch" Stretch="Uniform" Height="220">
+                                <Canvas x:Name="TrialCanvas" Width="240" Height="160" Background="{StaticResource InterpolationGridBrush}" ClipToBounds="True"/>
                             </Viewbox>
-                            <TextBlock Text="实线 加工　虚线 空移" Foreground="{StaticResource OperatorPage.HintTextBrush}" Margin="0,6,0,6"/>
-                            <WrapPanel>
+                            <WrapPanel Margin="0,8,0,0">
                                 <Button x:Name="StartTrialButton" Content="试走轨迹" Click="StartTrial_Click" Style="{StaticResource OperatorPage.CardPrimaryButton}"/>
                                 <Button x:Name="StopTrialButton" Content="停止预演" Click="StopTrial_Click" Margin="0"/>
+                                <TextBlock Text="实线 加工　虚线 空移" Foreground="{StaticResource OperatorPage.HintTextBrush}" Margin="10,0,0,0" VerticalAlignment="Center"/>
                             </WrapPanel>
-                            <TextBlock Text="预演显示轨迹和输出时刻，不写设备 IO。" Style="{StaticResource OperatorPage.Hint}" Margin="0,8,0,0"/>
                         </StackPanel>
                     </Border>
-                    <TextBlock Text="输出事件记录" Style="{StaticResource OperatorPage.SubHeading}"/>
-                    <Border Style="{StaticResource OperatorPage.Card}" Margin="0,0,0,8">
+                    <Expander Header="输出事件记录" IsExpanded="False" Style="{StaticResource OperatorPage.InfoExpander}" Margin="0,0,0,8">
                         <ScrollViewer MaxHeight="120" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                             <TextBlock x:Name="OutputEventLog" Text="尚未预演输出事件。" TextWrapping="Wrap"/>
                         </ScrollViewer>
-                    </Border>
-                    <TextBlock Text="示教" Style="{StaticResource OperatorPage.SectionHeading}"/>
-                    <WrapPanel>
-                        <Button x:Name="RefreshFeedbackButton" Content="读取当前位置" Click="RefreshFeedback_Click" Style="{StaticResource OperatorPage.CompactToolbarButton}"/>
-                        <Button x:Name="CopyTargetButton" Content="当前位置 → 终点" Click="CopyTarget_Click" Style="{StaticResource OperatorPage.CompactToolbarButton}"/>
-                        <Button x:Name="CopyCenterButton" Content="当前位置 → 圆心" Visibility="Collapsed" Click="CopyCenter_Click" Style="{StaticResource OperatorPage.CompactToolbarButton}" Margin="0"/>
-                    </WrapPanel>
-                    <TextBlock Text="任务入口" Style="{StaticResource OperatorPage.SubHeading}"/>
+                    </Expander>
+                    <Button x:Name="StartInterpolationButton" Content="开始" HorizontalAlignment="Left"
+                            IsEnabled="False" ToolTipService.ShowOnDisabled="True" Click="StartInterpolation_Click" Style="{StaticResource OperatorPage.PrimaryActionButton}"/>
+                    <TextBlock x:Name="InterpolationCommandHint" Text="手动插补命令未接入。现场停止请使用顶栏“停止”。" Style="{StaticResource InterpolationCommandHintStyle}"/>
+                </StackPanel>
+            </Border>
+            <Expander Grid.Row="3" Grid.ColumnSpan="3" Header="相关任务与反馈详情" IsExpanded="False" Margin="0,12,0,0" Style="{StaticResource OperatorPage.InfoExpander}">
+                <StackPanel>
                     <WrapPanel>
                         <Button x:Name="OpenStepButton" Content="去流程调试" Visibility="Collapsed" Click="OpenStep_Click" Style="{StaticResource OperatorPage.CompactToolbarButton}"/>
                         <Button x:Name="OpenTaskConfigButton" Content="去任务配置" Click="OpenTaskConfig_Click" Style="{StaticResource OperatorPage.CompactToolbarButton}" Margin="0"/>
                     </WrapPanel>
                     <Border Style="{StaticResource OperatorPage.StatusCard}" Margin="0,10,0,0">
                         <StackPanel>
-                            <DockPanel>
-                                <TextBlock Text="状态" Style="{StaticResource OperatorPage.StatusLabel}"/>
-                                <TextBlock x:Name="StatusText" Text="准备读取" Style="{StaticResource OperatorPage.StatusValue}"/>
-                            </DockPanel>
                             <TextBlock x:Name="DetailText" Style="{StaticResource OperatorPage.Hint}" Margin="0,8,0,0"/>
                         </StackPanel>
                     </Border>
                 </StackPanel>
-            </Border>
+            </Expander>
         </Grid>
     </ScrollViewer>
 </UserControl>
