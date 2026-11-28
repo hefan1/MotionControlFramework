@@ -51,7 +51,7 @@
 
 开发时遵循根目录的 [`AGENTS.md`](AGENTS.md) 项目规则，尤其是“直白优先，默认不抽象”。详细依赖和模块边界见 [`docs/architecture.md`](docs/architecture.md)；厂商 API 来源及部署依赖见 [`docs/vendor-motion-card-apis.md`](docs/vendor-motion-card-apis.md)。
 
-> 新工程师建议：日常开发优先打开 `MotionControlFramework.Production.slnf`（仅加载生产相关项目）。`tools/*Checks` 为离线回归/验证工具，不属于生产运行路径。
+> 日常维护请打开 `MotionControlFramework.sln`，其中显示生产项目及 Host 构建需要的虚拟控制器。运行或维护检查与诊断项目时，请打开 `MotionControlFramework.Development.sln`；验证代码仍保留在原位置。`MotionControlFramework.Production.slnf` 继续提供精简的生产项目筛选视图。
 
 任务模块的阅读顺序、使用示例和本阶段边界见 [`src/MotionControl.TaskEngine/README.md`](src/MotionControl.TaskEngine/README.md)。
 
