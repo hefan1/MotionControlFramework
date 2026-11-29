@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>MotionControl.Googol.Gen.Diagnostics</AssemblyName>
+    <RootNamespace>MotionControl.Googol.Gen.Diagnostics</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="$(MotionControlProductionRoot)\src\Adapters\MotionCards\Googol\Gen\VendorApi\MotionControl.VendorApi.Googol.Gen.csproj" />
+  </ItemGroup>
+</Project>

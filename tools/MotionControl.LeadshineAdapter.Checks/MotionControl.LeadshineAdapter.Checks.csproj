@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>MotionControl.LeadshineAdapter.Checks</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="$(MotionControlProductionRoot)/src/Adapters/MotionCards/Leadshine/Adapter/MotionControl.Adapter.MotionCard.Leadshine.csproj" />
+  </ItemGroup>
+</Project>

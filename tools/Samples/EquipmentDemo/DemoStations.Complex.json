@@ -1,0 +1,120 @@
+{
+  "schemaVersion": 1,
+  "enabled": false,
+  "stations": [
+    {
+      "schemaVersion": 1,
+      "enabled": true,
+      "stationName": "工位01-上料定位",
+      "axisName": "Load_X",
+      "sensorInputName": "上料到位",
+      "outputName": "夹具夹紧",
+      "targetPosition": 120.0,
+      "speed": 80.0,
+      "acceleration": 300.0,
+      "deceleration": 300.0,
+      "sensorTimeoutMilliseconds": 45000,
+      "sensorPollMilliseconds": 50,
+      "outputPulseMilliseconds": 300,
+      "timeoutAlarmCodes": [
+        "DEMO_LOAD_TIMEOUT",
+        "DEMO_SENSOR_TIMEOUT"
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "enabled": true,
+      "stationName": "工位02-压装",
+      "axisName": "Press_Z",
+      "sensorInputName": "压装完成",
+      "outputName": "压头动作",
+      "targetPosition": -18.0,
+      "speed": 25.0,
+      "acceleration": 120.0,
+      "deceleration": 120.0,
+      "sensorTimeoutMilliseconds": 60000,
+      "sensorPollMilliseconds": 50,
+      "outputPulseMilliseconds": 450,
+      "timeoutAlarmCodes": [
+        "DEMO_PRESS_TIMEOUT",
+        "DEMO_SENSOR_TIMEOUT"
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "enabled": true,
+      "stationName": "工位03-视觉检测",
+      "axisName": "Camera_X",
+      "sensorInputName": "检测完成",
+      "outputName": "相机触发",
+      "targetPosition": 65.0,
+      "speed": 60.0,
+      "acceleration": 200.0,
+      "deceleration": 200.0,
+      "sensorTimeoutMilliseconds": 30000,
+      "sensorPollMilliseconds": 50,
+      "outputPulseMilliseconds": 200,
+      "timeoutAlarmCodes": [
+        "DEMO_CAMERA_TIMEOUT",
+        "DEMO_SENSOR_TIMEOUT"
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "enabled": true,
+      "stationName": "工位04-转台到位",
+      "axisName": "Index_R",
+      "sensorInputName": "转台到位",
+      "outputName": "转台锁紧",
+      "targetPosition": 60.0,
+      "speed": 90.0,
+      "acceleration": 360.0,
+      "deceleration": 360.0,
+      "sensorTimeoutMilliseconds": 45000,
+      "sensorPollMilliseconds": 50,
+      "outputPulseMilliseconds": 400,
+      "timeoutAlarmCodes": [
+        "DEMO_INDEX_TIMEOUT",
+        "DEMO_SENSOR_TIMEOUT"
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "enabled": true,
+      "stationName": "工位05-下料移载",
+      "axisName": "Unload_X",
+      "sensorInputName": "下料到位",
+      "outputName": "下料电磁阀",
+      "targetPosition": 10.0,
+      "speed": 100.0,
+      "acceleration": 300.0,
+      "deceleration": 300.0,
+      "sensorTimeoutMilliseconds": 45000,
+      "sensorPollMilliseconds": 50,
+      "outputPulseMilliseconds": 350,
+      "timeoutAlarmCodes": [
+        "DEMO_UNLOAD_TIMEOUT",
+        "DEMO_SENSOR_TIMEOUT"
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "enabled": true,
+      "stationName": "工位06-安全互锁验证",
+      "axisName": "Safe_Y",
+      "sensorInputName": "安全门闭合",
+      "outputName": "蜂鸣器",
+      "targetPosition": 0.0,
+      "speed": 30.0,
+      "acceleration": 120.0,
+      "deceleration": 120.0,
+      "sensorTimeoutMilliseconds": 20000,
+      "sensorPollMilliseconds": 50,
+      "outputPulseMilliseconds": 200,
+      "timeoutAlarmCodes": [
+        "DEMO_SAFETY_TIMEOUT",
+        "DEMO_SENSOR_TIMEOUT"
+      ]
+    }
+  ]
+}

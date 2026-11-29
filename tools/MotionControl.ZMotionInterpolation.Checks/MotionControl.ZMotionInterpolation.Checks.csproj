@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>MotionControl.ZMotionInterpolation.Checks</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="$(MotionControlProductionRoot)/src/Adapters/MotionCards/ZMotion/Adapter/MotionControl.Adapter.MotionCard.ZMotion.csproj" />
+  </ItemGroup>
+</Project>

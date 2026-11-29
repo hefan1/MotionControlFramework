@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "axes": [
+    {
+      "controllerId": "ZMotionSimulation",
+      "name": "SimulationX",
+      "axisNumber": 0,
+      "unitsPerEngineeringUnit": 1.0,
+      "positionTolerance": 0.003,
+      "minimumPosition": -100.0,
+      "maximumPosition": 100.0,
+      "softLimitEnabled": true,
+      "manualSpeed": 5.0,
+      "homeMode": 3,
+      "homeSearchSpeed": 5.0,
+      "homeCreepSpeed": 1.0,
+      "homeAcceleration": 10.0,
+      "homeDeceleration": 10.0
+    },
+    {
+      "controllerId": "ZMotionSimulation",
+      "name": "SimulationY",
+      "axisNumber": 1,
+      "unitsPerEngineeringUnit": 1.0,
+      "positionTolerance": 0.003,
+      "minimumPosition": -100.0,
+      "maximumPosition": 100.0,
+      "softLimitEnabled": true,
+      "manualSpeed": 5.0,
+      "homeMode": 3,
+      "homeSearchSpeed": 5.0,
+      "homeCreepSpeed": 1.0,
+      "homeAcceleration": 10.0,
+      "homeDeceleration": 10.0
+    }
+  ]
+}
