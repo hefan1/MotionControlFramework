@@ -33,11 +33,11 @@
 | --- | --- |
 | `Monitoring/TaskStationRow.cs` | 工位表格行及整机状态文字 |
 | `Monitoring/TaskStepTree.cs` | 任务定义与本轮执行调用的关联 |
-| `Simulation/TaskMonitorSession.cs` | 加载任务与工位配置并建立会话；可接收正式设备，也可创建独立内存设备 |
-| `Simulation/TaskMonitorExample.cs` | 纯内存演示任务和工位 |
+| `Monitoring/TaskMonitorSession.cs` | 加载任务与工位配置并建立会话；可接收正式设备，也可创建独立内存设备 |
+| `验证目录 tools/OfflineSupport/TaskEngine.Wpf/Simulation/TaskMonitorExample.cs` | 纯内存演示任务和工位 |
 | `Views/TaskMonitorView.xaml` | 工位表、步骤树和详情页面布局 |
 | `Views/TaskMonitorView.*Details.cs` | 按动作类型展示参数、采样和页面关联 |
-| `Views/TaskSimulationWindow.xaml.cs` | 内存示例的复位、启动、暂停及安全关闭 |
+| `验证目录 tools/OfflineSupport/TaskEngine.Wpf/Views/TaskSimulationWindow.xaml.cs` | 内存示例的复位、启动、暂停及安全关闭 |
 | `Localization/Strings.*.xaml` | 任务页面中英文资源 |
 
-页面控件构造检查在 `tools/MotionControl.TaskMonitor.Checks`。该检查不代替实际屏幕验收。
+页面控件构造检查在同级验证目录 `tools/MotionControl.TaskMonitor.Checks`。该检查不代替实际屏幕验收。

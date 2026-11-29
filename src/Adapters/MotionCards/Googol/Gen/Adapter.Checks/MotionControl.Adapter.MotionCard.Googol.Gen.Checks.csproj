@@ -1,9 +1,0 @@
-<Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup>
-    <OutputType>Exe</OutputType>
-    <AssemblyName>MotionControl.Adapter.MotionCard.Googol.Gen.Checks</AssemblyName>
-  </PropertyGroup>
-  <ItemGroup>
-    <ProjectReference Include="..\Adapter\MotionControl.Adapter.MotionCard.Googol.Gen.csproj" />
-  </ItemGroup>
-</Project>

@@ -1,8 +1,10 @@
 using System;
 using System.IO;
 using MotionControl.Equipment.Demo;
+#if MOTIONCONTROL_OFFLINE_SUPPORT
 using MotionControl.Equipment.Demo.WeldingExample;
 using MotionControl.Equipment.Demo.RotaryWelding;
+#endif
 using MotionControl.EquipmentProjects;
 using MotionControl.Framework.Contracts.Equipment;
 using MotionControl.Framework.Contracts.Flow;
@@ -24,7 +26,11 @@ namespace MotionControl.Host.Wpf
         /// <summary>从空白配置创建、由任务列表定义工艺的通用设备。</summary>
         private const string ConfiguredTaskDefinition = "ConfiguredTaskMachine";
         /// <summary>当前程序显式支持的设备定义名称，供工程导入校验使用。</summary>
+#if MOTIONCONTROL_OFFLINE_SUPPORT
         internal static readonly string[] SupportedDefinitions = { DemoDefinition, WeldingDefinition, RotaryDefinition, RotaryMotionDefinition, ConfiguredTaskDefinition };
+#else
+        internal static readonly string[] SupportedDefinitions = { DemoDefinition, ConfiguredTaskDefinition };
+#endif
 
         /// <summary>已安装设备项目的专用参数文件，启动恢复前可直接读取此清单。</summary>
         internal static readonly string[] EquipmentProjectParameterPaths =
@@ -58,6 +64,7 @@ namespace MotionControl.Host.Wpf
                 return new DemoEquipmentDefinition();
             }
 
+#if MOTIONCONTROL_OFFLINE_SUPPORT
             if (string.Equals(name, WeldingDefinition, StringComparison.OrdinalIgnoreCase))
             {
                 return new WeldingExampleEquipmentDefinition();
@@ -72,10 +79,16 @@ namespace MotionControl.Host.Wpf
             {
                 return new RotaryWeldingEquipmentDefinition(false);
             }
+#else
+            if (string.Equals(name, WeldingDefinition, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(name, RotaryDefinition, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(name, RotaryMotionDefinition, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("该设备定义属于外部离线验证示例。请准备验证工具并重新构建，或选择当前设备项目。");
+#endif
 
             throw new InvalidOperationException(
                 "设备定义配置 '" + EquipmentSelectionPath + "' 指定了未登记的设备定义：" + name
-                + "。当前版本支持：Demo、WeldingExample、RotaryWelding、RotaryMotionValidation、ConfiguredTaskMachine。");
+                + "。当前版本支持：" + string.Join("、", SupportedDefinitions) + "。");
         }
 
         /// <summary>区分新建通用任务工程与兼容的历史工程，决定是否允许自动补入旧模板和启动连接。</summary>

@@ -80,7 +80,7 @@ namespace MotionControl.Framework.Runtime.Machine
         {
             lock (_productionStartStopGate)
             {
-                if (_productionStopsPending != 0) throw new InvalidOperationException("停止请求正在处理，不能启动设备。");
+                if (_productionStopsPending != 0) throw new InvalidOperationException("停止仍在收尾，确认停稳后再操作。");
                 return _productionStopGeneration;
             }
         }

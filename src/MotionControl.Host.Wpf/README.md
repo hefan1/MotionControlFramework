@@ -10,7 +10,7 @@ Host 是设备上位机的组合入口：它创建当前设备配置、通用页
 
 没有默认项目设置时，无参数启动继续使用原设备配置。传入 `--use-production-config` 可明确打开原设备配置；传入 `--simulation-config-root` 可打开另一个隔离配置，两者不能同时使用。默认项目设置损坏、目录不存在或后端不是有效的 `Virtual` 时，启动会报错，不自动回退到其他设备。预览入口不使用默认项目设置。
 
-`tools/Install-RecentSimulationProject.ps1 -SourceRoot <已保存的仿真配置根目录>` 用于从已停止使用的沙盒配置快照建立**新的**独立软件仿真项目并设置默认入口：复制配置、任务和草稿 JSON，不覆盖已有项目、原设备配置或源报警与恢复记录。脚本拒绝源项目未完成的任务或工程应用，检查复制前后的文件清单及哈希，并以不覆盖目标的目录移动完成落位；它与正式 Host 共用单实例锁，但不能阻止其他不遵守该锁的程序同时修改源文件，故源必须是停止使用的快照。脚本要求软件控制器端口空闲，并仅为这个没有旧运行记录的新仿真项目建立初始报警交接状态；它不是旧项目迁移、旧报警解除或现场安全核查工具。后续正常启动和退出仍须遵守报警交接门禁，不能手工删除或改写记录绕过门禁。
+`../MotionControlFramework-验证工具/tools/Install-RecentSimulationProject.ps1 -SourceRoot <已保存的仿真配置根目录>` 用于从已停止使用的沙盒配置快照建立**新的**独立软件仿真项目并设置默认入口：复制配置、任务和草稿 JSON，不覆盖已有项目、原设备配置或源报警与恢复记录。脚本拒绝源项目未完成的任务或工程应用，检查复制前后的文件清单及哈希，并以不覆盖目标的目录移动完成落位；它与正式 Host 共用单实例锁，但不能阻止其他不遵守该锁的程序同时修改源文件，故源必须是停止使用的快照。脚本要求软件控制器端口空闲，并仅为这个没有旧运行记录的新仿真项目建立初始报警交接状态；它不是旧项目迁移、旧报警解除或现场安全核查工具。后续正常启动和退出仍须遵守报警交接门禁，不能手工删除或改写记录绕过门禁。
 
 隔离的是配置文件，不是控制器或硬件安全回路；启动后仍按配置连接当前适配器，因此在连接或操作前必须确认控制器身份、轴和 IO 状态。目前 Host 的正运动适配器只允许本机 `VPLC5xx-Simu`。该入口不改变实际卡型的支持范围。
 
@@ -38,7 +38,7 @@ Host 在工位受控暂停后保存设备变量值、可恢复工位步骤和初
 
 - `App.xaml.cs` 的 `CreateMotionCardConnection()` 委托 `HostMotionCardBackendSelection` 选择控制器后端。设备流程和通用页面不在这里选择厂商。
 - `IMotionCardHostConnection` 给 Host 提供通用的 `IMotionCard`、`ILogicalIo` 和已加载硬件映射。Host 运行逻辑通过这些契约创建运行时及手动调试页。
-- `VirtualAxisMappingCardConnection` 把已保存的轴与 IO 映射交给本机软件控制卡适配器；控制器是独立进程，协议与操作命令见 [本机虚拟控制器说明](../../tools/MotionControl.VirtualController/README.md)。该路径不调用正运动 SDK。
+- `VirtualAxisMappingCardConnection` 把已保存的轴与 IO 映射交给本机软件控制卡适配器；控制器是独立进程，协议与操作命令见 [本机虚拟控制器说明](../../../MotionControlFramework-验证工具/tools/MotionControl.VirtualController/README.md)。该路径不调用正运动 SDK。
 - “IO 监控”页由 Host 组合根注入当前连接、IO 能力范围、物理通道监控可选接口和 DI/DO 映射；页面本身不连接或重连控制卡。
 - `ZMotionAxisMappingCardConnection` 是当前正运动仿真器的 Host 接入实现，负责读取设备配置、建立 ZMotion 适配器并提供轴映射页需要的参数读写。
 - 轴映射页使用 `IAxisMappingCardConnection`；可读取卡上 IO 能力时，由连接实现另外提供 `IMotionCardIoCapabilityProvider`。适配器还可以单独实现 `IAxisMappingCardOnlineApply`，在卡型、连接资料和物理轴集合未变化时保留卡连接并在线应用轴映射；其他情况由页面提示后走重连路径。

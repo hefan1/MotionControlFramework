@@ -4,7 +4,6 @@
     <RootNamespace>MotionControl.VendorApi.Leadshine</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Remove="Diagnostics\**\*.cs" />
     <Compile Remove="Adapter\**\*.cs" />
   </ItemGroup>
 </Project>

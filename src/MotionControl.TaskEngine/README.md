@@ -13,10 +13,10 @@
 | `Validation` | 为什么任务不能保存，哪个节点或字段有问题 |
 | `Configuration` | JSON 如何读取，版本如何检查，旧文件如何保留 |
 | `Execution` | 顺序、并行、分支如何运行，怎样暂停/取消，错误在哪个节点 |
-| `Device/InMemory` | 纯内存的轴、DI/DO、变量；没有真实设备服务 |
+| 验证目录 `tools/OfflineSupport/TaskEngine/InMemory` | 纯内存的轴、DI/DO、变量；没有真实设备服务 |
 | `Resources` | 整组申请、冲突顺位、持有/等待/待确认诊断 |
 | `Machine` | 设备任务清单、独立工位循环、请求交接、整机复位启停和监控快照 |
-| `Samples` | 可直接阅读的示例任务；不会自动写入现场目录 |
+| 验证目录 `tools/Samples/TaskEngine` | 可直接阅读的示例任务；不会自动写入现场目录 |
 
 建议阅读顺序：`TaskDefinition` → `SequenceNode` → `MoveAxisNode` → `TaskResourceCatalogLoader.Load` → `TaskDefinitionValidator.Validate` → `TaskDefinitionStore.Save`。
 
@@ -156,7 +156,7 @@ Move/Home 自动申请单根轴，MoveAxisGroup 一次申请整组轴，SetOutpu
 
 ## 阶段 3：资源范围怎样使用
 
-阅读顺序：`ResourceScopeNode` → `TaskNodeExecutor.Resources.cs` → `TaskResourceCoordinator` → `Device/InMemory/InMemoryTaskDevice.Interlocks.cs` / `InMemoryTaskDevice.Resources.cs`。
+阅读顺序：`ResourceScopeNode` → `TaskNodeExecutor.Resources.cs` → `TaskResourceCoordinator` → `验证目录 tools/OfflineSupport/TaskEngine/InMemory/InMemoryTaskDevice.Interlocks.cs` / `InMemoryTaskDevice.Resources.cs`。
 
 ```text
 登记完整资源组 → 等待冲突者退出 → 一次取得整组
@@ -169,7 +169,7 @@ Move/Home 自动申请单根轴，MoveAxisGroup 一次申请整组轴，SetOutpu
 
 ### 声明范围
 
-`Samples/ResourceTransfer.json` 是可运行的内存例子：申请 `Zone:Camera`、`Axis:X`、`Output:Vacuum`，等待 PartReady 且 X 在 0，往返 10 → 0，确认 X 停在 0 后释放。例子假定目录行程包含这些位置，区域名称由场景明确登记；0 并不天然代表真实设备安全位。
+`验证目录 tools/Samples/TaskEngine/ResourceTransfer.json` 是可运行的内存例子：申请 `Zone:Camera`、`Axis:X`、`Output:Vacuum`，等待 PartReady 且 X 在 0，往返 10 → 0，确认 X 停在 0 后释放。例子假定目录行程包含这些位置，区域名称由场景明确登记；0 并不天然代表真实设备安全位。
 
 - `Resources` 一次列齐正文、所有被调用子任务以及互锁使用的轴/输出。漏填会在启动前定位到范围和实际使用节点。
 - 同一区域可能涉及不同的轴：把相同的区域名写入各自范围，才能互相排队。只申请不同轴不会产生区域互斥。
@@ -221,7 +221,7 @@ Console.WriteLine(reason);
 
 ## 轴组定位怎样使用
 
-阅读顺序：`Definitions/MoveAxisGroupNode.cs` → `TaskNodeExecutor.AxisGroups.cs` → `Device/InMemory/InMemoryTaskDevice.AxisGroups.cs`。相关方法分别负责定义、资源申请/目标解析，以及内存设备中的整组检查/逐轴推进/收尾。
+阅读顺序：`Definitions/MoveAxisGroupNode.cs` → `TaskNodeExecutor.AxisGroups.cs` → `验证目录 tools/OfflineSupport/TaskEngine/InMemory/InMemoryTaskDevice.AxisGroups.cs`。相关方法分别负责定义、资源申请/目标解析，以及内存设备中的整组检查/逐轴推进/收尾。
 
 ```csharp
 // 每根轴明确指定自己的目标和工艺参数；此定义交给现有 TaskExecutionEngine。
@@ -248,7 +248,7 @@ var move = new MoveAxisGroupNode
 };
 ```
 
-例子需要 `System.Collections.Generic`、`MotionControl.TaskEngine.Definitions` 和 `MotionControl.Framework.Contracts.Variables` 命名空间。X/Y、Y 的 P001 示教点及行程必须在当前目录中存在。完整 JSON 往返样例是 `Samples/AxisGroupPositioning.json`，检查程序会实际读取并执行它。
+例子需要 `System.Collections.Generic`、`MotionControl.TaskEngine.Definitions` 和 `MotionControl.Framework.Contracts.Variables` 命名空间。X/Y、Y 的 P001 示教点及行程必须在当前目录中存在。完整 JSON 往返样例是 `验证目录 tools/Samples/TaskEngine/AxisGroupPositioning.json`，检查程序会实际读取并执行它。
 
 - 首版支持同一 ControllerId 的 2–64 根不重复逻辑轴；上限仅限制文件规模，实际卡轴数还须核实。直线轴和旋转轴可组合，每轴使用自己的工程单位和速度，没有混合单位的路径速度。
 - 每项的 Mode、Target、Profile 必须明确。常量、变量和示教点沿用单轴规则；相对距离不能引用绝对示教点。
@@ -347,10 +347,10 @@ finally
 
 `GetSnapshot()` 返回整机状态、初始化状态、工位阶段/成功周期数/当前或最近运行、锁存故障，以及共享资源 Waiting/Held/Blocked。节点含任务与调用编号、中文步骤和等待原因。旧快照不随运行改写，UI 无须保存可变 TaskRun。
 
-`Samples/ProductionDemo` 有上料、检测、下料三份任务正文和设备清单。检查命令实际读取这些 JSON，逐件传递编号、核对 30 件产品及最终动作次数，不是用 C# 循环替代任务正文：
+`验证目录 tools/Samples/TaskEngine/ProductionDemo` 有上料、检测、下料三份任务正文和设备清单。检查命令实际读取这些 JSON，逐件传递编号、核对 30 件产品及最终动作次数，不是用 C# 循环替代任务正文：
 
 ```powershell
-& tools/MotionControl.TaskEngine.Checks/bin/Debug/net48/MotionControl.TaskEngine.Checks.exe --production-demo
+& ../MotionControlFramework-验证工具/tools/MotionControl.TaskEngine.Checks/bin/Debug/net48/MotionControl.TaskEngine.Checks.exe --production-demo
 ```
 
 预期每工位成功 30 周期，X/Y 回到 0，旋转 R=30；X/Y 各 60 次、R 共 30 次动作，无遗留资源。它只操作独立内存设备，没有使用 ZDevelop、原生 SDK、Host 或实体 IO。
@@ -368,8 +368,8 @@ finally
 使用已安装的 Visual Studio 18 MSBuild：
 
 ```powershell
-& 'C:\Program Files\Microsoft Visual Studio\18\Community\MSBuild\Current\Bin\MSBuild.exe' tools/MotionControl.TaskEngine.Checks/MotionControl.TaskEngine.Checks.csproj /restore /t:Build /p:Configuration=Debug /nologo
-& tools/MotionControl.TaskEngine.Checks/bin/Debug/net48/MotionControl.TaskEngine.Checks.exe
+& 'C:\Program Files\Microsoft Visual Studio\18\Community\MSBuild\Current\Bin\MSBuild.exe' ../MotionControlFramework-验证工具/tools/MotionControl.TaskEngine.Checks/MotionControl.TaskEngine.Checks.csproj /restore /t:Build /p:Configuration=Debug /nologo
+& ../MotionControlFramework-验证工具/tools/MotionControl.TaskEngine.Checks/bin/Debug/net48/MotionControl.TaskEngine.Checks.exe
 ```
 
 将 Debug 改成 Release 可重复检查发布构建。检查只在自己的随机临时目录写文件并清理，不使用现场配置。

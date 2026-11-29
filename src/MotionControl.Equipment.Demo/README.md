@@ -2,11 +2,11 @@
 
 `EquipmentTemplates/Parameters/DeviceVariables.json` 展示设备项目如何提供变量表默认模板。Host 首次为 MachineId 建立生效配置时复制此文件，后续现场变量定义由“监控 → 设备变量”页面维护。
 
-`DemoStationFlow` 是可选的设备工艺示例。Host 优先读取 `Parameters/DemoStations.json`，用于一个设备内多个并行工位；若该文件不存在，则兼容读取旧的 `Parameters/DemoStation.json` 单工位配置。两个配置均默认关闭，不会因连接控制卡而自动发运动或输出命令。并行工位组默认样例在 [Samples/DemoStations.json](Samples/DemoStations.json)，单工位兼容样例在 [Samples/DemoStation.json](Samples/DemoStation.json)。启用的并行工位必须使用互不重复的逻辑轴和逻辑 DO，避免两个流程控制同一机构或输出。多个工位可以读取同一个逻辑 DI，例如共享到位或共用安全状态输入；DI 是只读信号，不按写资源处理。
+`DemoStationFlow` 是可选的设备工艺示例。Host 优先读取 `Parameters/DemoStations.json`，用于一个设备内多个并行工位；若该文件不存在，则兼容读取旧的 `Parameters/DemoStation.json` 单工位配置。两个配置均默认关闭，不会因连接控制卡而自动发运动或输出命令。并行工位组默认样例在 [Samples/DemoStations.json](../../../MotionControlFramework-验证工具/tools/Samples/EquipmentDemo/DemoStations.json)，单工位兼容样例在 [Samples/DemoStation.json](../../../MotionControlFramework-验证工具/tools/Samples/EquipmentDemo/DemoStation.json)。启用的并行工位必须使用互不重复的逻辑轴和逻辑 DO，避免两个流程控制同一机构或输出。多个工位可以读取同一个逻辑 DI，例如共享到位或共用安全状态输入；DI 是只读信号，不按写资源处理。
 
 为了验证操作页（总览/准备/报警/暂停恢复）的交互链路，可以使用更复杂的并行工位示例：
 
-- [Samples/DemoStations.Complex.json](Samples/DemoStations.Complex.json)
+- [Samples/DemoStations.Complex.json](../../../MotionControlFramework-验证工具/tools/Samples/EquipmentDemo/DemoStations.Complex.json)
 
 使用方式：将该文件复制为当前设备配置目录的 `Parameters/DemoStations.json`，并把 `enabled` 改为 `true`。该示例包含六个工位、更多轴/IO 名称与不同的超时报警码，便于在不修改底层代码的前提下切换到“更复杂设备”场景回归 UI。
 

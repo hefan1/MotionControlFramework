@@ -41,9 +41,6 @@
 | `MotionControl.TaskEngine` | 任务定义、配置目录、校验、执行、资源协调及多工位调度，通过设备接口访问轴、IO 和变量 |
 | `MotionControl.TaskEngine.MachineDevice` | 将任务设备接口接到当前运动卡组、逻辑 IO、变量和设备运行时；不支持的操作明确报错 |
 | `MotionControl.TaskEngine.Wpf` | 任务运行监控、分类详情、列表编辑、工位配置、对象导航与独立预览；复用已有 WPF 滚动条资源 |
-| `MotionControl.TaskEngine.Checks` | 任务模块离线检查，不引用 Host、WPF 或厂商适配器 |
-| `MotionControl.TaskMonitor.Checks` | 任务监控树关联、内存仿真和 WPF 控件构造检查，不连接控制器 |
-| `MotionControl.TaskEditing.Checks` | 草稿隔离、版本冲突、应用回滚、中断恢复与分类编辑控件检查，不连接控制器 |
 | `MotionControl.Host.Wpf` | WPF 应用入口、主窗口和模块组合根 |
 | `MotionControl.Equipment.Template` | 新设备项目的目录模板；不自动接入 Host |
 | `MotionControl.VendorApi.*` | 各厂商的低层原生 API 声明；不被框架核心直接引用 |
@@ -51,7 +48,9 @@
 
 开发时遵循根目录的 [`AGENTS.md`](AGENTS.md) 项目规则，尤其是“直白优先，默认不抽象”。详细依赖和模块边界见 [`docs/architecture.md`](docs/architecture.md)；厂商 API 来源及部署依赖见 [`docs/vendor-motion-card-apis.md`](docs/vendor-motion-card-apis.md)。
 
-> 日常维护请打开 `MotionControlFramework.sln`，其中显示生产项目及 Host 构建需要的虚拟控制器。运行或维护检查与诊断项目时，请打开 `MotionControlFramework.Development.sln`；验证代码仍保留在原位置。`MotionControlFramework.Production.slnf` 继续提供精简的生产项目筛选视图。
+> 日常维护请打开 `MotionControlFramework.sln`。检查程序、厂商诊断、离线预览和样例已移至同级目录 [`MotionControlFramework-验证工具`](../MotionControlFramework-验证工具/README.md)，其 `MotionControlFramework.Development.sln` 包含全部验证项目。软件控制器也在外部验证目录，开发构建会自动引用。`MotionControlFramework.Production.slnf` 提供精简的生产项目筛选视图。
+
+目录说明：`src` 存放正式设备及框架源码；同级验证目录存放测试工具与离线样例；历史验证产物与会话资料存放在同级 [`框架历史资料`](../框架历史资料/) 的 `tmp` 和 `session-state`。历史文档中的旧 `tools/` 路径对应同级验证目录下的 `tools/`，旧 `tmp/` 和 `session-state/` 路径对应历史资料中的同名目录；不应按旧记录删除现场配置或恢复资料。
 
 任务模块的阅读顺序、使用示例和本阶段边界见 [`src/MotionControl.TaskEngine/README.md`](src/MotionControl.TaskEngine/README.md)。
 
@@ -86,7 +85,7 @@
 ### 路径一：C# 手写工位
 
 1. 打开 [`DemoStationFlow.cs`](src/MotionControl.Equipment.Demo/DemoStationFlow.cs)，从 `ExecuteCurrentStepAsync` 的步骤分派开始，顺着步骤 10、20、30、40 看定位、等待输入、输出脉冲和等待信号复位。关注每步完成后在哪里设置下一步，以及取消时输出怎样收尾。
-2. 看 [`DemoEquipmentDefinition.cs`](src/MotionControl.Equipment.Demo/DemoEquipmentDefinition.cs)，了解工位怎样根据设备配置创建、取得逻辑轴和 IO，以及检查引用。样例配置在 [`DemoStations.json`](src/MotionControl.Equipment.Demo/Samples/DemoStations.json)。
+2. 看 [`DemoEquipmentDefinition.cs`](src/MotionControl.Equipment.Demo/DemoEquipmentDefinition.cs)，了解工位怎样根据设备配置创建、取得逻辑轴和 IO，以及检查引用。样例配置在 [`DemoStations.json`](../MotionControlFramework-验证工具/tools/Samples/EquipmentDemo/DemoStations.json)。
 3. 需要修改工艺时，在对应设备项目中修改工位及其设备参数；确认动作的超时、报警、暂停后重试和输出收尾。不要把具体设备的轴号或厂商 API 写进通用 Runtime。
 4. 查设备何时创建工位：从 [`App.xaml.cs`](src/MotionControl.Host.Wpf/App.xaml.cs) 的 `CreateEquipmentStationFlows` 跟到设备定义，再查 [`IStationFlow`](src/MotionControl.Framework.Contracts/Flow/IStationFlow.cs) 和 Runtime 的工位调度。`Equipment.Template` 是参考模板，不会自动成为当前设备。
 
@@ -102,7 +101,7 @@
 | 现象 | 先确认什么 | 代码入口 |
 | --- | --- | --- |
 | 任务检查提示引用不存在 | 当前设备目录是否已有同名逻辑轴、DI、DO、变量或报警；查看完整检查信息 | [`TaskDefinitionValidator.cs`](src/MotionControl.TaskEngine/Validation/TaskDefinitionValidator.cs)、[`TaskResourceCatalogLoader.cs`](src/MotionControl.TaskEngine/Catalog/TaskResourceCatalogLoader.cs) |
-| 修改步骤后运行结果未变 | 页面是否只保存了草稿、是否更新任务文件、任务会话是否重新读取 | [`TaskWorkspaceStore.cs`](src/MotionControl.TaskEngine/Editing/TaskWorkspaceStore.cs)、[`TaskMonitorSession.cs`](src/MotionControl.TaskEngine.Wpf/Simulation/TaskMonitorSession.cs) |
+| 修改步骤后运行结果未变 | 页面是否只保存了草稿、是否更新任务文件、任务会话是否重新读取 | [`TaskWorkspaceStore.cs`](src/MotionControl.TaskEngine/Editing/TaskWorkspaceStore.cs)、[`TaskMonitorSession.cs`](src/MotionControl.TaskEngine.Wpf/Monitoring/TaskMonitorSession.cs) |
 | 不能启动、手动操作被拒绝 | 先看界面提示、当前执行入口及任务会话、报警和轴状态；未回零或读取失败应先处理 | [`MachineRuntime.cs`](src/MotionControl.Framework.Runtime/Machine/MachineRuntime.cs)、[`TaskMachineController.AxisReadiness.cs`](src/MotionControl.TaskEngine/Machine/TaskMachineController.AxisReadiness.cs) |
 | 原点、限位或轴动作异常 | 对照逻辑轴映射、控制器状态和报警；保留轴名、动作与原始错误码 | [`ZMotionCard.AxisOperations.cs`](src/Adapters/MotionCards/ZMotion/Adapter/ZMotionCard.AxisOperations.cs)、[`ZMotionCard.AxisStatus.cs`](src/Adapters/MotionCards/ZMotion/Adapter/ZMotionCard.AxisStatus.cs) |
 | 等待超时却没有预期报警 | 核对等待步骤关联、报警库和上层步骤时限，再查当前报警状态 | [`TaskNodeExecutor.Alarms.cs`](src/MotionControl.TaskEngine/Execution/TaskNodeExecutor.Alarms.cs)、[`MachineAlarmService.cs`](src/MotionControl.Framework.Runtime/Alarms/MachineAlarmService.cs) |
@@ -115,16 +114,18 @@ Host 为 .NET Framework 4.8、WPF 项目，默认目标为 x64。Windows 开发�
 dotnet build src/MotionControl.Host.Wpf/MotionControl.Host.Wpf.csproj -c Release
 ```
 
+同级验证目录存在时，构建会包含软件控制器和兼容的离线预览。需要独立的设备发布构建时，使用 `-p:MotionControlIncludeOfflineSupport=false`，并使用干净输出目录。此模式不包含软件控制器和焊接/转盘测试示例：软件工程需要另行提供软件控制器；旧示例设备配置需要带验证工具的开发构建，否则在连接控制器前明确拒绝。
+
 在 Windows 上统一构建正式 Host 并运行本次涉及的独立检查：
 
 ```powershell
-./tools/Verify-V18.ps1
+../MotionControlFramework-验证工具/tools/Verify-V18.ps1
 ```
 
-同一脚本已接入仓库的 Windows 自动检查。各项目独立输出，构建失败的项目不会运行旧程序；任意一项失败，整体检查仍标记失败并汇总原因。
+同一脚本已接入仓库的 Windows 自动检查。各项目独立输出，构建失败的项目不会运行旧程序；任意一项失败，整体检查仍标记失败并汇总原因。部分检查会创建 WPF 窗口；需要避免干扰主机桌面时，在 Windows Sandbox 内执行。
 
 目标为 `src/MotionControl.Host.Wpf/bin/Release/net48/MotionControl.Host.Wpf.exe`。若文件被运行中的 Host 占用，先确认窗口和进程路径，再按项目规则安全退出该实例。不要通过改写用户的 Machine01 配置来解决构建问题。
 
-选择与改动相关的检查：任务定义或执行看 `tools/MotionControl.TaskEngine.Checks`，设备任务接入看 `tools/MotionControl.MachineDevice.Checks`，Runtime 看 `tools/MotionControl.ZMotionSimulatorCheck --runtime-regression`，操作页逻辑看 `tools/MotionControl.OperatorPages.Checks`。具体构建和运行命令可从 [`HANDOFF.md`](HANDOFF.md) 第 6 节查找；其历史结果和设备状态需要重新核对，不能直接当成当前状态。
+选择与改动相关的检查：任务定义或执行看验证目录的 `tools/MotionControl.TaskEngine.Checks`，设备任务接入看 `tools/MotionControl.MachineDevice.Checks`，Runtime 看 `tools/MotionControl.ZMotionSimulatorCheck --runtime-regression`，操作页逻辑看 `tools/MotionControl.OperatorPages.Checks`。历史结果和设备状态需要重新核对，不能直接当成当前状态。
 
 内存检查只证明检查覆盖的代码行为；正式界面需在正式 Host 实际操作并观察，控制器动作需核对所用控制器和信号状态。测试后保留 Machine01 的测试配置，停止轴并将本轮改动过的虚拟 IO 恢复安全值。现场硬件、接线和机械行为需要在对应设备上单独验证。

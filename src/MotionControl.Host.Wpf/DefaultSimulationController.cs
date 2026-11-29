@@ -21,7 +21,7 @@ namespace MotionControl.Host.Wpf
             if (string.IsNullOrWhiteSpace(projectSession) || projectSession.Length != 64)
                 throw new ArgumentException("缺少有效的项目控制器会话编号。", nameof(projectSession));
             string expectedPath = Path.GetFullPath(executablePath);
-            if (!File.Exists(expectedPath)) throw new FileNotFoundException("缺少本程序自带的软件控制器，请重新构建。", expectedPath);
+            if (!File.Exists(expectedPath)) throw new FileNotFoundException("未安装软件控制器，无法连接软件工程。请联系维护人员使用带验证工具的构建或补齐软件控制器。", expectedPath);
 
             // 通过独占绑定判断端口是否空闲；沙盒中监听表可能不完整，空端口的连接请求也可能超时。
             var probe = new TcpListener(IPAddress.Loopback, port) { ExclusiveAddressUse = true };

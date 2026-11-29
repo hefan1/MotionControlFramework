@@ -24,17 +24,27 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+          path: MotionControlFramework
+      - name: 取得独立验证工具
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: 7d779f39970072b6479da6a30956d762feca8c7c # codex/motion-validation-tools-20261129
+          path: MotionControlFramework-验证工具
+          persist-credentials: false
       - name: 安装构建 SDK
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
         with:
           dotnet-version: '8.0.x'
       - name: 检查受保护 UI 布局基线
         shell: pwsh
-        run: ./tools/Verify-ProtectedUi.ps1
+        working-directory: MotionControlFramework
+        run: ../MotionControlFramework-验证工具/tools/Verify-ProtectedUi.ps1
       - name: 构建正式 Host 并运行内部检查
         shell: pwsh
-        run: ./tools/Verify-V18.ps1
+        working-directory: MotionControlFramework
+        run: ../MotionControlFramework-验证工具/tools/Verify-V18.ps1
       - name: 通过已有软件控制器 API 检查轴动作和停稳
         if: ${{ !cancelled() }}
         shell: pwsh
-        run: ./tools/Verify-ControllerApi.ps1
+        working-directory: MotionControlFramework
+        run: ../MotionControlFramework-验证工具/tools/Verify-ControllerApi.ps1

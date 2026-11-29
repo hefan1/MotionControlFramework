@@ -6,6 +6,12 @@
   <ItemGroup>
     <ProjectReference Include="..\MotionControl.Framework.Contracts\MotionControl.Framework.Contracts.csproj" />
   </ItemGroup>
+  <ItemGroup Condition="'$(MotionControlIncludeOfflineSupport)' == 'true'">
+    <Compile Include="$(MotionControlValidationRoot)\tools\OfflineSupport\Equipment.Demo\WeldingExample\*.cs"
+             Link="OfflineSupport\WeldingExample\%(Filename)%(Extension)" />
+    <Compile Include="$(MotionControlValidationRoot)\tools\OfflineSupport\Equipment.Demo\RotaryWelding\*.cs"
+             Link="OfflineSupport\RotaryWelding\%(Filename)%(Extension)" />
+  </ItemGroup>
   <ItemGroup>
     <None Update="EquipmentTemplates\**\*.json"
           CopyToOutputDirectory="PreserveNewest"

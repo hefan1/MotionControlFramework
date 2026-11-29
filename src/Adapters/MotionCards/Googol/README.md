@@ -10,7 +10,7 @@ Host 已登记 `GoogolGen` 显式后端及固高 GEN EtherCAT 适配器代码，
 
 ## GEN SDK 状态读取入口
 
-Gen/VendorApi 使用 `gen.dll` 中的 GTN 接口。已静态核对本地参考工程中的 DLL，`gen.dll` 导出了 `GTN_Open`、`GTN_Close` 和 PDO 读写入口，同目录的 `gts.dll` 未导出这些入口。参考 DLL 为 x86，默认 Host 为 x64，实际部署需要与 Host 位数一致的 GEN SDK。Gen/Diagnostics 的 GenBusDiagnostics 在调用者已建立同进程会话的前提下读取总线就绪和单轴原始状态。
+Gen/VendorApi 使用 `gen.dll` 中的 GTN 接口。已静态核对本地参考工程中的 DLL，`gen.dll` 导出了 `GTN_Open`、`GTN_Close` 和 PDO 读写入口，同目录的 `gts.dll` 未导出这些入口。参考 DLL 为 x86，默认 Host 为 x64，实际部署需要与 Host 位数一致的 GEN SDK。同级验证目录 tools/MotionControl.Googol.Gen.Diagnostics 的 GenBusDiagnostics 在调用者已建立同进程会话的前提下读取总线就绪和单轴原始状态。
 ## GEN 轴适配基础
 
 Gen/Adapter 的 GenMotionCard 接入 IMotionCard 和 IAxis。调用方提供控制器编号、GEN 通道、打开参数、内核号和轴配置，轴配置必须提供控制器反馈位置与设备工程单位的换算比例。连接会打开进程级 GEN SDK 会话并检查现有总线状态，不自动初始化或启动 EtherCAT。

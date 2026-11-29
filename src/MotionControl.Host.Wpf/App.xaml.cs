@@ -165,6 +165,7 @@ namespace MotionControl.Host.Wpf
                 return;
             }
 
+#if MOTIONCONTROL_OFFLINE_SUPPORT
             // 四页离线预览先于控制卡、现场配置和恢复服务创建。
             if (e.Args.Contains("--ui-workspace-preview"))
             {
@@ -187,6 +188,14 @@ namespace MotionControl.Host.Wpf
                 MainWindow.Show();
                 return;
             }
+#else
+            if (e.Args.Contains("--ui-workspace-preview") || e.Args.Contains("--task-editing-preview") || e.Args.Contains("--task-simulation"))
+            {
+                MessageBox.Show("当前构建未包含外部离线验证工具，请先准备验证工具并重新构建。", "离线预览不可用", MessageBoxButton.OK, MessageBoxImage.Information);
+                Shutdown();
+                return;
+            }
+#endif
 
             _singleInstanceMutex = new Mutex(true, SingleInstanceMutexName, out _ownsSingleInstanceMutex);
             if (!_ownsSingleInstanceMutex)
@@ -229,6 +238,8 @@ namespace MotionControl.Host.Wpf
             try
             {
                 _configuredTaskMachine = HostEquipmentSelection.IsConfiguredTaskMachine(_configurationStore, MachineId);
+                // 设备定义必须在建立控制器连接前可用；不能以空工位继续加载不受支持的旧工程。
+                HostEquipmentSelection.ResolveEquipmentDefinition(_configurationStore, MachineId);
             }
             catch (Exception error)
             {

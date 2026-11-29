@@ -13,7 +13,9 @@ using MotionControl.TaskEngine.Definitions;
 using MotionControl.TaskEngine.Machine;
 using MotionControl.TaskEngine.Device;
 using MotionControl.Framework.Contracts.Alarms;
+#if MOTIONCONTROL_OFFLINE_SUPPORT
 using MotionControl.TaskEngine.Device.InMemory;
+#endif
 
 namespace MotionControl.TaskEngine.Wpf.Simulation
 {
@@ -26,8 +28,10 @@ namespace MotionControl.TaskEngine.Wpf.Simulation
         public TaskProjectProjection Projection { get; }
         /// <summary>只读投影构建错误，不改变原控制器校验与加载结果。</summary>
         public Exception ProjectionError { get; }
+#if MOTIONCONTROL_OFFLINE_SUPPORT
         /// <summary>仅供独立内存工作台修改输入和变量；设备会话中为空。</summary>
         public InMemoryTaskDevice Device { get; }
+#endif
         /// <summary>本会话监控和执行使用的设备端口。</summary>
         public ITaskDevice TaskDevice { get; }
         /// <summary>整机启停入口，页面不直接控制单个 TaskRun。</summary>
@@ -47,6 +51,7 @@ namespace MotionControl.TaskEngine.Wpf.Simulation
         /// <summary>执行器构造时使用的设备任务清单修订。</summary>
         private readonly int _executionMachineRevision;
 
+#if MOTIONCONTROL_OFFLINE_SUPPORT
         /// <summary>冻结显示库并建立控制器；不会启动或连接任何运动卡。</summary>
         public TaskMonitorSession(TaskMachineConfiguration configuration, IEnumerable<TaskDefinition> definitions,
             InMemoryTaskDevice device, string source, bool isExample,
@@ -54,6 +59,7 @@ namespace MotionControl.TaskEngine.Wpf.Simulation
             : this(configuration, definitions, (ITaskDevice)device, source, isExample, null, controlInputConfiguration)
         {
         }
+#endif
 
         /// <summary>冻结任务定义并连接指定设备与报警服务；构造不启动任务或运动。</summary>
         public TaskMonitorSession(TaskMachineConfiguration configuration, IEnumerable<TaskDefinition> definitions,
@@ -83,7 +89,10 @@ namespace MotionControl.TaskEngine.Wpf.Simulation
             Machine = new TaskMachineController(frozenConfiguration, frozen.Values, device, alarmService);
             _executionMachineRevision = frozenConfiguration.Revision;
             Library = new ReadOnlyDictionary<string, TaskDefinition>(frozen);
-            Device = device as InMemoryTaskDevice; Source = source; IsExample = isExample;
+#if MOTIONCONTROL_OFFLINE_SUPPORT
+            Device = device as InMemoryTaskDevice;
+#endif
+            Source = source; IsExample = isExample;
             ControlInputConfiguration = controlInputConfiguration ?? new SafetyInterlockConfigurationDocument();
         }
 

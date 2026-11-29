@@ -8,4 +8,8 @@
     <ProjectReference Include="..\MotionControl.Framework.Runtime\MotionControl.Framework.Runtime.csproj" />
     <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
   </ItemGroup>
+  <ItemGroup Condition="'$(MotionControlIncludeOfflineSupport)' == 'true'">
+    <Compile Include="$(MotionControlValidationRoot)\tools\OfflineSupport\TaskEngine\InMemory\*.cs"
+             Link="OfflineSupport\InMemory\%(Filename)%(Extension)" />
+  </ItemGroup>
 </Project>
