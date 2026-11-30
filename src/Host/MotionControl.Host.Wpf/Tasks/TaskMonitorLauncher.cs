@@ -648,7 +648,7 @@ namespace MotionControl.Host.Wpf.Tasks
         private async Task ResetTaskCoreAsync(bool confirmedStoppedProduction, long? identityVersion = null)
         {
             var operations = RequireTaskOperations();
-            long version = identityVersion ?? _runtime.CaptureOperatorPermission(MotionControl.Framework.Runtime.Identity.IdentityPermission.Run);
+            long version = identityVersion ?? _runtime.CaptureOperatorPermission(MotionControl.Framework.Runtime.Identity.IdentityPermission.Run, "station");
             await operations.ResetAsync(confirmedStoppedProduction, version).ConfigureAwait(true);
             operations.EnsureCurrent();
         }
@@ -667,7 +667,7 @@ namespace MotionControl.Host.Wpf.Tasks
                 await operations.StartAsync().ConfigureAwait(true);
             else
             {
-                long identityVersion = originalIdentityVersion ?? _runtime.CaptureOperatorPermission(MotionControl.Framework.Runtime.Identity.IdentityPermission.Run);
+                long identityVersion = originalIdentityVersion ?? _runtime.CaptureOperatorPermission(MotionControl.Framework.Runtime.Identity.IdentityPermission.Run, "station");
                 await operations.StartAsync(identityVersion).ConfigureAwait(true);
             }
             operations.EnsureCurrent();

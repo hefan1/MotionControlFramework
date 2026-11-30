@@ -457,7 +457,7 @@ namespace MotionControl.Framework.Wpf.ManualDebug
         /// <summary>保存当前设备全部轴的示教位置，并拒绝覆盖无法读取的原配置。</summary>
         private void SavePositionConfiguration()
         {
-            _machineRuntime.CaptureOperatorPermission(IdentityPermission.Teach);
+            _machineRuntime.CaptureOperatorPermission(IdentityPermission.Teach, "axis");
             if (!_positionConfigurationCanBeSaved)
             {
                 throw new InvalidOperationException(GetText("示教位置配置禁止覆盖"));
@@ -469,7 +469,7 @@ namespace MotionControl.Framework.Wpf.ManualDebug
         /// <summary>验证并保存设备全部轴的关联 IO 配置。</summary>
         private void SaveAxisIoAssociationConfiguration()
         {
-            _machineRuntime.CaptureOperatorPermission(IdentityPermission.Configure);
+            _machineRuntime.CaptureOperatorPermission(IdentityPermission.Configure, "axis");
             if (!_ioAssociationConfigurationCanBeSaved)
             {
                 throw new InvalidOperationException(GetText("轴关联IO配置禁止覆盖"));

@@ -69,6 +69,8 @@ namespace MotionControl.Framework.Runtime.Identity
             public List<IdentityEvent> Events { get; set; } = new List<IdentityEvent>();
             public int FailedAttempts { get; set; }
             public DateTime LockedUntilUtc { get; set; }
+            public long PagePermissionRevision { get; set; }
+            public Dictionary<string, PagePermissionGrant> PagePermissions { get; set; } = new Dictionary<string, PagePermissionGrant>(StringComparer.Ordinal);
         }
         private readonly object gate = new object();
         /// <summary>只保护当前会话和内存许可发布；不得持此锁执行凭据计算、文件读写或界面通知。</summary>
@@ -89,16 +91,18 @@ namespace MotionControl.Framework.Runtime.Identity
             file = Path.Combine(Path.GetFullPath(root), "accounts.json");
             backupFile = file + ".backup";
             EnsureNoPendingIdentityFiles();
-            if (!PathExistsStrict(file, false)) { store = new Store(); return; }
+            if (!PathExistsStrict(file, false)) { store = new Store(); InitializePagePermissions(); return; }
             try
             {
                 store = JsonConvert.DeserializeObject<Store>(File.ReadAllText(file));
                 if (store == null || store.Format != 1 || store.Recovery == null || store.Users == null || store.Events == null ||
+                    store.PagePermissionRevision < 0 || store.PagePermissions == null ||
                     !store.Users.Any(x => x.Enabled && x.Role == IdentityRole.Administrator) ||
                     store.Users.Any(x => x.Id == null || x.Name == null || x.Password == null))
                     throw new InvalidDataException("账号文件内容不完整。");
             }
             catch (Exception ex) { throw new InvalidDataException("无法读取本机账号文件，未创建新账号库。", ex); }
+            InitializePagePermissions();
         }
         /// <summary>是否已创建初始管理员。</summary>
         public bool IsInitialized { get { lock (gate) return store.Recovery != null; } }

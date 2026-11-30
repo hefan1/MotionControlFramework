@@ -98,12 +98,12 @@ namespace MotionControl.TaskEngine.Wpf.Editing
 
         private void AddResource_Click(object sender, RoutedEventArgs e)
         {
-            if (_workspace == null || !TryCaptureConfigurationIdentity(out long identityVersion) || !ReadSettings()) return;
+            if (_workspace == null || !TryCaptureConfigurationIdentity(out long identityVersion, "taskResources") || !ReadSettings()) return;
             var name = AskResourceName();
             if (name == null) return;
             try
             {
-                OperatorPermissionCheck.Ensure(OperatorIdentity, identityVersion, IdentityPermission.Configure);
+                OperatorPermissionCheck.Ensure(OperatorIdentity, identityVersion, IdentityPermission.Configure, "taskResources");
                 name = name.Trim();
                 if (name.Length == 0 || name.Contains("\r") || name.Contains("\n"))
                     throw new InvalidOperationException(T("请输入一项资源名称。"));
@@ -126,7 +126,7 @@ namespace MotionControl.TaskEngine.Wpf.Editing
         private void RemoveResource_Click(object sender, RoutedEventArgs e)
         {
             var row = ResourcesGrid.SelectedItem as ResourceRow;
-            if (_workspace == null || row == null || !TryCaptureConfigurationIdentity(out long identityVersion)) return;
+            if (_workspace == null || row == null || !TryCaptureConfigurationIdentity(out long identityVersion, "taskResources")) return;
             if (!ReadSettings()) return;
             try
             {
@@ -135,7 +135,7 @@ namespace MotionControl.TaskEngine.Wpf.Editing
                 var names = ResourceNames();
                 int index = names.FindIndex(item => string.Equals(item, row.Name, StringComparison.OrdinalIgnoreCase));
                 if (index < 0) throw new InvalidOperationException(T("资源清单已变化，请重新选择。"));
-                OperatorPermissionCheck.Ensure(OperatorIdentity, identityVersion, IdentityPermission.Configure);
+                OperatorPermissionCheck.Ensure(OperatorIdentity, identityVersion, IdentityPermission.Configure, "taskResources");
                 names.RemoveAt(index);
                 _resources.Text = string.Join(Environment.NewLine, names);
                 _selectedResourceName = null;

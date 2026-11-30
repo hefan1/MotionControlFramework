@@ -572,7 +572,7 @@ namespace MotionControl.Framework.Wpf.Variables
         private void WriteVariableValue(DeviceVariableRow target, string inputText)
         {
             long identityVersion;
-            try { identityVersion = OperatorPermissionCheck.Capture(OperatorIdentity, IdentityPermission.Manual); }
+            try { identityVersion = OperatorPermissionCheck.Capture(OperatorIdentity, IdentityPermission.Manual, "variables"); }
             catch (Exception error) { StatusText.Text = error.Message; return; }
             if (!EnsureVisibleVariableTarget()) return;
             if (!CanWriteCurrentValue())
@@ -667,7 +667,7 @@ namespace MotionControl.Framework.Wpf.Variables
             }
 
             string errorMessage;
-            try { OperatorPermissionCheck.Ensure(OperatorIdentity, identityVersion, IdentityPermission.Manual); }
+            try { OperatorPermissionCheck.Ensure(OperatorIdentity, identityVersion, IdentityPermission.Manual, "variables"); }
             catch (Exception error) { StatusText.Text = error.Message; return; }
             if (!_variableStore.TrySetOperatorValue(
                 targetName,
@@ -752,7 +752,7 @@ namespace MotionControl.Framework.Wpf.Variables
             DateTimeOffset fileCompletedUtc;
             try
             {
-                OperatorPermissionCheck.Capture(OperatorIdentity, IdentityPermission.Configure);
+                OperatorPermissionCheck.Capture(OperatorIdentity, IdentityPermission.Configure, "variables");
                 _configurationStore.SaveJson(_machineId, "Parameters/DeviceVariables.json", document);
                 fileCompletedUtc = DateTimeOffset.UtcNow;
             }

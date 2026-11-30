@@ -25,6 +25,8 @@ namespace MotionControl.Host.Wpf
         private IdentitySession _identitySession;
         private IReadOnlyList<IdentityUser> _identityUsers = new IdentityUser[0];
         private IReadOnlyList<IdentityEvent> _identityEvents = new IdentityEvent[0];
+        private IReadOnlyList<PagePermissionEntry> _pagePermissions = new PagePermissionEntry[0];
+        private long _pagePermissionRevision;
         private bool _identityInitialized;
         private bool _identitySnapshotReady;
         private bool _identityBusy;
@@ -71,12 +73,15 @@ namespace MotionControl.Host.Wpf
             {
                 var snapshot = await Task.Run(() => new { Initialized = service.IsInitialized,
                     Session = service.CurrentSession, Users = service.Users, Events = service.Events,
+                    Permissions = service.GetPagePermissions(), PermissionRevision = service.PagePermissionRevision,
                     Warning = service.PersistenceWarning });
                 if (version != _identityRefreshVersion) return;
                 _identityInitialized = snapshot.Initialized;
                 _identitySession = snapshot.Session;
                 _identityUsers = snapshot.Users;
                 _identityEvents = snapshot.Events;
+                _pagePermissions = snapshot.Permissions;
+                _pagePermissionRevision = snapshot.PermissionRevision;
                 _identityPersistenceWarning = snapshot.Warning ?? "";
                 _identitySnapshotReady = true;
                 UpdateIdentityFooter();
@@ -162,16 +167,18 @@ namespace MotionControl.Host.Wpf
                 BorderThickness = new Thickness(1), Template = new ControlTemplate(typeof(PasswordBox)) { VisualTree = surface } };
         }
         /// <summary>创建可点击的身份操作按钮。</summary>
-        private Button ActionButton(string title, Func<Action> prepare, bool primary = false, IdentityPermission? required = null)
+        private Button ActionButton(string title, Func<Action> prepare, bool primary = false,
+            IdentityPermission? required = null, Action onSuccess = null)
         {
             var button = new Button { Content = title, Padding = new Thickness(13, 6, 13, 6), Margin = new Thickness(0, 12, 8, 0), MinHeight = 34, HorizontalAlignment = HorizontalAlignment.Left };
             if (primary) { button.Background = new SolidColorBrush(Color.FromRgb(38, 117, 203)); button.BorderBrush = button.Background; button.Foreground = Brushes.White; }
-            button.Click += async (sender, args) => await RunIdentityActionAsync(title, prepare, required);
+            button.Click += async (sender, args) => await RunIdentityActionAsync(title, prepare, required, onSuccess);
             return button;
         }
 
         /// <summary>先在界面线程快照输入，再在后台执行身份操作，重复提交直接提示。</summary>
-        private async Task RunIdentityActionAsync(string title, Func<Action> prepare, IdentityPermission? required = null)
+        private async Task RunIdentityActionAsync(string title, Func<Action> prepare, IdentityPermission? required = null,
+            Action onSuccess = null)
         {
             if (_identityBusy) { ShowIdentityProgress("身份操作处理中，请勿重复提交。", false); return; }
             Action action;
@@ -198,6 +205,7 @@ namespace MotionControl.Host.Wpf
                         throw new InvalidOperationException("操作身份或权限已变化，请重新操作。");
                     action();
                 });
+                onSuccess?.Invoke();
                 _identityMessage = title + "完成。";
                 _identityMessageIsError = false;
                 ShowIdentityProgress(_identityMessage, false);
@@ -546,35 +554,5 @@ namespace MotionControl.Host.Wpf
             root.Children.Add(Card("登录／登出记录", records));
         }
 
-        /// <summary>从身份服务的同一权限规则生成只读权限表。</summary>
-        private void BuildPermissionPage(Panel root)
-        {
-            var table = new Grid();
-            table.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(3, GridUnitType.Star) });
-            for (int i = 0; i < 3; i++) table.ColumnDefinitions.Add(new ColumnDefinition());
-            string[] labels = { "功能", "技术员", "工程师", "管理员", "查看设备、轴、IO 与报警", "启动和复位", "受控手动调试", "流程单步", "示教位置保存", "设备映射、联锁与任务配置", "账号、角色和读卡管理", "停止" };
-            var permissions = new[] { IdentityPermission.View, IdentityPermission.Run, IdentityPermission.Manual, IdentityPermission.FlowDebug, IdentityPermission.Teach, IdentityPermission.Configure, IdentityPermission.ManageUsers, IdentityPermission.Stop };
-            var roles = new[] { IdentityRole.Technician, IdentityRole.Engineer, IdentityRole.Administrator };
-            for (int row = 0; row <= permissions.Length; row++)
-            {
-                table.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-                for (int col = 0; col < 4; col++)
-                {
-                    string text = row == 0 ? labels[col] : col == 0 ? labels[row + 3] : IdentityService.CanRole(roles[col - 1], permissions[row - 1]) ? "✓" : "—";
-                    var cell = new TextBlock { Text = text, FontSize = 12,
-                        FontWeight = row > 0 && col > 0 && text == "✓" ? FontWeights.Bold : FontWeights.Normal,
-                        Foreground = row > 0 && col > 0 && text == "✓"
-                            ? new SolidColorBrush(Color.FromRgb(37, 131, 90)) : new SolidColorBrush(Color.FromRgb(81, 107, 133)) };
-                    var surface = new Border { Background = row == 0 ? new SolidColorBrush(Color.FromRgb(234, 241, 248)) : Brushes.White,
-                        BorderBrush = new SolidColorBrush(Color.FromRgb(225, 234, 243)), BorderThickness = new Thickness(0, 0, 0, 1),
-                        Padding = new Thickness(9), Child = cell };
-                    Grid.SetRow(surface, row); Grid.SetColumn(surface, col); table.Children.Add(surface);
-                }
-            }
-            var body = new StackPanel(); body.Children.Add(table);
-            body.Children.Add(new TextBlock { Text = "执行设备动作仍需满足当前状态、有效反馈及安全联锁。急停由设备独立安全回路执行，不受账号权限控制。",
-                Margin = new Thickness(0, 12, 0, 0), FontSize = 12, Foreground = new SolidColorBrush(Color.FromRgb(106, 128, 150)), TextWrapping = TextWrapping.Wrap });
-            root.Children.Add(Card("角色权限说明", body));
-        }
     }
 }

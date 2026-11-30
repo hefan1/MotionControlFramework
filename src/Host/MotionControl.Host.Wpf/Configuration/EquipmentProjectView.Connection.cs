@@ -110,16 +110,23 @@ namespace MotionControl.Host.Wpf.Configuration
 
         /// <summary>请求 Host 安全停止并断开，完成前不展示已断开。</summary>
         private async void DisconnectController_Click(object sender, RoutedEventArgs e)
-        { await RunControllerOperationAsync(_disconnectController, T("控制器已安全断开。", "Controller disconnected safely.")); }
+        { await RunControllerOperationAsync(_disconnectController, T("控制器已安全断开。", "Controller disconnected safely."), true); }
 
         /// <summary>防重复点击并显示实际操作结果；设备门禁和错误上下文仍由 Host 提供。</summary>
-        private async Task RunControllerOperationAsync(Func<Task> operation, string success)
+        private async Task RunControllerOperationAsync(Func<Task> operation, string success, bool safeDisconnect = false)
         {
             if (!CanBeginProjectAction()) return;
             if (operation == null) { ShowStatus(T("当前未接入控制器操作。", "Controller operations are not available."), true); return; }
             _busy = true;
             UpdateButtons();
-            try { OperatorPermissionCheck.Capture(OperatorIdentity, IdentityPermission.Configure); await operation(); ShowStatus(success, false); }
+            try
+            {
+                // 断连先走 Host 安全停止路径，不能因页面权限刚被收回而阻断收尾。
+                if (safeDisconnect) OperatorPermissionCheck.Capture(OperatorIdentity, IdentityPermission.Configure);
+                else OperatorPermissionCheck.Capture(OperatorIdentity, IdentityPermission.Configure, "project");
+                await operation();
+                ShowStatus(success, false);
+            }
             catch (Exception error) { ShowStatus(error.Message, true); }
             finally { _busy = false; RefreshConnectionText(); UpdateButtons(); }
         }

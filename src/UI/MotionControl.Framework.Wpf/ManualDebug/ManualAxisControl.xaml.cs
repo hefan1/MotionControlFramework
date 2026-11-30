@@ -781,11 +781,11 @@ namespace MotionControl.Framework.Wpf.ManualDebug
             OperationMessageText.Text = string.Empty;
             try
             {
-                long identityVersion = _machineRuntime.CaptureOperatorPermission(IdentityPermission.Manual);
+                long identityVersion = _machineRuntime.CaptureOperatorPermission(IdentityPermission.Manual, "axis");
                 ManualOperationBlockReason blockReason = await _machineRuntime.RunManualOperationAsync(
                     async () =>
                     {
-                        _machineRuntime.EnsureOperatorPermission(identityVersion, IdentityPermission.Manual);
+                        _machineRuntime.EnsureOperatorPermission(identityVersion, IdentityPermission.Manual, "axis");
                         await _logicalIo.WriteOutputAsync(
                             association.PointName,
                             outputValue,
@@ -1245,7 +1245,7 @@ namespace MotionControl.Framework.Wpf.ManualDebug
             OperationMessageText.Text = string.Empty;
             try
             {
-                long identityVersion = _machineRuntime.CaptureOperatorPermission(IdentityPermission.Manual);
+                long identityVersion = _machineRuntime.CaptureOperatorPermission(IdentityPermission.Manual, "axis");
                 AxisStatus status = await ReadAxisStatusForManualActionAsync().ConfigureAwait(true);
                 ServoToggleButton.Content = GetText(status.ServoEnabled ? "伺服关闭" : "伺服使能");
 
@@ -1259,14 +1259,14 @@ namespace MotionControl.Framework.Wpf.ManualDebug
                 {
                     operationName = GetText("伺服关闭");
                     blockReason = await _machineRuntime.RunManualRecoveryOperationAsync(
-                        () => { _machineRuntime.EnsureOperatorPermission(identityVersion, IdentityPermission.Manual); return _axis.DisableServoAsync(CancellationToken.None); },
+                        () => { _machineRuntime.EnsureOperatorPermission(identityVersion, IdentityPermission.Manual, "axis"); return _axis.DisableServoAsync(CancellationToken.None); },
                         CancellationToken.None).ConfigureAwait(true);
                 }
                 else
                 {
                     operationName = GetText("伺服使能");
                     blockReason = await _machineRuntime.RunManualOperationAsync(
-                        () => { _machineRuntime.EnsureOperatorPermission(identityVersion, IdentityPermission.Manual); return _axis.EnableServoAsync(CancellationToken.None); },
+                        () => { _machineRuntime.EnsureOperatorPermission(identityVersion, IdentityPermission.Manual, "axis"); return _axis.EnableServoAsync(CancellationToken.None); },
                         CancellationToken.None).ConfigureAwait(true);
                 }
 
@@ -1322,7 +1322,7 @@ namespace MotionControl.Framework.Wpf.ManualDebug
             OperationMessageText.Text = string.Empty;
             try
             {
-                long identityVersion = _machineRuntime.CaptureOperatorPermission(IdentityPermission.Manual);
+                long identityVersion = _machineRuntime.CaptureOperatorPermission(IdentityPermission.Manual, "axis");
                 ManualOperationBlockReason blockReason = await _machineRuntime.RunManualAxisAlarmResetAsync(
                     async () =>
                     {
@@ -1332,7 +1332,7 @@ namespace MotionControl.Framework.Wpf.ManualDebug
                             throw new InvalidOperationException(GetText("轴运动中禁止恢复操作"));
                         }
 
-                        _machineRuntime.EnsureOperatorPermission(identityVersion, IdentityPermission.Manual);
+                        _machineRuntime.EnsureOperatorPermission(identityVersion, IdentityPermission.Manual, "axis");
                         await _axis.ResetAlarmAsync(CancellationToken.None).ConfigureAwait(false);
                     },
                     CancellationToken.None).ConfigureAwait(true);
@@ -1471,7 +1471,7 @@ namespace MotionControl.Framework.Wpf.ManualDebug
                 if (continuousJog)
                 {
                     AxisMotionProfile jogProfile = ReadMotionProfile();
-                    _machineRuntime.EnsureOperatorPermission(identityVersion, IdentityPermission.Manual);
+                    _machineRuntime.EnsureOperatorPermission(identityVersion, IdentityPermission.Manual, "axis");
                     await _axis.StartJogAsync(direction, jogProfile, CancellationToken.None).ConfigureAwait(true);
                     _joggingAxis = _axis;
                     _joggingButton = jogButton;
@@ -1506,7 +1506,7 @@ namespace MotionControl.Framework.Wpf.ManualDebug
                 double distance = direction == MotionDirection.Positive ? stepDistance : -stepDistance;
                 EnsurePositionWithinLimits(currentPosition + distance);
                 AxisMotionProfile profile = ReadMotionProfile();
-                _machineRuntime.EnsureOperatorPermission(identityVersion, IdentityPermission.Manual);
+                _machineRuntime.EnsureOperatorPermission(identityVersion, IdentityPermission.Manual, "axis");
                 await _axis.MoveRelativeAsync(distance, profile, CancellationToken.None).ConfigureAwait(true);
             }, true).ConfigureAwait(true);
         }
@@ -1665,9 +1665,9 @@ namespace MotionControl.Framework.Wpf.ManualDebug
             OperationMessageText.Text = string.Empty;
             try
             {
-                long identityVersion = _machineRuntime.CaptureOperatorPermission(IdentityPermission.Manual);
+                long identityVersion = _machineRuntime.CaptureOperatorPermission(IdentityPermission.Manual, "axis");
                 ManualOperationBlockReason blockReason = await _machineRuntime
-                    .RunManualOperationAsync(() => { _machineRuntime.EnsureOperatorPermission(identityVersion, IdentityPermission.Manual); return operation(identityVersion); }, CancellationToken.None).ConfigureAwait(true);
+                    .RunManualOperationAsync(() => { _machineRuntime.EnsureOperatorPermission(identityVersion, IdentityPermission.Manual, "axis"); return operation(identityVersion); }, CancellationToken.None).ConfigureAwait(true);
                 if (blockReason != ManualOperationBlockReason.None)
                 {
                     SetManualOperationAvailability(blockReason);
@@ -1716,9 +1716,9 @@ namespace MotionControl.Framework.Wpf.ManualDebug
             OperationMessageText.Text = string.Empty;
             try
             {
-                long identityVersion = _machineRuntime.CaptureOperatorPermission(IdentityPermission.Manual);
+                long identityVersion = _machineRuntime.CaptureOperatorPermission(IdentityPermission.Manual, "axis");
                 ManualOperationBlockReason blockReason = await _machineRuntime
-                    .RunManualRecoveryOperationAsync(() => { _machineRuntime.EnsureOperatorPermission(identityVersion, IdentityPermission.Manual); return operation(); }, CancellationToken.None).ConfigureAwait(true);
+                    .RunManualRecoveryOperationAsync(() => { _machineRuntime.EnsureOperatorPermission(identityVersion, IdentityPermission.Manual, "axis"); return operation(); }, CancellationToken.None).ConfigureAwait(true);
                 if (blockReason != ManualOperationBlockReason.None)
                 {
                     SetManualOperationAvailability(blockReason);

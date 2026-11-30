@@ -216,7 +216,7 @@ namespace MotionControl.Host.Wpf.Configuration
         {
             if (!CanBeginProjectAction()) return;
             long identityVersion;
-            try { identityVersion = OperatorPermissionCheck.Capture(OperatorIdentity, IdentityPermission.Configure); }
+            try { identityVersion = OperatorPermissionCheck.Capture(OperatorIdentity, IdentityPermission.Configure, "project"); }
             catch (Exception error) { ShowStatus(error.Message, true); return; }
             if (_openProject == null || _createImportedProjectService == null)
             {
@@ -233,13 +233,13 @@ namespace MotionControl.Host.Wpf.Configuration
             {
                 using (await _acquireApplyGate())
                 {
-                    OperatorPermissionCheck.Ensure(OperatorIdentity, identityVersion, IdentityPermission.Configure);
+                    OperatorPermissionCheck.Ensure(OperatorIdentity, identityVersion, IdentityPermission.Configure, "project");
                     blocked = _getApplyBlockedReason(false);
                     if (!string.IsNullOrWhiteSpace(blocked)) throw new InvalidOperationException(blocked);
                     string projectsDirectory = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                         "MotionControlFramework", "EquipmentProjects");
                     System.IO.Directory.CreateDirectory(projectsDirectory);
-                    imported = await Task.Run(() => { OperatorPermissionCheck.Ensure(OperatorIdentity, identityVersion, IdentityPermission.Configure); return new MachineProjectCreationService().Import(picker.FileName,
+                    imported = await Task.Run(() => { OperatorPermissionCheck.Ensure(OperatorIdentity, identityVersion, IdentityPermission.Configure, "project"); return new MachineProjectCreationService().Import(picker.FileName,
                         projectsDirectory, _createImportedProjectService,
                         destination => Dispatcher.Invoke(() => _validateProjectDestination(destination))); });
                     _createdProjectFile = imported.ProjectFilePath;
@@ -369,7 +369,7 @@ namespace MotionControl.Host.Wpf.Configuration
             if (!CanBeginProjectAction()) return;
             if (_preview == null) { ShowStatus(T("请先选择并检查设备工程。", "Select and review an equipment project first."), true); return; }
             long identityVersion;
-            try { identityVersion = OperatorPermissionCheck.Capture(OperatorIdentity, IdentityPermission.Configure); }
+            try { identityVersion = OperatorPermissionCheck.Capture(OperatorIdentity, IdentityPermission.Configure, "project"); }
             catch (Exception error) { ShowStatus(error.Message, true); return; }
             string blocked = _getApplyBlockedReason(false);
             if (!string.IsNullOrWhiteSpace(blocked)) { ShowStatus(blocked, true); return; }
@@ -396,10 +396,10 @@ namespace MotionControl.Host.Wpf.Configuration
             IDisposable gate = null;
             try
             {
-                long identityVersion = originalIdentityVersion ?? OperatorPermissionCheck.Capture(OperatorIdentity, IdentityPermission.Configure);
+                long identityVersion = originalIdentityVersion ?? OperatorPermissionCheck.Capture(OperatorIdentity, IdentityPermission.Configure, "project");
                 if (owner != null) owner.IsEnabled = false;
                 gate = await _acquireApplyGate();
-                OperatorPermissionCheck.Ensure(OperatorIdentity, identityVersion, IdentityPermission.Configure);
+                OperatorPermissionCheck.Ensure(OperatorIdentity, identityVersion, IdentityPermission.Configure, "project");
                 string blocked = _getApplyBlockedReason(false);
                 if (!string.IsNullOrWhiteSpace(blocked)) throw new InvalidOperationException(blocked);
                 await ApplyAndReportAsync(preview, initialLoad, identityVersion);

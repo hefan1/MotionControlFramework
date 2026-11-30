@@ -83,10 +83,10 @@ namespace MotionControl.TaskEngine.Wpf.Editing
 
         private void AddOperatorAction_Click(object sender, RoutedEventArgs e)
         {
-            if (_station == null || !TryCaptureConfigurationIdentity(out long version) || !ReadSettings()) return;
+            if (_station == null || !TryCaptureConfigurationIdentity(out long version, "taskOperations") || !ReadSettings()) return;
             try
             {
-                OperatorPermissionCheck.Ensure(OperatorIdentity, version, IdentityPermission.Configure);
+                OperatorPermissionCheck.Ensure(OperatorIdentity, version, IdentityPermission.Configure, "taskOperations");
                 if (_station.OperatorActions == null) _station.OperatorActions = new List<StationOperatorActionConfiguration>();
                 if (_station.OperatorActions.Count >= 32) throw new InvalidOperationException(T("工位操作最多32项"));
                 int ordinal = _station.OperatorActions.Count + 1;
@@ -105,10 +105,10 @@ namespace MotionControl.TaskEngine.Wpf.Editing
         private void RemoveOperatorAction_Click(object sender, RoutedEventArgs e)
         {
             var action = (sender as Button)?.Tag as StationOperatorActionConfiguration;
-            if (_station == null || action == null || !TryCaptureConfigurationIdentity(out long version) || !ReadSettings()) return;
+            if (_station == null || action == null || !TryCaptureConfigurationIdentity(out long version, "taskOperations") || !ReadSettings()) return;
             try
             {
-                OperatorPermissionCheck.Ensure(OperatorIdentity, version, IdentityPermission.Configure);
+                OperatorPermissionCheck.Ensure(OperatorIdentity, version, IdentityPermission.Configure, "taskOperations");
                 if (_station.OperatorActions == null || !_station.OperatorActions.Remove(action))
                     throw new InvalidOperationException(T("操作配置已变化，请重新选择"));
                 MarkDirty();

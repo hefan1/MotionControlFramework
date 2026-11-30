@@ -874,7 +874,7 @@ namespace MotionControl.Framework.Wpf.ManualDebug
             OperationMessageText.Text = string.Empty;
             try
             {
-                long identityVersion = _machineRuntime.CaptureOperatorPermission(IdentityPermission.Manual);
+                long identityVersion = _machineRuntime.CaptureOperatorPermission(IdentityPermission.Manual, "io");
                 ManualOperationBlockReason blockReason = await _machineRuntime.RunManualOperationAsync(async () =>
                 {
                     // 页面显示值可能在等待关联反馈时过期；先读取当前输出再决定反向目标。
@@ -889,7 +889,7 @@ namespace MotionControl.Framework.Wpf.ManualDebug
                     targetPhysicalHigh = channel.IsMapped
                         ? nextState == channel.ActiveHigh
                         : nextState;
-                    _machineRuntime.EnsureOperatorPermission(identityVersion, IdentityPermission.Manual);
+                    _machineRuntime.EnsureOperatorPermission(identityVersion, IdentityPermission.Manual, "io");
                     await _physicalIoMonitor.WriteDigitalOutputChannelAsync(
                         channel.Channel,
                         targetPhysicalHigh,

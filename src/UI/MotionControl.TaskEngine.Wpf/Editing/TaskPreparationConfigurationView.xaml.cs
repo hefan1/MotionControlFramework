@@ -215,7 +215,7 @@ namespace MotionControl.TaskEngine.Wpf.Editing
         {
             if (_document == null) return;
             long identityVersion;
-            try { identityVersion = OperatorPermissionCheck.Capture(OperatorIdentity, IdentityPermission.Configure); }
+            try { identityVersion = OperatorPermissionCheck.Capture(OperatorIdentity, IdentityPermission.Configure, "taskPreparations"); }
             catch (Exception error) { Notice(error.Message); return; }
             if (_acquireGate == null || _getBlockedReason == null) { Notice(T("未接入准备文件更新入口。")); return; }
             string blocked = _getBlockedReason?.Invoke();
@@ -228,12 +228,12 @@ namespace MotionControl.TaskEngine.Wpf.Editing
             {
                 using (await _acquireGate())
                 {
-                    OperatorPermissionCheck.Ensure(OperatorIdentity, identityVersion, IdentityPermission.Configure);
+                    OperatorPermissionCheck.Ensure(OperatorIdentity, identityVersion, IdentityPermission.Configure, "taskPreparations");
                     blocked = _getBlockedReason();
                     if (!string.IsNullOrEmpty(blocked)) { Notice(blocked); return; }
                     string selectedId = _selected?.Id;
                     _document = _store.Apply(_document, () => OperatorIdentity != null
-                        && OperatorIdentity.IsCurrent(identityVersion, IdentityPermission.Configure)
+                        && OperatorIdentity.IsCurrent(identityVersion, IdentityPermission.Configure, "taskPreparations")
                         && string.IsNullOrEmpty(_getBlockedReason()), _tasks);
                     written = true;
                     _selected = _document.Configuration.Stations.FirstOrDefault(item => item.Id == selectedId);

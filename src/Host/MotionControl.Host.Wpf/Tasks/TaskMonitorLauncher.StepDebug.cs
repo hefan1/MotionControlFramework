@@ -64,7 +64,7 @@ namespace MotionControl.Host.Wpf.Tasks
             await RunCommandAsync(async () =>
             {
                 var operations = RequireTaskOperations();
-                long identityVersion = _runtime.CaptureOperatorPermission(IdentityPermission.FlowDebug);
+                long identityVersion = _runtime.CaptureOperatorPermission(IdentityPermission.FlowDebug, "flowDebug");
                 await operations.StartStepDebugAsync(identityVersion).ConfigureAwait(true);
                 operations.EnsureCurrent();
             }, "流程调试启动失败", "任务运行复位建议").ConfigureAwait(true);
@@ -80,7 +80,7 @@ namespace MotionControl.Host.Wpf.Tasks
                 if (!_showStepDebug || CurrentPublishedTaskSession == null)
                     throw new InvalidOperationException(GetText("流程调试会话不可用"));
                 // 新启动的恢复检查不能用于运行中的会话：此时本会话按设计持有运行标记。
-                long identityVersion = _runtime.CaptureOperatorPermission(IdentityPermission.FlowDebug);
+                long identityVersion = _runtime.CaptureOperatorPermission(IdentityPermission.FlowDebug, "flowDebug");
                 await RequireTaskOperations().ReleaseDebugStepAsync(stationId, stepId, identityVersion).ConfigureAwait(true);
             }, "执行一步失败", "任务运行复位建议");
         }

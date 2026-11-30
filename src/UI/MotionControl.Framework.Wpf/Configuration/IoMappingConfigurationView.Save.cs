@@ -19,7 +19,7 @@ namespace MotionControl.Framework.Wpf.Configuration
         private async void SaveConfigurationButton_Click(object sender, RoutedEventArgs e)
         {
             long identityVersion;
-            try { identityVersion = OperatorPermissionCheck.Capture(OperatorIdentity, IdentityPermission.Configure); }
+            try { identityVersion = OperatorPermissionCheck.Capture(OperatorIdentity, IdentityPermission.Configure, "ioMapping"); }
             catch (Exception error) { MessageBox.Show(error.Message, "权限不足", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
             if (_ioMappingCardConnection == null)
             {
@@ -92,7 +92,7 @@ namespace MotionControl.Framework.Wpf.Configuration
             {
                 async Task SaveAndApplyAsync()
                 {
-                    OperatorPermissionCheck.Ensure(OperatorIdentity, identityVersion, IdentityPermission.Configure);
+                    OperatorPermissionCheck.Ensure(OperatorIdentity, identityVersion, IdentityPermission.Configure, "ioMapping");
                     configurationSaveAttempted = true;
                     _configurationStore.SaveJson(_machineId, IoMappingFilePath, configuration);
                     configurationSaved = true;

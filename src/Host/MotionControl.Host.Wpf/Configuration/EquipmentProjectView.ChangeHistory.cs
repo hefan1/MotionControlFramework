@@ -31,7 +31,7 @@ namespace MotionControl.Host.Wpf.Configuration
                 {
                     Func<bool> canApply = () => Dispatcher.Invoke(() =>
                     {
-                        if (OperatorIdentity == null || !OperatorIdentity.IsCurrent(identityVersion, IdentityPermission.Configure))
+                        if (OperatorIdentity == null || !OperatorIdentity.IsCurrent(identityVersion, IdentityPermission.Configure, "project"))
                         { gateReason = "操作身份或权限已变化，请重新确认后再操作。"; return false; }
                         gateReason = _getApplyBlockedReason(true);
                         return string.IsNullOrWhiteSpace(gateReason);

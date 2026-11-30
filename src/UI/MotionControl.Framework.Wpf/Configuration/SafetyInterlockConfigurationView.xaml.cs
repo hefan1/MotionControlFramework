@@ -464,7 +464,7 @@ namespace MotionControl.Framework.Wpf.Configuration
         private async void SaveConfigurationButton_Click(object sender, RoutedEventArgs e)
         {
             long identityVersion;
-            try { identityVersion = OperatorPermissionCheck.Capture(OperatorIdentity, IdentityPermission.Configure); }
+            try { identityVersion = OperatorPermissionCheck.Capture(OperatorIdentity, IdentityPermission.Configure, "interlocks"); }
             catch (Exception error) { SetStatusText(error.Message); return; }
             if (!IsEnabled) return;
             string errorMessage;
@@ -487,7 +487,7 @@ namespace MotionControl.Framework.Wpf.Configuration
             SetCurrentValue(IsEnabledProperty, false);
             try
             {
-                OperatorPermissionCheck.Ensure(OperatorIdentity, identityVersion, IdentityPermission.Configure);
+                    OperatorPermissionCheck.Ensure(OperatorIdentity, identityVersion, IdentityPermission.Configure, "interlocks");
                 string monitorError = null;
                 if (SaveConfigurationAsync == null)
                     _configurationStore.SaveJson(_machineId, SafetyInterlockFilePath, configuration);

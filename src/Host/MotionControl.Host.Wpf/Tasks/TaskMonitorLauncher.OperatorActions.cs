@@ -74,7 +74,7 @@ namespace MotionControl.Host.Wpf.Tasks
         internal async Task<TaskRunSnapshot> RunOperatorActionAsync(string stationId, string actionId, Action progress)
         {
             var operations = RequireTaskOperations();
-            long identity = _runtime.CaptureOperatorPermission(IdentityPermission.Run);
+            long identity = _runtime.CaptureOperatorPermission(IdentityPermission.Run, "stationActions");
             TaskRunSnapshot result = await operations.RunOperatorActionAsync(stationId, actionId, identity,
                 snapshot => progress?.Invoke(), CancellationToken.None).ConfigureAwait(true);
             operations.EnsureCurrent();
@@ -93,7 +93,8 @@ namespace MotionControl.Host.Wpf.Tasks
         internal void ShowOperatorActionConfiguration(string stationId = null)
         { _host.ShowStationOperatorActionConfiguration(stationId); }
 
-        internal bool CanConfigureOperatorActions => _host.IdentityService?.Can(IdentityPermission.Configure) == true;
+        internal bool CanConfigureOperatorActions => _host.IdentityService?.Can(IdentityPermission.Configure) == true
+            && _host.IdentityService.CanPage("taskOperations");
 
         StationOperatorActionPageState IStationOperatorActions.ReadState() => ReadOperatorActionPageState();
         Task IStationOperatorActions.LoadCurrentFlowAsync() => EnsureTaskSessionAsync();

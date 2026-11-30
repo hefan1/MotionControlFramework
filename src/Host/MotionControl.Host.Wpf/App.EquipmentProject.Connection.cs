@@ -21,7 +21,7 @@ namespace MotionControl.Host.Wpf
         private async Task ConnectEquipmentProjectControllerAsync()
         {
             RequireEquipmentProjectConnectionOperation(false);
-            long identityVersion = OperatorPermissionCheck.Capture(_mainWindow.IdentityService, IdentityPermission.Configure);
+            long identityVersion = OperatorPermissionCheck.Capture(_mainWindow.IdentityService, IdentityPermission.Configure, "project");
             if (_cardConnection.IsConnected)
             {
                 if (_machineRuntime == null || !_machineRuntime.ConnectionSessionId.HasValue
@@ -41,12 +41,12 @@ namespace MotionControl.Host.Wpf
                     await VerifyProjectSoftwareControllerAsync(software);
                 // 连接器内部取得工程门并重新读取轴和 IO；此处不重复持有同一门，避免嵌套等待。
                 MotionCardSettingsDocument settings = ReadEquipmentProjectControllerSettings();
-                OperatorPermissionCheck.Ensure(_mainWindow.IdentityService, identityVersion, IdentityPermission.Configure);
+                OperatorPermissionCheck.Ensure(_mainWindow.IdentityService, identityVersion, IdentityPermission.Configure, "project");
                 var checkedConnection = connection as IOperatorCheckedControllerConnection;
                 if (checkedConnection == null)
                     throw new InvalidOperationException("当前控制器连接器不支持排队后的身份复核，未连接控制器。");
                 await checkedConnection.ConnectAsync(settings,
-                    () => OperatorPermissionCheck.Ensure(_mainWindow.IdentityService, identityVersion, IdentityPermission.Configure),
+                    () => OperatorPermissionCheck.Ensure(_mainWindow.IdentityService, identityVersion, IdentityPermission.Configure, "project"),
                     CancellationToken.None);
                 if (connection.IsConnected) _startupControllerConnectionError = null;
             }

@@ -47,7 +47,7 @@ namespace MotionControl.Host.Wpf.Configuration
             host?.SetEquipmentProjectNavigationBusy(true);
             try
             {
-                OperatorPermissionCheck.Capture(OperatorIdentity, IdentityPermission.Configure);
+                OperatorPermissionCheck.Capture(OperatorIdentity, IdentityPermission.Configure, "project");
                 string path = await _saveProject();
                 ShowStatus(T("设备配置快照已保存：", "Equipment configuration snapshot saved: ") + path, false);
             }
@@ -71,7 +71,7 @@ namespace MotionControl.Host.Wpf.Configuration
             if (!CanBeginProjectAction()) return;
             if (_openProject == null || ProjectDialogSlot.Content != null) { ShowStatus(T("当前无法创建设备工程。", "Equipment project creation is unavailable."), true); return; }
             long identityVersion;
-            try { identityVersion = OperatorPermissionCheck.Capture(OperatorIdentity, IdentityPermission.Configure); }
+            try { identityVersion = OperatorPermissionCheck.Capture(OperatorIdentity, IdentityPermission.Configure, "project"); }
             catch (Exception error) { ShowStatus(error.Message, true); return; }
             string projectsDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                 "MotionControlFramework", "EquipmentProjects");
@@ -92,7 +92,7 @@ namespace MotionControl.Host.Wpf.Configuration
                 _validateProjectDestination(destinationRoot);
                 result = await Task.Run(() =>
                 {
-                    OperatorPermissionCheck.Ensure(OperatorIdentity, identityVersion, IdentityPermission.Configure);
+                    OperatorPermissionCheck.Ensure(OperatorIdentity, identityVersion, IdentityPermission.Configure, "project");
                     Directory.CreateDirectory(projectsDirectory);
                     return new MachineProjectCreationService().Create(destinationRoot, settings);
                 });
@@ -119,7 +119,7 @@ namespace MotionControl.Host.Wpf.Configuration
             if (!CanBeginProjectAction()) return;
             if (_openProject == null) { ShowStatus(T("当前未接入设备工程打开入口。", "Opening equipment projects is unavailable."), true); return; }
             long identityVersion;
-            try { identityVersion = OperatorPermissionCheck.Capture(OperatorIdentity, IdentityPermission.Configure); }
+            try { identityVersion = OperatorPermissionCheck.Capture(OperatorIdentity, IdentityPermission.Configure, "project"); }
             catch (Exception error) { ShowStatus(error.Message, true); return; }
             var picker = new OpenFileDialog { Title = T("打开设备工程", "Open equipment project"), Filter = "EquipmentProject.json|EquipmentProject.json", CheckFileExists = true };
             if (picker.ShowDialog(Window.GetWindow(this)) == true) OpenProjectFile(picker.FileName, false, identityVersion);
@@ -138,8 +138,8 @@ namespace MotionControl.Host.Wpf.Configuration
         {
             try
             {
-                if (originalIdentityVersion.HasValue) OperatorPermissionCheck.Ensure(OperatorIdentity, originalIdentityVersion.Value, IdentityPermission.Configure);
-                else OperatorPermissionCheck.Capture(OperatorIdentity, IdentityPermission.Configure);
+                if (originalIdentityVersion.HasValue) OperatorPermissionCheck.Ensure(OperatorIdentity, originalIdentityVersion.Value, IdentityPermission.Configure, "project");
+                else OperatorPermissionCheck.Capture(OperatorIdentity, IdentityPermission.Configure, "project");
                 _openProject?.Invoke(file, showProjectPage);
             }
             catch (Exception error) { ShowStatus(T("工程文件已保留，暂不能打开设备工程：", "Project file retained; cannot open equipment project: ") + error.Message, true); }

@@ -179,7 +179,7 @@ namespace MotionControl.Host.Wpf.Configuration
             }
 
             string backupPath;
-            try { OperatorPermissionCheck.Capture(OperatorIdentity, IdentityPermission.Configure); backupPath = _store.Save(_machineId, document); }
+            try { OperatorPermissionCheck.Capture(OperatorIdentity, IdentityPermission.Configure, "alarmCatalog"); backupPath = _store.Save(_machineId, document); }
             catch (Exception error)
             {
                 RememberHistoryError(RecordAlarmChange(ConfigurationChangeStage.SaveFiles, ConfigurationChangeOutcome.Failed,

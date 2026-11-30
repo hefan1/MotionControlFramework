@@ -90,7 +90,7 @@ namespace MotionControl.Host.Wpf
         private async Task<string> SaveEquipmentProjectSnapshotAsync()
         {
             long identityVersion = MotionControl.Framework.Runtime.Identity.OperatorPermissionCheck.Capture(_mainWindow.IdentityService,
-                MotionControl.Framework.Runtime.Identity.IdentityPermission.Configure);
+                MotionControl.Framework.Runtime.Identity.IdentityPermission.Configure, "project");
             using (await AcquireEquipmentProjectApplyGateAsync())
             {
                 if (_equipmentProjectRestartRequired) throw new InvalidOperationException(ProjectText("工程已变更，请重新打开后保存。", "Reopen the changed project before saving."));
@@ -98,7 +98,7 @@ namespace MotionControl.Host.Wpf
                 string path = Path.Combine(root, MachineId + ".mcpkg.json");
                 MachineProjectPackageService service = GetEquipmentProjectService();
                 await Task.Run(() => { MotionControl.Framework.Runtime.Identity.OperatorPermissionCheck.Ensure(_mainWindow.IdentityService,
-                    identityVersion, MotionControl.Framework.Runtime.Identity.IdentityPermission.Configure); service.Export(path); });
+                    identityVersion, MotionControl.Framework.Runtime.Identity.IdentityPermission.Configure, "project"); service.Export(path); });
                 return path;
             }
         }

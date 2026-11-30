@@ -143,7 +143,7 @@ namespace MotionControl.Host.Wpf.Operation
             Refresh();
             try
             {
-                long identityVersion = runtime.CaptureOperatorPermission(IdentityPermission.Run);
+                long identityVersion = runtime.CaptureOperatorPermission(IdentityPermission.Run, "preparation");
                 long stopGeneration = runtime.CaptureProductionStartGeneration();
                 if (!runtime.IsConnectionSessionCurrent(session)
                     || !runtime.ControlledClearanceProfiles.Contains(profile))
@@ -159,7 +159,7 @@ namespace MotionControl.Host.Wpf.Operation
                     PageText("执行清料", "Start clearance"));
                 if (!confirmed) return;
                 runtime.ExecuteProductionStartIfCurrent(stopGeneration, () => { });
-                runtime.EnsureOperatorPermission(identityVersion, IdentityPermission.Run);
+                runtime.EnsureOperatorPermission(identityVersion, IdentityPermission.Run, "preparation");
                 if (!ReferenceEquals(runtime, _runtime) || !runtime.IsConnectionSessionCurrent(session)
                     || runtime.ControlOwner != owner || !runtime.ControlledClearanceProfiles.Contains(profile))
                     throw new InvalidOperationException(PageText("设备或清料方案已变化，请重新核对。",
@@ -201,7 +201,7 @@ namespace MotionControl.Host.Wpf.Operation
             Refresh();
             try
             {
-                long identityVersion = runtime.CaptureOperatorPermission(IdentityPermission.Run);
+                long identityVersion = runtime.CaptureOperatorPermission(IdentityPermission.Run, "preparation");
                 long stopGeneration = runtime.CaptureProductionStartGeneration();
                 bool completedReview = runtime.IsControlledClearanceCompletionReviewRequired;
                 if (!(completedReview || runtime.IsControlledClearanceRecoveryRequired) || !runtime.IsConnectionSessionCurrent(session)
@@ -213,7 +213,7 @@ namespace MotionControl.Host.Wpf.Operation
                     BuildClearanceInspection(profile, completedReview), PageText("已逐项核查", "I have inspected each condition"));
                 if (!confirmed) return;
                 runtime.ExecuteProductionStartIfCurrent(stopGeneration, () => { });
-                runtime.EnsureOperatorPermission(identityVersion, IdentityPermission.Run);
+                runtime.EnsureOperatorPermission(identityVersion, IdentityPermission.Run, "preparation");
                 if (!ReferenceEquals(runtime, _runtime) || !runtime.IsConnectionSessionCurrent(session)
                     || (completedReview != runtime.IsControlledClearanceCompletionReviewRequired)
                     || !(completedReview || runtime.IsControlledClearanceRecoveryRequired)

@@ -142,15 +142,21 @@ namespace MotionControl.Host.Wpf
             internal CommunicationConfigurationWorkspace(App app) { _app = app; }
             public MachineCommunicationConfiguration Load()
                 => new MachineCommunicationConfigurationStore(_app._configurationStore).Load(MachineId);
-            public string GetEditBlockReason() => _app.GetAuxiliaryConfigurationBlockReason();
+            public string GetEditBlockReason()
+            {
+                string issue = _app.GetAuxiliaryConfigurationBlockReason();
+                return !string.IsNullOrWhiteSpace(issue) ? issue
+                    : _app._mainWindow.IdentityService.CanPage("communication") ? null
+                    : "当前用户没有通讯配置页面的操作权限。";
+            }
 
             public async Task<MachineCommunicationConfiguration> SaveAsync(MachineCommunicationConfiguration configuration)
             {
-                long identity = OperatorPermissionCheck.Capture(_app._mainWindow.IdentityService, IdentityPermission.Configure);
+                long identity = OperatorPermissionCheck.Capture(_app._mainWindow.IdentityService, IdentityPermission.Configure, "communication");
                 using (await HostProjectOperationGate.EnterConfigurationAsync(_app._configurationStore, MachineId,
                     CancellationToken.None))
                 {
-                    OperatorPermissionCheck.Ensure(_app._mainWindow.IdentityService, identity, IdentityPermission.Configure);
+                    OperatorPermissionCheck.Ensure(_app._mainWindow.IdentityService, identity, IdentityPermission.Configure, "communication");
                     string issue = _app.GetAuxiliaryConfigurationBlockReason();
                     if (!string.IsNullOrWhiteSpace(issue)) throw new InvalidOperationException(issue);
                     var store = new MachineCommunicationConfigurationStore(_app._configurationStore);

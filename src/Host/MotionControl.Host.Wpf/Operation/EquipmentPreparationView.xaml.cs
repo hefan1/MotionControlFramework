@@ -702,7 +702,7 @@ namespace MotionControl.Host.Wpf.Operation
             _commandInProgress = true; _error = null; _diagnostic = null; DiagnosticExpander.IsExpanded = false; Refresh();
             try
             {
-                long identityVersion = commandRuntime.CaptureOperatorPermission(IdentityPermission.Run);
+                long identityVersion = commandRuntime.CaptureOperatorPermission(IdentityPermission.Run, "preparation");
                 long stopGeneration = commandRuntime.CaptureProductionStartGeneration();
                 if (!commandRuntime.IsConnectionSessionCurrent(commandSession))
                     throw new InvalidOperationException(PageText("控制器连接会话未确认，请重新连接后提交回零。", "Controller session unconfirmed. Reconnect before requesting homing."));
@@ -745,7 +745,7 @@ namespace MotionControl.Host.Wpf.Operation
                     PageText("确认初始化", "Confirm initialization"));
                 if (!confirmed) return;
                 commandRuntime.ExecuteProductionStartIfCurrent(stopGeneration, () => { });
-                commandRuntime.EnsureOperatorPermission(identityVersion, IdentityPermission.Run);
+                commandRuntime.EnsureOperatorPermission(identityVersion, IdentityPermission.Run, "preparation");
                 if (!ReferenceEquals(commandRuntime, _runtime) || !commandRuntime.IsConnectionSessionCurrent(commandSession)
                     || commandRuntime.ControlOwner != commandOwner || commandRuntime.PreparationConfigurationVersion != preparationVersion
                     || commandRuntime.SafetyObservationVersion != safetyVersion

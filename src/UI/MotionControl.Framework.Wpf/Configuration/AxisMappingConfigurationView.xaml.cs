@@ -522,7 +522,7 @@ namespace MotionControl.Framework.Wpf.Configuration
         private async void SaveConfigurationButton_Click(object sender, RoutedEventArgs e)
         {
             long identityVersion;
-            try { identityVersion = OperatorPermissionCheck.Capture(OperatorIdentity, IdentityPermission.Configure); }
+            try { identityVersion = OperatorPermissionCheck.Capture(OperatorIdentity, IdentityPermission.Configure, "axisMapping"); }
             catch (Exception error) { MessageBox.Show(error.Message, "权限不足", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
             if (!_configurationCanBeSaved || _hardwareConfigurationReadOnly)
             {
@@ -583,7 +583,7 @@ namespace MotionControl.Framework.Wpf.Configuration
             {
                 async Task SaveAndApplyAsync()
                 {
-                    OperatorPermissionCheck.Ensure(OperatorIdentity, identityVersion, IdentityPermission.Configure);
+                    OperatorPermissionCheck.Ensure(OperatorIdentity, identityVersion, IdentityPermission.Configure, "axisMapping");
                     _configurationStore.SaveJson(_machineId, MotionCardsFilePath, _cardConfiguration);
                     _configurationStore.SaveJson(_machineId, AxisParametersFilePath, _configuration);
                     configurationSaved = true;
