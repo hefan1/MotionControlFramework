@@ -7,7 +7,7 @@
     <ZMotionNativeRuntimeDirectory>$(MSBuildThisFileDirectory)Runtime\$(ZMotionRuntimeArchitecture)</ZMotionNativeRuntimeDirectory>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="..\..\..\..\MotionControl.Framework.Contracts\MotionControl.Framework.Contracts.csproj" />
+    <ProjectReference Include="..\..\..\..\Core\MotionControl.Framework.Contracts\MotionControl.Framework.Contracts.csproj" />
     <ProjectReference Include="..\VendorApi\MotionControl.VendorApi.ZMotion.csproj" />
   </ItemGroup>
   <ItemGroup>

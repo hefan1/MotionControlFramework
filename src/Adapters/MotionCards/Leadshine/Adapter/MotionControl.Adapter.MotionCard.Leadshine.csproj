@@ -4,7 +4,7 @@
     <RootNamespace>MotionControl.Adapter.MotionCard.Leadshine</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="..\..\..\..\MotionControl.Framework.Contracts\MotionControl.Framework.Contracts.csproj" />
+    <ProjectReference Include="..\..\..\..\Core\MotionControl.Framework.Contracts\MotionControl.Framework.Contracts.csproj" />
     <ProjectReference Include="..\MotionControl.VendorApi.Leadshine.csproj" />
   </ItemGroup>
 </Project>

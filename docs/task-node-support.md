@@ -39,7 +39,7 @@
 | `SetVariable` | 已接入 | 可编辑 | 已接入 | 按类型、已声明单位/量纲和范围校验；不会自动换算单位 |
 | `WriteRecord` | 已接入 | 可编辑 | 有记录存储入口 | 正式 Host 配置本地记录存储；缺少存储或写入失败须报错，不等同于 MES 已接入 |
 
-任务定义 JSON 的具体类型分派位于 `src/MotionControl.TaskEngine/Configuration/TaskNodeJsonConverter.cs`；执行分派位于 `Execution/TaskNodeExecutor.cs`；编辑新建位于 `src/MotionControl.TaskEngine.Wpf/Editing/TaskEditorNodes.cs`。使用显式类型分支，便于沿调用链逐项阅读和调试。
+任务定义 JSON 的具体类型分派位于 `src/Tasks/MotionControl.TaskEngine/Configuration/TaskNodeJsonConverter.cs`；执行分派位于 `Execution/TaskNodeExecutor.cs`；编辑新建位于 `src/UI/MotionControl.TaskEngine.Wpf/Editing/TaskEditorNodes.cs`。使用显式类型分支，便于沿调用链逐项阅读和调试。
 
 ## 3. 增加一种节点时逐项核对
 
@@ -57,7 +57,7 @@
 | 树操作 | `TaskEditorNodes.Children/CopyNode/RenewIds` 及各显式遍历 | 所有容器均覆盖；移动或改显示名保留 ID，复制内部节点递归换 ID，CallTask 目标保持原值 |
 | 验证 | `tools/*Checks` | 真实入口的正向、拒绝、取消、异常和旧配置兼容；有 IO 或运动副作用时验证拒绝发生在第一条动作之前 |
 
-路径表中的 `TaskEngine/` 指 `src/MotionControl.TaskEngine/`，`TaskEngine.Wpf/` 指 `src/MotionControl.TaskEngine.Wpf/`。新增节点不要求建立反射注册框架；直接补齐当前显式分支，并说明修改入口即可。
+路径表中的 `TaskEngine/` 指 `src/Tasks/MotionControl.TaskEngine/`，`TaskEngine.Wpf/` 指 `src/UI/MotionControl.TaskEngine.Wpf/`。设备专属动作使用显式登记的稳定动作 ID；新增通用节点继续补齐当前显式分支，并说明修改入口即可。
 
 ## 4. 当前 Host 与厂商范围
 

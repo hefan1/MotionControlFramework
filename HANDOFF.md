@@ -1,5 +1,7 @@
 # 交接说明（设备任务与本机软件控制器）
 
+> **历史记录**：本文保存 2026-11-30 以前的交接证据，旧路径、C# 工位双入口、v1 工程和当时的验收结论均不代表当前实现。当前任务列表单路径、v2 工程和模块目录以 [架构说明](docs/architecture.md) 与各模块 README 为准；请勿按本文旧步骤重新安装或覆盖现场配置。
+
 > 迁移说明：本文件保留历史路径。原 `tools/`、`src/MotionControl.TaskEngine/Samples/` 和 `src/MotionControl.Equipment.Demo/WeldingExample/` 已分别移至同级 `MotionControlFramework-验证工具` 下的 `tools/`、`tools/Samples/TaskEngine/` 和 `tools/OfflineSupport/Equipment.Demo/WeldingExample/`；原项目的 `tmp/` 和 `session-state/` 保存到同级 `框架历史资料` 的同名目录。历史配置及恢复记录仍需先核对，不能按旧操作覆盖。
 
 本文件记录正式 Host 两种设备流程及其软件控制器接入情况。接手时先读 `AGENTS.md`，再读本文件和第 7 节。计划文档 `docs/plans/2026-10-31-task-device-binding.md` 的部分步骤已调整，以实际代码和本文件为准。

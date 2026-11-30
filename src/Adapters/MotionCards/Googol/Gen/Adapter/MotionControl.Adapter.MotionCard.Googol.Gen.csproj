@@ -5,6 +5,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\VendorApi\MotionControl.VendorApi.Googol.Gen.csproj" />
-    <ProjectReference Include="..\..\..\..\..\MotionControl.Framework.Contracts\MotionControl.Framework.Contracts.csproj" />
+    <ProjectReference Include="..\..\..\..\..\Core\MotionControl.Framework.Contracts\MotionControl.Framework.Contracts.csproj" />
   </ItemGroup>
 </Project>

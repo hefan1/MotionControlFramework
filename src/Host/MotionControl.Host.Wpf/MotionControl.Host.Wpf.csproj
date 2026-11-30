@@ -1,0 +1,42 @@
+<Project Sdk="Microsoft.NET.Sdk.WindowsDesktop">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <UseWPF>true</UseWPF>
+    <AssemblyName>MotionControl.Host.Wpf</AssemblyName>
+    <RootNamespace>MotionControl.Host.Wpf</RootNamespace>
+    <PlatformTarget Condition="'$(PlatformTarget)' == '' or '$(PlatformTarget)' == 'AnyCPU'">x64</PlatformTarget>
+    <Prefer32Bit>false</Prefer32Bit>
+    <!-- 解决方案构建时，项目外的软件控制器也沿用 Host 的 Debug/Release 配置。 -->
+    <ShouldUnsetParentConfigurationAndPlatform>false</ShouldUnsetParentConfigurationAndPlatform>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\Engineering\MotionControl.EquipmentProjects\MotionControl.EquipmentProjects.csproj" />
+    <ProjectReference Include="..\..\UI\MotionControl.TaskEngine.Wpf\MotionControl.TaskEngine.Wpf.csproj" />
+    <ProjectReference Include="..\..\Core\MotionControl.Framework.Contracts\MotionControl.Framework.Contracts.csproj" />
+    <ProjectReference Include="..\..\Core\MotionControl.Framework.Runtime\MotionControl.Framework.Runtime.csproj" />
+    <ProjectReference Include="..\..\UI\MotionControl.Framework.Wpf\MotionControl.Framework.Wpf.csproj" />
+    <ProjectReference Include="..\..\Application\MotionControl.TaskEngine.MachineDevice\MotionControl.TaskEngine.MachineDevice.csproj" />
+    <ProjectReference Include="..\..\Adapters\MotionCards\Leadshine\Adapter\MotionControl.Adapter.MotionCard.Leadshine.csproj" />
+    <ProjectReference Include="..\..\Adapters\MotionCards\Googol\Gen\Adapter\MotionControl.Adapter.MotionCard.Googol.Gen.csproj" />
+    <ProjectReference Include="..\..\Adapters\MotionCards\ZMotion\Adapter\MotionControl.Adapter.MotionCard.ZMotion.csproj" />
+    <ProjectReference Include="..\..\Adapters\MotionCards\Virtual\Adapter\MotionControl.Adapter.MotionCard.Virtual.csproj" />
+    <ProjectReference Include="$(MotionControlValidationRoot)\tools\MotionControl.VirtualController\MotionControl.VirtualController.csproj"
+                      ReferenceOutputAssembly="false" Condition="'$(MotionControlIncludeVirtualController)' == 'true'" />
+  </ItemGroup>
+  <!-- 软件控制器可以单独附带，不要求启用离线测试代码。 -->
+  <Target Name="CopyDefaultSimulationController" AfterTargets="Build" Condition="'$(MotionControlIncludeVirtualController)' == 'true'">
+    <MSBuild Projects="$(MotionControlValidationRoot)\tools\MotionControl.VirtualController\MotionControl.VirtualController.csproj"
+             Targets="GetTargetPath" BuildInParallel="false" Properties="Configuration=$(Configuration)">
+      <Output TaskParameter="TargetOutputs" ItemName="_DefaultSimulationExecutable" />
+    </MSBuild>
+    <ItemGroup>
+      <_DefaultSimulationFiles Include="@(_DefaultSimulationExecutable)" />
+      <_DefaultSimulationFiles Include="@(_DefaultSimulationExecutable->'%(FullPath).config')" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_DefaultSimulationFiles)" DestinationFolder="$(TargetDir)" SkipUnchangedFiles="true" />
+  </Target>
+  <Target Name="WarnAboutExistingSoftwareController" BeforeTargets="Build"
+          Condition="'$(MotionControlIncludeVirtualController)' != 'true' and Exists('$(TargetDir)MotionControl.VirtualController.exe')">
+    <Warning Text="本次未构建软件控制器，但输出目录已有控制器文件并已保留；如需不携带，请使用新的空输出目录。" />
+  </Target>
+</Project>

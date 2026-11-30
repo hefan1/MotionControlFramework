@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk.WindowsDesktop">
+  <PropertyGroup><UseWPF>true</UseWPF><AssemblyName>MotionControl.TaskEngine.Wpf</AssemblyName></PropertyGroup>
+  <ItemGroup><ProjectReference Include="..\..\Tasks\MotionControl.TaskEngine\MotionControl.TaskEngine.csproj" /><ProjectReference Include="..\MotionControl.Framework.Wpf\MotionControl.Framework.Wpf.csproj" /></ItemGroup>
+  <ItemGroup Condition="'$(MotionControlIncludeOfflineSupport)' == 'true'">
+    <Compile Include="$(MotionControlValidationRoot)\tools\OfflineSupport\TaskEngine.Wpf\Views\TaskMonitorView.OfflineMotionDetails.cs"
+             Link="OfflineSupport\TaskMonitorView.OfflineMotionDetails.cs" />
+  </ItemGroup>
+</Project>
