@@ -64,6 +64,7 @@ namespace MotionControl.Host.Wpf
             {
                 oldPage.PreparationTaskOpened -= PreparationTaskOpened;
                 oldPage.PreparationConfigurationRequested -= PreparationConfigurationRequested;
+                oldPage.ConfigurationAreaChanged -= TaskConfigurationAreaChanged;
             }
             _taskConfigurationPage = page;
             if (page is MotionControl.TaskEngine.Wpf.Editing.TaskConfigurationView taskPage)
@@ -71,6 +72,7 @@ namespace MotionControl.Host.Wpf
                 _equipmentPreparationWorkspace.SetConfiguration(taskPage.TakePreparationEditor(), taskPage.ShowPreparationConfiguration);
                 taskPage.PreparationTaskOpened += PreparationTaskOpened;
                 taskPage.PreparationConfigurationRequested += PreparationConfigurationRequested;
+                taskPage.ConfigurationAreaChanged += TaskConfigurationAreaChanged;
             }
             else _equipmentPreparationWorkspace.SetConfiguration(null, null);
             UpdatePageContent();
@@ -134,6 +136,23 @@ namespace MotionControl.Host.Wpf
             SetOperationReturnTarget(_currentSectionKey, _currentPageResourceKey);
             NavigateToRelatedPage("工位运行", "MotionControl");
             Activate();
+        }
+
+        /// <summary>从运行工作台打开同一已应用会话的工位按钮，不改变控制权或执行状态。</summary>
+        internal void ShowStationOperatorActions()
+        {
+            SetOperationReturnTarget(_currentSectionKey, _currentPageResourceKey);
+            NavigateToRelatedPage("工位操作", "MotionControl");
+            Activate();
+        }
+
+        /// <summary>工程师从操作页直达对应工位草稿；无匹配工位时仍可查看完整配置。</summary>
+        internal void ShowStationOperatorActionConfiguration(string stationId)
+        {
+            ShowConfigurationPage("工位配置");
+            if (!string.IsNullOrWhiteSpace(stationId)
+                && _taskConfigurationPage is MotionControl.TaskEngine.Wpf.Editing.TaskConfigurationView taskPage)
+                taskPage.FocusStationConfiguration(stationId);
         }
 
         /// <summary>从任务目录诊断直接打开需要维护的配置页；仅导航，不连接控制卡或保存配置。</summary>

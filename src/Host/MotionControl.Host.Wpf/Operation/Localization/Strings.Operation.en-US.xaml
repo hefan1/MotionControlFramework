@@ -231,6 +231,8 @@
  <sys:String x:Key="操作页.回零会使机构运动。确认工位与物料状态后操作；完成后仍需核对其他启动条件，再启动生产。">Preparation moves the equipment. Check stations and materials first; verify remaining start conditions before production.</sys:String>
  <sys:String x:Key="操作页.选择工位可查看当前动作和处理说明；相关前置工位会按依赖顺序一起准备。">Select a station for actions and guidance. Required predecessor stations are prepared in dependency order.</sys:String>
  <sys:String x:Key="操作页.等待前置工位">Waiting for predecessor</sys:String>
+ <sys:String x:Key="操作页.准备中">Preparing</sys:String>
+ <sys:String x:Key="操作页.准备已停止">Preparation stopped</sys:String>
  <sys:String x:Key="操作页.回零中">Preparing</sys:String>
  <sys:String x:Key="操作页.已准备">Prepared</sys:String>
  <sys:String x:Key="操作页.回零已停止">Preparation stopped</sys:String>

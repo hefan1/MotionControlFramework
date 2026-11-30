@@ -63,7 +63,12 @@ namespace MotionControl.Host.Wpf.Operation
         }
         /// <summary>切换界面文字并保留当前报警与查询条件。</summary>
         public void SetLanguage(string language)
-        { _guidanceEnglish = language == "en-US"; OperationUi.SetLanguage(this, language); UpdateHeaders(); RefreshDisplay(true); }
+        {
+            _guidanceEnglish = language == "en-US";
+            OperationUi.SetLanguage(this, language);
+            CheckStartConditionsButton.Content = _guidanceEnglish ? "View start conditions" : "查看启动条件";
+            UpdateHeaders(); RefreshDisplay(true);
+        }
         /// <summary>表头不继承局部资源，因此明确翻译。</summary>
         private void UpdateHeaders()
         {
@@ -147,7 +152,8 @@ namespace MotionControl.Host.Wpf.Operation
                 if (!string.IsNullOrWhiteSpace(_runtime?.RecoveryBlockReason))
                     SourceText.Text += "\n" + RecoveryGuidance() + _runtime.RecoveryBlockReason;
                 EmptyText.Text = _guidanceEnglish ? "Alarm status unknown; maintenance must investigate." : "报警状态未知，请设备维护人员排查。";
-                EmptyText.Visibility = Visibility.Visible;
+                EmptyPanel.Visibility = Visibility.Visible;
+                CheckStartConditionsButton.Visibility = Visibility.Collapsed;
                 AlarmGrid.ItemsSource = null;
                 _rows.Clear();
                 _displaySession = null;
@@ -194,7 +200,9 @@ namespace MotionControl.Host.Wpf.Operation
             if (_connectionUnconfirmed && alarms.Count == 0)
                 EmptyText.Text = string.IsNullOrWhiteSpace(recoveryReason) ? T("连接未确认报警状态未知")
                     : EmptyText.Text + "\n" + T("连接未确认报警状态未知");
-            EmptyText.Visibility = alarms.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            EmptyPanel.Visibility = alarms.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            CheckStartConditionsButton.Visibility = alarms.Count == 0 && _snapshot.HasRuntime && !_connectionUnconfirmed
+                ? Visibility.Visible : Visibility.Collapsed;
             bool retained = _connectionUnconfirmed;
             if (force || _rowsRetained != retained || !_rows.Select(row => row.Alarm).SequenceEqual(alarms))
             {
@@ -245,17 +253,23 @@ namespace MotionControl.Host.Wpf.Operation
             UpdateAlarmLayout();
             _selectedKey = row.Key;
             var alarm = row.Alarm;
+            string stationName = ConfirmedStationName(alarm);
+            FlowButton.Content = _guidanceEnglish
+                ? stationName == null ? "View station run" : "Locate alarm station"
+                : stationName == null ? "查看工位运行" : "定位报警工位";
+            bool hasInput = !alarm.InputAssociationAmbiguous && !string.IsNullOrWhiteSpace(alarm.RelatedInputName);
+            IoButton.Content = _guidanceEnglish
+                ? hasInput ? "Locate related input" : "View IO monitor"
+                : hasInput ? "定位关联输入" : "查看 IO 监控";
             CauseTitle.Text = T("2 报警记录状态");
             WhereText.Text = alarm.SourceName;
-            CauseText.Text = alarm.Definition.Message + "\n" + row.ConditionText;
+            CauseText.Text = alarm.Definition.Message
+                + (string.IsNullOrWhiteSpace(alarm.Detail) || alarm.Detail == alarm.Definition.Message
+                    ? string.Empty : "\n" + alarm.Detail)
+                + "\n" + row.ConditionText;
             string catalogGuidance = alarm.Definition.CheckGuidance;
-            string runtimeDetail = alarm.Detail;
-            if (!string.IsNullOrWhiteSpace(catalogGuidance) && !string.IsNullOrWhiteSpace(runtimeDetail))
-                CheckText.Text = catalogGuidance + "\n" + runtimeDetail;
-            else
-                CheckText.Text = string.IsNullOrWhiteSpace(catalogGuidance)
-                    ? string.IsNullOrWhiteSpace(runtimeDetail) ? T("按报警内容检查相关机构和信号，具体处理要求由设备项目提供") : runtimeDetail
-                    : catalogGuidance;
+            CheckText.Text = string.IsNullOrWhiteSpace(catalogGuidance)
+                ? T("按报警内容检查相关机构和信号，具体处理要求由设备项目提供") : catalogGuidance;
             CheckText.Text = T("以下为报警记录信息") + "\n" + T("记录的关联输入") + "："
                 + (string.IsNullOrWhiteSpace(alarm.RelatedInputName) ? T("未提供") : alarm.RelatedInputName) + "\n" + CheckText.Text;
 
@@ -279,17 +293,32 @@ namespace MotionControl.Host.Wpf.Operation
         private void Io_Click(object sender, RoutedEventArgs e) { Navigate("IO监控"); }
         /// <summary>仅打开轴手动，页面本身不点动、不使能。</summary>
         private void Axis_Click(object sender, RoutedEventArgs e) { Navigate("轴手动"); }
+        /// <summary>无匹配报警时仍可查看独立启动条件；不把无报警推断为可以启动。</summary>
+        private void CheckStartConditions_Click(object sender, RoutedEventArgs e) { Navigate("启动条件"); }
         /// <summary>点击时复核连接周期，只打开页面；报警记录没有可验证的当前工位或输入归属。</summary>
         private void Navigate(string page)
         {
-            if (!(AlarmGrid.SelectedItem is AlarmDisplayRow) || _connectionUnconfirmed) return;
+            var row = AlarmGrid.SelectedItem as AlarmDisplayRow;
+            if ((row == null && page != "启动条件") || _connectionUnconfirmed) return;
             if (_preview == null)
             {
                 try { if (_runtime == null || !_runtime.IsConnectionSessionCurrent(_displaySession)) { RefreshDisplay(true); return; } }
                 catch { RefreshDisplay(true); return; }
             }
             else if (_snapshot.State == MachineRunState.Disconnected) return;
-            NavigationRequested?.Invoke(this, new OperatorNavigationEventArgs(page));
+            string stationName = page == "工位运行" ? ConfirmedStationName(row.Alarm) : null;
+            string inputName = page == "IO监控" && !row.Alarm.InputAssociationAmbiguous
+                ? row.Alarm.RelatedInputName : null;
+            NavigationRequested?.Invoke(this, new OperatorNavigationEventArgs(page, stationName, inputName));
+        }
+        /// <summary>只有当前工位来源提供唯一的明确匹配时，才允许请求定位。</summary>
+        private string ConfirmedStationName(MachineAlarmRecord alarm)
+        {
+            if (_snapshot?.StationReadError != null || string.IsNullOrWhiteSpace(alarm?.SourceName)) return null;
+            var matches = _snapshot?.Stations?.Where(station => station != null
+                && (string.Equals(station.Id, alarm.SourceName, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(station.Name, alarm.SourceName, StringComparison.OrdinalIgnoreCase))).ToList();
+            return matches?.Count == 1 ? matches[0].Name : null;
         }
         /// <summary>当前语言的中文资源键。</summary>
         private string T(string text) { return OperationUi.T(this, text); }

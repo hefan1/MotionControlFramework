@@ -90,7 +90,11 @@
   </StackPanel>
   </ScrollViewer>
   <ContentControl x:Name="ContentHost" Grid.Row="2"><TabControl x:Name="MainTabs" Style="{StaticResource 编辑页签栏}" SelectionChanged="PreparationTabChanged">
-   <TabItem Header="{DynamicResource 任务编辑.工位安排}">
+   <TabControl.Resources>
+    <!-- 三个配置区域由 Host 左侧导航定位，避免页内再出现一组重复入口。 -->
+    <Style TargetType="{x:Type TabPanel}"><Setter Property="Visibility" Value="Collapsed"/></Style>
+   </TabControl.Resources>
+   <TabItem x:Name="StationsTab" Header="{DynamicResource 任务编辑.工位安排}">
     <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
     <Border x:Name="NarrowStationIdentity" Visibility="Collapsed" Margin="0,0,0,8" Padding="8,5" Background="#EAF2FC" BorderBrush="#D8E2EE" BorderThickness="1" CornerRadius="4">
      <TextBlock x:Name="NarrowStationIdentityText" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" FontWeight="SemiBold"/>
@@ -159,7 +163,7 @@
     </ScrollViewer>
     </Grid>
    </TabItem>
-   <TabItem Header="{DynamicResource 任务编辑.任务库}">
+   <TabItem x:Name="LibraryTab" Header="{DynamicResource 任务编辑.任务库}">
     <Border Style="{StaticResource 内容边框}" VerticalAlignment="Top">
      <DockPanel Margin="12">
       <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
@@ -214,13 +218,43 @@
    <TabItem x:Name="PreparationTab" Header="{DynamicResource 任务编辑.设备准备配置}">
     <editing:TaskPreparationConfigurationView x:Name="PreparationEditor"/>
    </TabItem>
-   <TabItem Header="{DynamicResource 任务编辑.共享资源}">
-    <Border Style="{StaticResource 内容边框}" Padding="12" VerticalAlignment="Top">
-     <StackPanel>
-      <TextBlock Style="{StaticResource 编辑卡片标题}" Text="{DynamicResource 任务编辑.共享资源}"/>
-      <StackPanel x:Name="SharedResourceDetails"/>
-     </StackPanel>
-    </Border>
+   <TabItem x:Name="SharedResourcesTab" Header="{DynamicResource 任务编辑.共享资源}">
+    <Grid>
+     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+     <Border Style="{StaticResource 编辑工具栏}" Margin="0,0,0,9"><WrapPanel>
+      <Button x:Name="AddResourceButton" Content="{DynamicResource 任务编辑.新增共享资源}" Click="AddResource_Click" Style="{StaticResource 编辑主要按钮}"/>
+      <TextBox x:Name="ResourceSearchBox" Width="240" MinHeight="36" Margin="6,3" TextChanged="ResourceSearchChanged" ToolTip="{DynamicResource 任务编辑.搜索资源名称或引用任务}" AutomationProperties.Name="{DynamicResource 任务编辑.搜索共享资源}"/>
+      <Button Content="{DynamicResource 任务编辑.清除筛选}" Click="ClearResourceSearch_Click"/>
+      <TextBlock x:Name="ResourceMatchText" VerticalAlignment="Center" Margin="8,0" Foreground="#596B7D"/>
+     </WrapPanel></Border>
+     <Grid Grid.Row="1"><Grid.ColumnDefinitions><ColumnDefinition Width="1.35*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+      <Border Style="{StaticResource 内容边框}"><DockPanel Margin="12">
+       <TextBlock DockPanel.Dock="Top" Style="{StaticResource 编辑卡片标题}" Text="{DynamicResource 任务编辑.资源列表}" Margin="0,0,0,9"/>
+       <TextBlock x:Name="ResourceEmptyText" DockPanel.Dock="Top" Foreground="#61758D" TextWrapping="Wrap" Margin="0,0,0,6"/>
+       <DataGrid x:Name="ResourcesGrid" Style="{StaticResource 编辑列表}" IsReadOnly="True" AutoGenerateColumns="False" SelectionChanged="ResourceSelected">
+        <DataGrid.Columns>
+         <DataGridTextColumn Header="{DynamicResource 任务编辑.资源名称}" Binding="{Binding Name}" Width="*" MinWidth="120" ElementStyle="{StaticResource 编辑首列}"/>
+         <DataGridTextColumn Header="{DynamicResource 任务编辑.任务引用}" Binding="{Binding ReferenceCount}" Width="90" ElementStyle="{StaticResource 编辑正文列}"/>
+         <DataGridTextColumn Header="{DynamicResource 任务编辑.状态}" Binding="{Binding State}" Width="88" ElementStyle="{StaticResource 编辑正文列}"/>
+        </DataGrid.Columns>
+       </DataGrid>
+      </DockPanel></Border>
+      <Border Grid.Column="2" Style="{StaticResource 内容边框}"><StackPanel Margin="12">
+       <TextBlock Style="{StaticResource 编辑卡片标题}" Text="{DynamicResource 任务编辑.资源详情}" Margin="0,0,0,8"/>
+       <TextBlock x:Name="SelectedResourceText" Text="{DynamicResource 任务编辑.选择资源查看使用位置。}" TextWrapping="Wrap" Foreground="#40536A"/>
+       <ItemsControl x:Name="ResourceReferencesList" Margin="0,9,0,0">
+        <ItemsControl.ItemTemplate><DataTemplate><Button Content="{Binding Label}" Tag="{Binding}" Click="OpenResourceReference_Click" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Margin="0,2"/></DataTemplate></ItemsControl.ItemTemplate>
+       </ItemsControl>
+       <Button x:Name="RemoveResourceButton" Content="{DynamicResource 任务编辑.移除资源}" Click="RemoveResource_Click" HorizontalAlignment="Left" Margin="0,12,0,0"/>
+      </StackPanel></Border>
+     </Grid>
+     <Expander Grid.Row="2" Header="{DynamicResource 任务编辑.共享资源是什么？如何使用？}" Margin="0,9,0,0">
+      <StackPanel Margin="9,5"><TextBlock Text="{DynamicResource 任务编辑.共享资源使用说明}" TextWrapping="Wrap"/>
+       <TextBlock Text="{DynamicResource 任务编辑.共享资源保存边界}" TextWrapping="Wrap" Margin="0,5,0,0"/>
+       <StackPanel x:Name="SharedResourceDetails" Visibility="Collapsed"/>
+      </StackPanel>
+     </Expander>
+    </Grid>
    </TabItem>
   </TabControl></ContentControl>
   <DataGrid x:Name="IssuesGrid" Grid.Row="3" Margin="0,8,0,0" AutoGenerateColumns="False" IsReadOnly="True" MouseDoubleClick="IssueOpen"><DataGrid.Columns>

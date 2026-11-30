@@ -35,7 +35,7 @@ namespace MotionControl.Host.Wpf
         private readonly Dictionary<string, string[]> _pagesBySection = new Dictionary<string, string[]>
         {
             { "Home", new string[0] },
-            { "MotionControl", new[] { "设备总览", "设备准备", "工位运行", "轴与IO监控", "当前报警", "运行日志", "轴手动", "插补运动", "流程调试", "设备配置", "工位配置", "任务库", "设备变量", "报警库", "密码登录", "刷卡登录", "权限说明" } },
+            { "MotionControl", new[] { "运行工作台", "设备准备", "工位操作", "轴与IO监控", "当前报警", "运行日志", "轴手动", "插补运动", "流程调试", "设备配置", "工位配置", "任务库", "变量与共享资源", "报警库", "密码登录", "刷卡登录", "权限说明" } },
             { "Statistics", new[] { "产量统计", "节拍统计", "运行统计" } },
             { "Monitor", new string[0] },
             { "Manual", new[] { "气缸手动", "通讯调试" } },
@@ -190,10 +190,10 @@ namespace MotionControl.Host.Wpf
 
             ClearReturnForNavigation(string.Equals(navigationButton.Tag as string, _currentSectionKey, StringComparison.Ordinal)
                 ? _currentPageResourceKey : null);
-            // 首页图标作为设备总览快捷入口；总览页面只保留在运动控制分区。
+            // 首页图标作为运行工作台快捷入口；页面只保留在运动控制分区。
             if (string.Equals(navigationButton.Tag as string, "Home", StringComparison.Ordinal))
             {
-                NavigateToRelatedPage("设备总览", "MotionControl");
+                NavigateToRelatedPage("运行工作台", "MotionControl");
                 return;
             }
             NavigateToSection(navigationButton.Tag as string);
@@ -219,7 +219,13 @@ namespace MotionControl.Host.Wpf
         /// <summary>已迁移的页面始终进入运动控制分区，其他页面沿用原分类。</summary>
         private void NavigateToRelatedPage(string page, string defaultSection)
         {
-            if (page == "流程状态" || page == "任务接入状态") page = "工位运行";
+            if (page == "流程状态" || page == "任务接入状态" || page == "工位运行" || page == "设备总览")
+                page = "运行工作台";
+            if (page == "设备变量")
+            {
+                _variableResourcesShowShared = false;
+                page = "变量与共享资源";
+            }
             if (page == "任务配置") page = "工位配置";
             if (page == "轴监控" || page == "IO监控")
             {
@@ -274,7 +280,7 @@ namespace MotionControl.Host.Wpf
             {
                 if (sectionKey == "MotionControl")
                 {
-                    string groupKey = pageResourceKey == "设备总览" ? "运动控制导航.运行监控"
+                    string groupKey = pageResourceKey == "运行工作台" ? "运动控制导航.运行监控"
                         : pageResourceKey == "轴手动" ? "运动控制导航.手动调试"
                         : pageResourceKey == "设备配置" ? "运动控制导航.工程配置"
                         : pageResourceKey == "密码登录" ? "用户权限" : null;
@@ -480,7 +486,8 @@ namespace MotionControl.Host.Wpf
             }
 
             UpdateMachineStateDisplay();
-            if (_currentPageResourceKey == "工位运行" || _currentPageResourceKey == "流程调试") UpdatePageContent();
+            if (_currentPageResourceKey == "运行工作台" || _currentPageResourceKey == "流程调试"
+                || _currentPageResourceKey == "工位操作") UpdatePageContent();
         }
 
         /// <summary>由 Host 组合根按运行时连接结果更新底栏的控制卡状态。</summary>
@@ -535,7 +542,18 @@ namespace MotionControl.Host.Wpf
                 && (_currentPageResourceKey == "工位配置" || _currentPageResourceKey == "任务库"))
             {
                 if (_taskConfigurationPage is MotionControl.TaskEngine.Wpf.Editing.TaskConfigurationView taskConfiguration)
-                    taskConfiguration.SelectConfigurationArea(_currentPageResourceKey == "任务库");
+                {
+                    _variableResourcesWorkspace.ReleaseTaskPage(_taskConfigurationPage);
+                    _selectingConfigurationArea = true;
+                    bool selected;
+                    try { selected = taskConfiguration.SelectConfigurationArea(_currentPageResourceKey == "任务库"); }
+                    finally { _selectingConfigurationArea = false; }
+                    if (!selected)
+                    {
+                        NavigateToRelatedPage("任务库", "MotionControl");
+                        return;
+                    }
+                }
                 ManualDebugContent.Content = _taskConfigurationPage; ManualDebugContent.Visibility = Visibility.Visible;
                 PagePlaceholder.Visibility = Visibility.Collapsed;
                 PageDescription.SetResourceReference(TextBlock.TextProperty,
@@ -555,16 +573,14 @@ namespace MotionControl.Host.Wpf
             }
 
 
-            var isDeviceVariablePage = _deviceVariablePage != null
-                && IsCurrentPageInSection("Monitor")
-                && string.Equals(_currentPageResourceKey, "设备变量", StringComparison.Ordinal);
-
-            if (isDeviceVariablePage)
+            if (IsCurrentPageInSection("MotionControl")
+                && string.Equals(_currentPageResourceKey, "变量与共享资源", StringComparison.Ordinal))
             {
-                ManualDebugContent.Content = _deviceVariablePage;
+                if (!ShowVariableResourcesArea(_variableResourcesShowShared)) return;
+                ManualDebugContent.Content = _variableResourcesWorkspace;
                 ManualDebugContent.Visibility = Visibility.Visible;
                 PagePlaceholder.Visibility = Visibility.Collapsed;
-                PageDescription.SetResourceReference(TextBlock.TextProperty, "设备变量页面说明");
+                PageDescription.SetResourceReference(TextBlock.TextProperty, "变量与共享资源页面说明");
                 return;
             }
 

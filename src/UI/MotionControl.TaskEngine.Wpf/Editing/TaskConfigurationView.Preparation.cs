@@ -70,6 +70,7 @@ namespace MotionControl.TaskEngine.Wpf.Editing
             if (!ReferenceEquals(e.Source, MainTabs) || _workspace == null || PreparationEditor == null) return;
             bool selected = MainTabs.SelectedItem == PreparationTab;
             SetPreparationSectionVisibility(selected);
+            if (!selected && _editor == null) ConfigurationAreaChanged?.Invoke(CurrentConfigurationArea);
             if (!selected) return;
             ShowIssues(new TaskValidationIssue[0]);
             PreparationEditor.ShowDocument(_preparationStore, _machineId, _catalog, _workspace, _activeWorkspace,

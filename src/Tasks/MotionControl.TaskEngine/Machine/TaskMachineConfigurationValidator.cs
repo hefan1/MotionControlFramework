@@ -57,6 +57,9 @@ namespace MotionControl.TaskEngine.Machine
             }
             var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var signalNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var automaticTaskIds = new HashSet<string>(configuration.Stations
+                .Where(station => station != null && !string.IsNullOrWhiteSpace(station.TaskId))
+                .Select(station => station.TaskId), StringComparer.OrdinalIgnoreCase);
             foreach (StationTaskConfiguration station in configuration.Stations)
             {
                 if (station == null) { errors.Add("工位记录不能为空。"); continue; }
@@ -82,6 +85,28 @@ namespace MotionControl.TaskEngine.Machine
                 }
                 else if (station.RequestVariable != null || station.CompletedVariable != null)
                     errors.Add(prefix + "单次/循环工位不能填写请求交接变量。");
+
+                var operatorActions = station.OperatorActions;
+                if (operatorActions == null || operatorActions.Count > 32)
+                {
+                    errors.Add(prefix + "工位操作按钮必须是列表，且最多 32 个。");
+                    continue;
+                }
+                var actionIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (StationOperatorActionConfiguration action in operatorActions)
+                {
+                    if (action == null || !ValidName(action.ActionId) || !ValidName(action.Name)
+                        || !actionIds.Add(action.ActionId))
+                    {
+                        errors.Add(prefix + "工位操作按钮标识或名称无效，或按钮标识重复。");
+                        continue;
+                    }
+                    if (!ValidName(action.TaskId) || !library.ContainsKey(action.TaskId))
+                        errors.Add(prefix + "按钮「" + action.Name + "」绑定的任务未加载：" + action.TaskId);
+                    else if (automaticTaskIds.Contains(action.TaskId)
+                        || string.Equals(action.TaskId, configuration.InitializationTaskId, StringComparison.OrdinalIgnoreCase))
+                        errors.Add(prefix + "按钮「" + action.Name + "」不能直接绑定自动生产或整机初始化任务；请定义独立的单次任务。");
+                }
             }
             if (!configuration.Stations.Any(station => station != null && station.Enabled)) errors.Add("至少启用一个自动工位。");
             return errors.AsReadOnly();

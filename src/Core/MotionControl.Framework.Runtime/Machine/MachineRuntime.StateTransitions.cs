@@ -82,7 +82,9 @@ namespace MotionControl.Framework.Runtime.Machine
                 case MachineRunState.Pausing:
                     return previous == MachineRunState.Running;
                 case MachineRunState.Paused:
-                    return previous == MachineRunState.Pausing || previous == MachineRunState.Running;
+                    // 手动模式的独立工位任务不进入自动生产 Running；停止收尾后由 Ready 进入待核查暂停。
+                    return previous == MachineRunState.Pausing || previous == MachineRunState.Running
+                        || previous == MachineRunState.Ready;
                 case MachineRunState.Stopped:
                     return previous == MachineRunState.Paused;
                 default:

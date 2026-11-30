@@ -354,6 +354,16 @@ namespace MotionControl.Host.Wpf.Operation
         }
         /// <summary>连接或断开时替换当前实际来源，同时清除任何预览数据。</summary>
         public void SetRuntime(MachineRuntime runtime) { _runtime = runtime; _preview = null; RefreshDisplay(); }
+
+        /// <summary>嵌入运行工作台时只显示整机摘要，工位列表由任务监控提供，避免重复展示。</summary>
+        public void ShowWorkbenchSummary()
+        {
+            _workbenchSummaryOnly = true;
+            StationStatusCard.Visibility = Visibility.Collapsed;
+            AlertBanner.Visibility = Visibility.Collapsed;
+        }
+
+        private bool _workbenchSummaryOnly;
         /// <summary>接入任务会话状态查询，供总览区分未读取和已读取任务。</summary>
         public void SetTaskSessionStateProvider(Func<bool> provider)
         { _isTaskSessionLoaded = provider; RefreshDisplay(); }
@@ -605,11 +615,14 @@ namespace MotionControl.Host.Wpf.Operation
                     : taskLoaded.Value ? "任务已读取，暂无工位状态" : "任务未读取请先读取");
             TaskRunStatusText.ToolTip = snapshot.StationReadError?.ToString();
 
-            UpdateStationTable(snapshot, connectionLost, runtime, connectionLost ? null : session,
-                taskIdentityKnown, taskSessionIdentity, taskNotLoaded);
-            if (connectionLost) SelectedStationText.Text = T("总览工位步骤与输入未知");
-            bool hasStations = !connectionLost && StationTable.HasItems;
-            UpdateStationStatusPanel(snapshot, connectionLost, hasStations, taskOwner, taskIdentityKnown);
+            if (!_workbenchSummaryOnly)
+            {
+                UpdateStationTable(snapshot, connectionLost, runtime, connectionLost ? null : session,
+                    taskIdentityKnown, taskSessionIdentity, taskNotLoaded);
+                if (connectionLost) SelectedStationText.Text = T("总览工位步骤与输入未知");
+                bool hasStations = !connectionLost && StationTable.HasItems;
+                UpdateStationStatusPanel(snapshot, connectionLost, hasStations, taskOwner, taskIdentityKnown);
+            }
             OpenAlarmsButton.Visibility = displayState == MachineRunState.Alarmed ? Visibility.Collapsed : Visibility.Visible;
             if (!snapshot.HasRuntime || (connectionLost && snapshot.Alarms.Count == 0))
             {

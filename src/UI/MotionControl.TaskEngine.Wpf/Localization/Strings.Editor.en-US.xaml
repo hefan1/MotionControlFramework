@@ -1,4 +1,12 @@
 ﻿<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:sys="clr-namespace:System;assembly=mscorlib">
+ <sys:String x:Key="任务编辑.工位操作按钮">Station actions</sys:String>
+ <sys:String x:Key="任务编辑.工位操作说明">Bind independent single-run tasks to operator buttons. Save, check and apply the task files; a loaded session is not updated automatically.</sys:String>
+ <sys:String x:Key="任务编辑.操作名称">Action name</sys:String>
+ <sys:String x:Key="任务编辑.移除操作">Remove action</sys:String>
+ <sys:String x:Key="任务编辑.新增操作">Add action</sys:String>
+ <sys:String x:Key="任务编辑.工位操作最多32项">At most 32 actions can be configured per station.</sys:String>
+ <sys:String x:Key="任务编辑.操作配置已变化，请重新选择">The action configuration changed. Select it again.</sys:String>
+ <sys:String x:Key="任务编辑.新操作">New action</sys:String>
  <sys:String x:Key="任务编辑.：请输入有效数字，小数使用点号。">：请输入有效数字，小数使用点号。</sys:String>
  <sys:String x:Key="任务编辑.：请输入有效整数。">：请输入有效整数。</sys:String>
  <sys:String x:Key="任务编辑.准备配置未保存">Preparation changes not saved</sys:String>
@@ -487,4 +495,33 @@
  <sys:String x:Key="任务编辑.合成速度(mm/s)">Path speed (mm/s)</sys:String>
  <sys:String x:Key="任务编辑.合成加速度(mm/s²)">Path acceleration (mm/s²)</sys:String>
  <sys:String x:Key="任务编辑.合成减速度(mm/s²)">Path deceleration (mm/s²)</sys:String>
+ <sys:String x:Key="任务编辑.新增共享资源">Add shared resource</sys:String>
+ <sys:String x:Key="任务编辑.搜索资源名称或引用任务">Search resource or referencing task</sys:String>
+ <sys:String x:Key="任务编辑.搜索共享资源">Search shared resources</sys:String>
+ <sys:String x:Key="任务编辑.清除筛选">Clear filter</sys:String>
+ <sys:String x:Key="任务编辑.资源列表">Resources</sys:String>
+ <sys:String x:Key="任务编辑.资源名称">Resource name</sys:String>
+ <sys:String x:Key="任务编辑.任务引用">Task uses</sys:String>
+ <sys:String x:Key="任务编辑.状态">Status</sys:String>
+ <sys:String x:Key="任务编辑.资源详情">Resource details</sys:String>
+ <sys:String x:Key="任务编辑.选择资源查看使用位置。">Select a resource to see its uses.</sys:String>
+ <sys:String x:Key="任务编辑.移除资源">Remove resource</sys:String>
+ <sys:String x:Key="任务编辑.共享资源是什么？如何使用？">What are shared resources?</sys:String>
+ <sys:String x:Key="任务编辑.共享资源使用说明">Tasks that use the same name in a resource scope coordinate access. Resource coordination does not replace continuous interlocks or hardware safety circuits.</sys:String>
+ <sys:String x:Key="任务编辑.共享资源保存边界">Shared resources, stations, and tasks share one task draft. Device variable definitions are saved separately. After updating task files, reload the device flow as instructed.</sys:String>
+ <sys:String x:Key="任务编辑.未引用">Unused</sys:String>
+ <sys:String x:Key="任务编辑.已引用">Used</sys:String>
+ <sys:String x:Key="任务编辑.当前没有共享资源；没有共用机构或区域时可留空。">No shared resources. Leave empty if there is no shared mechanism or area.</sys:String>
+ <sys:String x:Key="任务编辑.没有匹配的资源。">No matching resources.</sys:String>
+ <sys:String x:Key="任务编辑.暂无任务引用">No task uses</sys:String>
+ <sys:String x:Key="任务编辑.处任务引用">task uses</sys:String>
+ <sys:String x:Key="任务编辑.该资源仍在任务中使用，请先解除对应引用。">This resource is still used by a task. Remove the reference first.</sys:String>
+ <sys:String x:Key="任务编辑.请输入一项资源名称。">Enter one resource name.</sys:String>
+ <sys:String x:Key="任务编辑.共享资源请使用自定义名称，Axis: 和 Output: 是保留前缀。">Use a custom resource name. Axis: and Output: are reserved prefixes.</sys:String>
+ <sys:String x:Key="任务编辑.此设备已有同名资源。">This device already has a resource with that name.</sys:String>
+ <sys:String x:Key="任务编辑.已添加共享资源">Added shared resource</sys:String>
+ <sys:String x:Key="任务编辑.请保存并检查草稿，再更新任务文件。">Save and check the draft, then update task files.</sys:String>
+ <sys:String x:Key="任务编辑.资源清单已变化，请重新选择。">The resource list changed. Select the resource again.</sys:String>
+ <sys:String x:Key="任务编辑.已移除共享资源">Removed shared resource</sys:String>
+ <sys:String x:Key="任务编辑.添加">Add</sys:String>
 </ResourceDictionary>

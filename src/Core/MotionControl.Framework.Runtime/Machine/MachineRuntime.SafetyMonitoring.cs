@@ -106,10 +106,12 @@ namespace MotionControl.Framework.Runtime.Machine
         {
             try
             {
-                while (State == MachineRunState.Running || State == MachineRunState.Preparing)
+                while (State == MachineRunState.Running || State == MachineRunState.Preparing
+                    || Volatile.Read(ref _taskOperatorActionActive) != 0)
                 {
                     await Task.Delay(_safetyPollInterval, cancellationToken).ConfigureAwait(false);
-                    if (State != MachineRunState.Running && State != MachineRunState.Preparing)
+                    if (State != MachineRunState.Running && State != MachineRunState.Preparing
+                        && Volatile.Read(ref _taskOperatorActionActive) == 0)
                     {
                         return;
                     }

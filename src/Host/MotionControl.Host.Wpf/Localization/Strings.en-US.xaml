@@ -12,6 +12,13 @@
     <sys:String x:Key="首页">Home</sys:String>
     <sys:String x:Key="运动控制">Motion control</sys:String>
     <sys:String x:Key="工位运行">Station Operation</sys:String>
+    <sys:String x:Key="运行工作台">Run Workbench</sys:String>
+    <sys:String x:Key="运行工作台页面说明">View machine state, station steps, waits and actions; use the top controls to start or stop.</sys:String>
+    <sys:String x:Key="工位操作">Station Actions</sys:String>
+    <sys:String x:Key="工位操作页面说明">Run an applied single-run station task and inspect its step, wait and stop review state.</sys:String>
+    <sys:String x:Key="变量与共享资源">Variables and Shared Resources</sys:String>
+    <sys:String x:Key="共享资源">Shared Resources</sys:String>
+    <sys:String x:Key="变量与共享资源页面说明">Device variables and task resources are saved separately; switching tabs does not apply settings or start the machine.</sys:String>
     <sys:String x:Key="插补运动">Interpolation</sys:String>
     <sys:String x:Key="插补运动页面说明">View mapped axes, positions and interpolation targets.</sys:String>
     <sys:String x:Key="工位运行页面说明">View station actions, waiting conditions and faults. Use the top controls to operate the machine.</sys:String>

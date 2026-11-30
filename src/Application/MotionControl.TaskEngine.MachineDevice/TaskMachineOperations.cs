@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using MotionControl.Framework.Runtime.Machine;
 using MotionControl.Framework.Runtime.Identity;
 using MotionControl.TaskEngine.Machine;
+using MotionControl.TaskEngine.Execution;
 
 namespace MotionControl.TaskEngine.MachineDevice
 {
@@ -156,6 +157,33 @@ namespace MotionControl.TaskEngine.MachineDevice
                 }
             }
             finally { _commandGate.Release(); }
+        }
+
+        /// <summary>在原连接、手动模式和当前人员许可下独立执行一个工位按钮任务，不启动自动生产工位。</summary>
+        public Task<TaskRunSnapshot> RunOperatorActionAsync(string stationId, string actionId,
+            long identityVersion, Action<TaskRunSnapshot> report, CancellationToken cancellationToken)
+        {
+            EnsureCurrent();
+            return _runtime.RunTaskOperatorActionAsync(_connection, _device,
+                async (publishGuard, token) =>
+                {
+                    TaskRunSnapshot result = await _machine.ExecuteOperatorActionAsync(stationId, actionId,
+                        publishGuard, report, token).ConfigureAwait(false);
+                    if (result.State == TaskRunState.Cancelled)
+                        throw new OperationCanceledException("工位操作已停止，须核查现场后再操作。");
+                    if (result.State != TaskRunState.Completed || _machine.OperatorActionReviewRequired)
+                        throw new InvalidOperationException("工位操作未完成或现场待核查：" + stationId + " / " + actionId
+                            + "。" + result.Error?.Message, result.Error);
+                    return result;
+                },
+                async () => { await _machine.StopOperatorActionAsync().ConfigureAwait(false); },
+                identityVersion, cancellationToken);
+        }
+
+        /// <summary>停止请求走顶栏同一停轴路径；不能因人员许可或报警变化而跳过停止。</summary>
+        public Task StopOperatorActionAsync()
+        {
+            return _runtime.StopPanelAsync(CancellationToken.None);
         }
 
         /// <summary>仅在原连接仍持权且整机运行许可有效时提交当前工位的单步许可。</summary>

@@ -24,9 +24,11 @@ namespace MotionControl.Framework.Runtime.Machine
         public async Task StopPanelAsync(CancellationToken cancellationToken)
         {
             long failureVersion;
+            Func<Task> operatorActionStop;
             lock (_productionStartStopGate)
             {
                 _productionStopGeneration++; _productionStopsPending++; _panelStopsPending++;
+                operatorActionStop = _taskOperatorActionStop;
                 failureVersion = _panelStopFailureVersion;
                 Volatile.Write(ref _panelStopUnconfirmed, 1);
             }
@@ -34,6 +36,13 @@ namespace MotionControl.Framework.Runtime.Machine
             Guid? session = ConnectionSessionId;
             try
             {
+                Task operatorActionStopIntent = Task.CompletedTask;
+                if (operatorActionStop != null)
+                {
+                    try { operatorActionStopIntent = operatorActionStop()
+                        ?? Task.FromException(new InvalidOperationException("工位操作停止入口没有返回收尾任务。")); }
+                    catch (Exception error) { operatorActionStopIntent = Task.FromException(error); }
+                }
                 EnsureConnectionSessionCurrent(session, "请求停止");
                 var state = State;
                 bool clearing = IsClearing;
@@ -56,7 +65,7 @@ namespace MotionControl.Framework.Runtime.Machine
                 Task production = clearing ? StopControlledClearanceAsync() :
                     state == MachineRunState.Running || state == MachineRunState.Pausing || state == MachineRunState.Paused || IsPreparing
                     ? StopAutomaticProductionAsync(CancellationToken.None) : Task.CompletedTask;
-                await Task.WhenAll(axes, production, taskPauseIntent).ConfigureAwait(false);
+                await Task.WhenAll(axes, production, taskPauseIntent, operatorActionStopIntent).ConfigureAwait(false);
                 var started = System.Diagnostics.Stopwatch.StartNew();
                 while (Volatile.Read(ref _activeManualOperationCount) != 0)
                 {

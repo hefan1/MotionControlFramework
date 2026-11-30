@@ -12,17 +12,22 @@ namespace MotionControl.Host.Wpf
     {
         /// <summary>默认首页，未连接时也保留明确空状态。</summary>
         private EquipmentOverviewView _equipmentOverviewPage;
+        /// <summary>同一操作页显示整机摘要和工位执行信息。</summary>
+        private UserControl _runWorkbenchPage;
+        private ContentControl _runWorkbenchStationContent;
         /// <summary>当前报警页，和总览使用相同 Runtime。</summary>
         private CurrentAlarmsView _currentAlarmsPage;
         /// <summary>设备定义与任务列表共用的工位回零页面。</summary>
         private EquipmentPreparationView _equipmentPreparationPage;
         private EquipmentPreparationWorkspace _equipmentPreparationWorkspace;
         private EquipmentConfigurationWorkspace _equipmentConfigurationWorkspace;
+        private VariableResourcesWorkspace _variableResourcesWorkspace;
         /// <summary>轴与 IO 使用同一导航页，各自复用现有监控控件。</summary>
         private AxisIoMonitorView _axisIoMonitorPage;
         private InterpolationMotionView _interpolationMotionPage;
         /// <summary>尚未建立运行环境时明确显示缺失条件。</summary>
         private UserControl _stationRunEmptyPage;
+        private UserControl _stationOperatorEmptyPage;
         /// <summary>非任务列表设备的流程调试空态，说明当前执行入口的限制。</summary>
         private UserControl _stepDebugUnavailablePage;
         /// <summary>向设备准备页提供实际设备目录，只用于查看恢复证据位置。</summary>
@@ -65,6 +70,15 @@ namespace MotionControl.Host.Wpf
         private void CreateOperationPages()
         {
             _equipmentOverviewPage = new EquipmentOverviewView();
+            _equipmentOverviewPage.ShowWorkbenchSummary();
+            var workbench = new Grid();
+            workbench.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            workbench.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star), MinHeight = 220 });
+            workbench.Children.Add(_equipmentOverviewPage);
+            _runWorkbenchStationContent = new ContentControl();
+            Grid.SetRow(_runWorkbenchStationContent, 1);
+            workbench.Children.Add(_runWorkbenchStationContent);
+            _runWorkbenchPage = new UserControl { Content = workbench };
             _axisIoMonitorPage = new AxisIoMonitorView();
             _equipmentConfigurationWorkspace = new EquipmentConfigurationWorkspace();
             _equipmentConfigurationWorkspace.SelectedPageChanged += EquipmentConfigurationPageChanged;
@@ -75,6 +89,8 @@ namespace MotionControl.Host.Wpf
                 (runtime, session) => (_taskMonitorPage as Tasks.TaskMonitorLauncher)?.HasPublishedPreparationSession(runtime, session) == true,
                 ConfirmPanelActionAsync);
             _equipmentPreparationWorkspace = new EquipmentPreparationWorkspace(_equipmentPreparationPage);
+            _variableResourcesWorkspace = new VariableResourcesWorkspace();
+            _variableResourcesWorkspace.AreaRequested += shared => { ShowVariableResourcesArea(shared); };
             _interpolationMotionPage = new InterpolationMotionView(() => _machineRuntime,
                 () => (_taskMonitorPage as Tasks.TaskMonitorLauncher)?.CurrentPublishedTaskSession,
                 (stationId, taskId, stepId) =>
@@ -90,6 +106,11 @@ namespace MotionControl.Host.Wpf
             var runMessage = new TextBlock { Margin = new Thickness(18), TextWrapping = TextWrapping.Wrap };
             runMessage.SetResourceReference(TextBlock.TextProperty, "工位运行未连接提示");
             _stationRunEmptyPage = new UserControl { Content = runMessage };
+            _stationOperatorEmptyPage = new UserControl { Content = new TextBlock
+            {
+                Margin = new Thickness(18), TextWrapping = TextWrapping.Wrap,
+                Text = "工位操作尚未建立任务运行入口；请先连接设备并读取设备流程。"
+            } };
             var debugMessage = new TextBlock { Margin = new Thickness(18), TextWrapping = TextWrapping.Wrap };
             debugMessage.SetResourceReference(TextBlock.TextProperty, "流程调试入口不可用");
             _stepDebugUnavailablePage = new UserControl { Content = debugMessage };
@@ -101,25 +122,30 @@ namespace MotionControl.Host.Wpf
         {
             UserControl page = null;
             string description = null;
-            if (_currentPageResourceKey == "工位运行")
+            if (_currentPageResourceKey == "运行工作台")
             {
-                page = CurrentStationRunPage() ?? _stationRunEmptyPage;
-                (page as Tasks.TaskMonitorLauncher)?.SetStepDebugPage(false);
-                description = "工位运行页面说明";
+                if (ReferenceEquals(ManualDebugContent.Content, _taskMonitorPage))
+                    ManualDebugContent.Content = null;
+                _runWorkbenchStationContent.Content = CurrentStationRunPage() ?? _stationRunEmptyPage;
+                (_taskMonitorPage as Tasks.TaskMonitorLauncher)?.SetStepDebugPage(false);
+                page = _runWorkbenchPage;
+                description = "运行工作台页面说明";
             }
             if (_currentPageResourceKey == "流程调试")
             {
+                _runWorkbenchStationContent.Content = null;
                 var debugPage = CurrentStepDebugPage();
                 debugPage?.SetStepDebugPage(true);
                 page = debugPage ?? _stepDebugUnavailablePage;
                 description = "流程调试页面说明";
             }
-            if (IsCurrentPageInSection("Home") && _currentPageResourceKey == "设备总览")
+            if (_currentPageResourceKey == "工位操作")
             {
-                if (_axisMappingConfigurationPage is AxisMappingConfigurationView axisMappingPage)
-                    _equipmentOverviewPage.SetAxisMappingStatus(axisMappingPage.ConfiguredAxisCount, axisMappingPage.ConfiguredAxisTotal);
-                page = _equipmentOverviewPage; description = "设备总览页面说明";
+                page = (_taskMonitorPage as Tasks.TaskMonitorLauncher)?.OperatorActionsView ?? _stationOperatorEmptyPage;
+                description = "工位操作页面说明";
             }
+            if (_currentPageResourceKey == "运行工作台" && _axisMappingConfigurationPage is AxisMappingConfigurationView axisMappingPage)
+                _equipmentOverviewPage.SetAxisMappingStatus(axisMappingPage.ConfiguredAxisCount, axisMappingPage.ConfiguredAxisTotal);
             if (IsCurrentPageInSection("Alarms") && _currentPageResourceKey == "当前报警")
             { page = _currentAlarmsPage; description = "当前报警页面说明"; }
             if (IsCurrentPageInSection("Home") && _currentPageResourceKey == "设备准备")
@@ -163,15 +189,18 @@ namespace MotionControl.Host.Wpf
                 : e.Page == "轴手动" ? "Manual"
                 : e.Page == "IO监控" || e.Page == "流程状态" ? "Monitor"
                 : "Monitor";
-            _untargetedAlarmPage = sender is CurrentAlarmsView && (e.Page == "工位运行" || e.Page == "IO监控" || e.Page == "轴手动")
-                ? (e.Page == "IO监控" ? "轴与IO监控" : e.Page) : null;
+            bool alarmTargetKnown = e.Page == "IO监控" && !string.IsNullOrWhiteSpace(e.IoPointName)
+                || e.Page == "工位运行" && !string.IsNullOrWhiteSpace(e.StationName);
+            _untargetedAlarmPage = sender is CurrentAlarmsView && !alarmTargetKnown
+                && (e.Page == "工位运行" || e.Page == "IO监控" || e.Page == "轴手动")
+                ? (e.Page == "IO监控" ? "轴与IO监控" : e.Page == "工位运行" ? "运行工作台" : e.Page) : null;
             NavigateToRelatedPage(e.Page, section);
             if (e.Page == "IO监控" && _ioMonitorPage is IoMonitorView ioMonitorPage)
             {
                 if (string.IsNullOrWhiteSpace(e.IoPointName)) ioMonitorPage.SelectDigitalInputs();
                 else ioMonitorPage.FocusDigitalInputByName(e.IoPointName);
             }
-            if (_currentPageResourceKey == "工位运行" && !string.IsNullOrWhiteSpace(e.StationName))
+            if (_currentPageResourceKey == "运行工作台" && !string.IsNullOrWhiteSpace(e.StationName))
             {
                 bool located = (_taskMonitorPage as Tasks.TaskMonitorLauncher)?.FocusStationByName(e.StationName) == true;
                 if (!located) PageDescription.Text += " · " + GetLocalizedText("工位运行未定位提示") + e.StationName;
@@ -193,9 +222,15 @@ namespace MotionControl.Host.Wpf
                 if (!ReferenceEquals(ManualDebugContent.Content, debugPage)) UpdatePageContent();
                 return;
             }
-            if (_currentPageResourceKey != "工位运行") return;
+            if (_currentPageResourceKey == "工位操作")
+            {
+                var actionPage = (_taskMonitorPage as Tasks.TaskMonitorLauncher)?.OperatorActionsView ?? _stationOperatorEmptyPage;
+                if (!ReferenceEquals(ManualDebugContent.Content, actionPage)) UpdatePageContent();
+                return;
+            }
+            if (_currentPageResourceKey != "运行工作台") return;
             var page = CurrentStationRunPage() ?? _stationRunEmptyPage;
-            if (!ReferenceEquals(ManualDebugContent.Content, page)) UpdatePageContent();
+            if (!ReferenceEquals(_runWorkbenchStationContent.Content, page)) UpdatePageContent();
         }
 
         /// <summary>仅任务列表执行方式提供单步入口，离线时可看到连接和装载说明。</summary>

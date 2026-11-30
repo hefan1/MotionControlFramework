@@ -43,6 +43,19 @@ namespace MotionControl.TaskEngine.Machine
         public string RequestVariable { get; set; }
         /// <summary>本工位唯一写入的 bool 完成变量；请求方清请求后本工位才清完成。</summary>
         public string CompletedVariable { get; set; }
+        /// <summary>操作员手动触发的独立任务按钮；不参加自动周期，也不热更新已装载会话。</summary>
+        public List<StationOperatorActionConfiguration> OperatorActions { get; set; } = new List<StationOperatorActionConfiguration>();
+    }
+
+    /// <summary>工位操作按钮只绑定已发布任务，具体运动和互锁由任务及设备项目定义。</summary>
+    public sealed class StationOperatorActionConfiguration
+    {
+        /// <summary>本工位内稳定且唯一的按钮标识。</summary>
+        public string ActionId { get; set; }
+        /// <summary>面向操作员的按钮文字。</summary>
+        public string Name { get; set; }
+        /// <summary>点击时独立运行一次的任务编号。</summary>
+        public string TaskId { get; set; }
     }
 
     /// <summary>工位的周期组织方式。</summary>

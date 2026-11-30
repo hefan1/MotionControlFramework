@@ -55,6 +55,8 @@ namespace MotionControl.TaskEngine.Machine
         {
             RequireOpen();
             if (_preparationActive) throw new InvalidOperationException("工位准备正在执行，请先停止回零再复位。");
+            if (_operatorActionRun != null) throw new InvalidOperationException("工位操作仍在执行或停止收尾，不能复位。");
+            if (_operatorActionReviewRequired) throw new InvalidOperationException("工位操作需核查现场；结束当前任务会话并重新确认设备后才能复位。");
             if (_state == TaskMachineState.Running || _state == TaskMachineState.Pausing)
                 throw new InvalidOperationException("请先暂停整机并确认所有轴已停稳，再复位。");
             if (_device.ReadResources().Any(resource => resource.State == TaskResourceState.Blocked))
@@ -121,6 +123,8 @@ namespace MotionControl.TaskEngine.Machine
         private void ValidateStartState(bool stepDebug)
         {
             RequireOpen();
+            if (_operatorActionRun != null || _operatorActionReviewRequired)
+                throw new InvalidOperationException("工位操作正在执行或待核查，不能启动自动任务。");
             if (_state != TaskMachineState.Ready) throw new InvalidOperationException("必须先复位到就绪状态再启动。");
             if (_workersStarted && _isStepDebug != stepDebug)
                 throw new InvalidOperationException("当前任务会话已启动，须结束并重新读取任务后才能切换运行方式。");
@@ -340,6 +344,7 @@ namespace MotionControl.TaskEngine.Machine
         {
             return _pauseSettlementUnconfirmed || _activePauseSettlements != 0
                 || AllStations().Any(station => station.CurrentRun != null && station.CurrentRun.HasUnsettledPauseOperations)
+                || (_operatorActionRun != null && _operatorActionRun.HasUnsettledPauseOperations)
                 || _device.Resources.HasPendingJournalWrites
                 || _device.ReadResources().Any(resource => resource.State == TaskResourceState.Blocked);
         }
@@ -365,6 +370,7 @@ namespace MotionControl.TaskEngine.Machine
         private TaskRun[] PauseAll(TaskMachineState state)
         {
             _preparationRun?.Cancel();
+            if (_operatorActionRun != null) _operatorActionReviewRequired = true;
             if (_state == TaskMachineState.Running) _runningPermit = NewSignal();
             // 已锁存故障不能被并发到来的另一条暂停/停机处理暂时降级回“暂停中”。
             if (_state != TaskMachineState.Faulted || state == TaskMachineState.Faulted) _state = state;
@@ -374,8 +380,10 @@ namespace MotionControl.TaskEngine.Machine
                 _debugPauseVersion++;
                 foreach (StationExecutionControl station in AllStations()) station.PendingDebugStep?.RenewPermission();
             }
-            TaskRun[] runs = AllStations().Select(station => station.CurrentRun).Where(run => run != null).ToArray();
+            TaskRun[] runs = AllStations().Select(station => station.CurrentRun)
+                .Concat(new[] { _operatorActionRun }).Where(run => run != null).ToArray();
             foreach (TaskRun run in runs) run.Pause();
+            _operatorActionRun?.Cancel();
             return runs;
         }
 
@@ -415,8 +423,11 @@ namespace MotionControl.TaskEngine.Machine
                 if (_abortTask != null) return _abortTask;
                 _state = TaskMachineState.Stopped;
                 _lifetime.Cancel();
+                _operatorActionRun?.Cancel();
                 foreach (StationExecutionControl station in AllStations()) station.CurrentRun?.Cancel();
-                _abortTask = FinishAbortAsync(Task.WhenAll(_workers.Concat(new[] { _preparationSettled?.Task ?? Task.CompletedTask })));
+                _abortTask = FinishAbortAsync(Task.WhenAll(_workers.Concat(new Task[] {
+                    _preparationSettled?.Task ?? Task.CompletedTask,
+                    ObserveOperatorSettlementForAbortAsync() })));
                 return _abortTask;
             }
         }

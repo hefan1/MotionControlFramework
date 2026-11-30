@@ -47,6 +47,8 @@ namespace MotionControl.TaskEngine.Wpf.Editing
         public event EventHandler<TaskReferenceEventArgs> ReferenceRequested;
         /// <summary>请求查看当前正式 Runtime 流程；导航不会应用草稿或执行设备动作。</summary>
         public event EventHandler CurrentFlowRequested;
+        /// <summary>内页切换或进入任务编辑器时通知 Host 同步侧栏与标题，不保存草稿。</summary>
+        public event Action<TaskConfigurationArea> ConfigurationAreaChanged;
         /// <summary>草稿与运行文件的具体存储。</summary>
         private readonly TaskWorkspaceStore _store;
         /// <summary>正式 Host 提供的真实任务能力；预览工具未提供时明确只检查定义。</summary>
@@ -78,8 +80,8 @@ namespace MotionControl.TaskEngine.Wpf.Editing
         private TaskResourceCatalog _catalog;
         /// <summary>正在编辑的任务视图。</summary>
         private TaskEditorView _editor;
-        /// <summary>侧栏最后选择的工位或任务库页签；任务编辑器返回时仍使用该入口。</summary>
-        private int _requestedConfigurationTabIndex;
+        /// <summary>任务编辑器返回时恢复的侧栏区域。</summary>
+        private TaskConfigurationArea _requestedConfigurationArea;
         /// <summary>编辑器对应的草稿条目。</summary>
         private TaskWorkspaceTask _editingEntry;
         /// <summary>当前工位对象，表单提交时写回。</summary>
@@ -152,13 +154,45 @@ namespace MotionControl.TaskEngine.Wpf.Editing
             RefreshPermission(null, EventArgs.Empty);
         }
 
-        /// <summary>两个侧栏入口复用同一草稿；任务编辑中只记录返回页签，不丢弃编辑器输入。</summary>
-        public void SelectConfigurationArea(bool taskLibrary)
+        /// <summary>兼容原有两个侧栏入口；三个区域始终复用同一任务草稿。</summary>
+        public bool SelectConfigurationArea(bool taskLibrary)
         {
-            _requestedConfigurationTabIndex = taskLibrary ? 1 : 0;
-            MainTabs.SelectedIndex = _requestedConfigurationTabIndex;
+            return SelectConfigurationArea(taskLibrary ? TaskConfigurationArea.Library : TaskConfigurationArea.Stations);
+        }
+
+        /// <summary>Host 选择工位、任务库或共享资源；离开未保存的任务编辑器前先走原确认路径。</summary>
+        public bool SelectConfigurationArea(TaskConfigurationArea area)
+        {
+            if (_editor != null && area != TaskConfigurationArea.Library && !ReturnToConfiguration())
+            {
+                ConfigurationAreaChanged?.Invoke(TaskConfigurationArea.Library);
+                return false;
+            }
+            if (_editor != null) return true;
+            _requestedConfigurationArea = area;
+            MainTabs.SelectedItem = area == TaskConfigurationArea.Library ? LibraryTab
+                : area == TaskConfigurationArea.Resources ? SharedResourcesTab : StationsTab;
             if (_editor == null && !ReferenceEquals(ContentHost.Content, MainTabs))
                 ContentHost.Content = MainTabs;
+            ConfigurationAreaChanged?.Invoke(area);
+            return true;
+        }
+
+        /// <summary>当前真正展示的区域；任务编辑器属于任务库，防止侧栏留在工位或资源。</summary>
+        public TaskConfigurationArea CurrentConfigurationArea => _editor != null ? TaskConfigurationArea.Library
+            : ReferenceEquals(MainTabs.SelectedItem, SharedResourcesTab) ? TaskConfigurationArea.Resources
+            : ReferenceEquals(MainTabs.SelectedItem, LibraryTab) ? TaskConfigurationArea.Library : TaskConfigurationArea.Stations;
+
+        /// <summary>从工位操作页定位配置中的工位；定位只选择草稿，不应用配置或发设备命令。</summary>
+        public bool FocusStationConfiguration(string stationId)
+        {
+            if (string.IsNullOrWhiteSpace(stationId) || !SelectConfigurationArea(TaskConfigurationArea.Stations)) return false;
+            var row = StationsGrid.Items.Cast<TaskStationEditRow>().FirstOrDefault(item =>
+                string.Equals(item.Source.StationId, stationId, StringComparison.OrdinalIgnoreCase));
+            if (row == null) return false;
+            StationsGrid.SelectedItem = row;
+            StationsGrid.ScrollIntoView(row);
+            return true;
         }
 
         /// <summary>只翻译界面，稳定对象名称与 ID 保持原值。</summary>
@@ -465,6 +499,8 @@ namespace MotionControl.TaskEngine.Wpf.Editing
                 new[] { "等级", "任务", "动作步骤", "字段", "说明" } };
             DataGrid[] grids = { StationsGrid, TasksGrid, IssuesGrid };
             for (int g = 0; g < grids.Length; g++) for (int i = 0; i < texts[g].Length; i++) grids[g].Columns[i].Header = T(texts[g][i]);
+            string[] resourceHeaders = { "资源名称", "任务引用", "状态" };
+            for (int i = 0; i < resourceHeaders.Length; i++) ResourcesGrid.Columns[i].Header = T(resourceHeaders[i]);
         }
         /// <summary>没有问题时收起空表，给工位和参数留出空间。</summary>
         private void ShowIssues(IReadOnlyList<TaskValidationIssue> issues)
@@ -488,6 +524,7 @@ namespace MotionControl.TaskEngine.Wpf.Editing
                     ?? (string.IsNullOrWhiteSpace(item.TaskId) ? T("任务未分配") : item.TaskId),
                 T(ModeName(item.Mode)), AppliedVersion(item.TaskId), T(item.Enabled ? "参与" : "工位已停用"))).ToList();
             BuildMachine();
+            RefreshResourceRows();
             var selected = StationsGrid.Items.Cast<TaskStationEditRow>().FirstOrDefault(item => string.Equals(item.Source.StationId, stationId, StringComparison.OrdinalIgnoreCase));
             if (selected != null) StationsGrid.SelectedItem = selected;
             else if (StationsGrid.Items.Count > 0) StationsGrid.SelectedIndex = 0;
@@ -614,9 +651,7 @@ namespace MotionControl.TaskEngine.Wpf.Editing
             _resources = TaskEditingUi.Text(string.Join(Environment.NewLine, _workspace.Machine.NamedResources ?? new List<string>())); _resources.AcceptsReturn = true; _resources.MinHeight = 65;
             _resources.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
             _resources.MaxHeight = 250;
-            SharedResourceDetails.Children.Add(TaskEditingUi.Label(this, "共享资源(每行一个名称)"));
             SharedResourceDetails.Children.Add(_resources);
-            SharedResourceDetails.Children.Add(TaskEditingUi.Label(this, "在任务的共享资源步骤中选择要互斥占用的资源"));
         }
         /// <summary>设备字段按固定顺序排列。</summary>
         private void AddMachine(string name, FrameworkElement control) { MachineDetails.Children.Add(TaskEditingUi.Label(this, name)); MachineDetails.Children.Add(control); }
@@ -632,6 +667,7 @@ namespace MotionControl.TaskEngine.Wpf.Editing
         private void BuildStation(StationTaskConfiguration station)
         {
             _loading = true; _station = station; _stationName = null; StationDetails.Children.Clear();
+            _operatorActionEditors.Clear();
             if (station == null) { StationDetails.Children.Add(TaskEditingUi.Label(this, "暂无工位，请新增工位")); UpdateStationIdentity(); _loading = false; return; }
             var identity = new DockPanel();
             var idLabel = new TextBlock { Text = T("工位标识"), Foreground = Brushes.SlateGray, Margin = new Thickness(0, 0, 8, 0) };
@@ -670,6 +706,7 @@ namespace MotionControl.TaskEngine.Wpf.Editing
                     FontSize = 12, TextWrapping = TextWrapping.Wrap } });
             _mode.SelectionChanged += ModeChanged;
             UpdateModeFields(station.Mode);
+            BuildStationOperatorActions(station);
             UpdateStationIdentity();
             _loading = false;
         }
@@ -761,6 +798,7 @@ namespace MotionControl.TaskEngine.Wpf.Editing
                     _station.Enabled = Equals(_enabled.SelectedValue, true); _station.CycleIntervalMs = interval;
                     _station.RequestVariable = _station.Mode == StationTaskMode.OnRequest ? _request.SelectedValue as string : null;
                     _station.CompletedVariable = _station.Mode == StationTaskMode.OnRequest ? _complete.SelectedValue as string : null;
+                    SaveStationOperatorActions();
                 }
                 return true;
             }
@@ -864,7 +902,7 @@ namespace MotionControl.TaskEngine.Wpf.Editing
             try
             {
                 // 从工位行或任务库进入时保留原页签；侧栏再次选择可覆盖返回位置。
-                _requestedConfigurationTabIndex = MainTabs.SelectedIndex == 0 ? 0 : 1;
+                _requestedConfigurationArea = CurrentConfigurationArea;
                 var catalog = _store.LoadCatalog(_workspace);
                 var editor = new TaskEditorView(entry.Definition, catalog,
                     () => _store.LoadCatalog(_workspace),
@@ -875,6 +913,7 @@ namespace MotionControl.TaskEngine.Wpf.Editing
                 // 构造失败时保留原编辑器和原任务身份，不能让后续保存写到另一个任务。
                 _catalog = catalog; _editingEntry = entry; _editor = editor;
                 ContentHost.Content = editor; ShowEditor(true); RefreshPermission(null, EventArgs.Empty);
+                ConfigurationAreaChanged?.Invoke(TaskConfigurationArea.Library);
             }
             catch (Exception error) { ShowError(error); }
         }
@@ -913,7 +952,9 @@ namespace MotionControl.TaskEngine.Wpf.Editing
                 RefreshLibraryRows();
             }
 
-            MainTabs.SelectedIndex = _requestedConfigurationTabIndex;
+            MainTabs.SelectedItem = _requestedConfigurationArea == TaskConfigurationArea.Resources ? SharedResourcesTab
+                : _requestedConfigurationArea == TaskConfigurationArea.Library ? LibraryTab : StationsTab;
+            ConfigurationAreaChanged?.Invoke(_requestedConfigurationArea);
             TasksGrid.SelectedItem = TasksGrid.Items.Cast<TaskLibraryRow>()
                 .FirstOrDefault(row => ReferenceEquals(row.Source, _editingEntry));
             SetStatusText(_dirty ? T("有未保存修改，运行版本未改变") : T("草稿与现有目录已载入"));

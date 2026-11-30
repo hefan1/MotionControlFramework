@@ -298,8 +298,8 @@ namespace MotionControl.Host.Wpf.Tasks
             _productRecordsButton = new Button { Padding = new Thickness(12, 7, 12, 7), Margin = new Thickness(0, 0, 8, 0),
                 Background = Brush("#FFFFFF"), BorderBrush = Brush("#C9D5E3"), BorderThickness = new Thickness(1) };
             _productRecordsButton.Click += ProductRecords_Click; engineeringToolbar.Children.Add(_productRecordsButton);
-            AddButton(toolbar, "设备总览", EquipmentOverview_Click);
             AddButton(toolbar, "设备准备", EquipmentPreparation_Click);
+            AddButton(toolbar, "工位操作", StationActions_Click);
             _stepDebugEntry = AddButton(toolbar, "进入流程调试", StartStepDebug_Click);
             _stepDebugEntry.Visibility = Visibility.Collapsed;
             _stepDebugExit = AddButton(toolbar, "结束流程调试", StopTask_Click);
@@ -460,6 +460,7 @@ namespace MotionControl.Host.Wpf.Tasks
         private void EquipmentOverview_Click(object sender, RoutedEventArgs e) { _host.ShowEquipmentOverview(); }
         /// <summary>进入同一 Runtime 的设备准备页面，不重建任务会话。</summary>
         private void EquipmentPreparation_Click(object sender, RoutedEventArgs e) { _host.ShowEquipmentPreparation(); }
+        private void StationActions_Click(object sender, RoutedEventArgs e) { _host.ShowStationOperatorActions(); }
         /// <summary>非模态查看当前设备产品记录；窗口不接管运行或阻止主窗口暂停。</summary>
         private void ProductRecords_Click(object sender, RoutedEventArgs e)
         {

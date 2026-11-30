@@ -68,6 +68,10 @@ namespace MotionControl.Host.Wpf.Operation
         private readonly DispatcherTimer _timer;
         /// <summary>当前页面是否正在装载或发起准备，阻止重复点击。</summary>
         private bool _commandInProgress;
+        /// <summary>本页停止请求尚未从 Runtime 得到完成或失败结果。</summary>
+        private bool _stopPreparationPending;
+        /// <summary>换设备后旧停止请求不能更新新设备的页面状态。</summary>
+        private int _stopPreparationGeneration;
         /// <summary>保留最近一次页面命令错误，直至下一次操作。</summary>
         private string _error;
         /// <summary>完整异常供维护人员展开查看，不占据操作员的主要状态区域。</summary>
@@ -131,6 +135,8 @@ namespace MotionControl.Host.Wpf.Operation
             _startReadinessChecking = false;
             _error = null;
             _diagnostic = null;
+            _stopPreparationGeneration++;
+            _stopPreparationPending = false;
             _rows.Clear();
             Refresh();
             // 只读展示不能为进入页面装载或切换任务会话。
@@ -247,9 +253,10 @@ namespace MotionControl.Host.Wpf.Operation
             }
             bool scopeTrusted = connected && snapshots != null;
             _preparationScopeReadFailed = scopeError != null;
+            // 采样代次变化只使提交时的安全核对重新取值，不改变工位清单的身份。
+            // 否则准备期间每次反馈更新都会清空操作员正在看的工位详情。
             bool scopeChanged = !_rowScopeTrusted || !scopeTrusted || !ReferenceEquals(_rowRuntime, observedRuntime)
-                || _rowSession != session || _rowOwner != owner || _rowVersion != stationListVersion
-                || _rowObservationVersion != observationVersion;
+                || _rowSession != session || _rowOwner != owner || _rowVersion != stationListVersion;
             _rowRuntime = observedRuntime;
             _rowSession = session;
             _rowOwner = owner;
@@ -279,6 +286,9 @@ namespace MotionControl.Host.Wpf.Operation
             }
             else _rows.Clear();
             UpdatePreparationSearch(searchFieldsChanged);
+            if (scopeTrusted && StationsGrid.SelectedItem == null)
+                StationsGrid.SelectedItem = _rows.FirstOrDefault(row => row.State == StationPreparationState.Failed
+                    && _visibleRows.Contains(row)) ?? _rows.FirstOrDefault(row => _visibleRows.Contains(row));
             bool preparing = _runtime != null && _runtime.IsPreparing;
             bool clearing = _runtime != null && _runtime.IsClearing;
             UpdateClearancePanel(connected, observedRuntime);
@@ -287,39 +297,62 @@ namespace MotionControl.Host.Wpf.Operation
             UpdateActivePreparation(activeScope, observedRuntime, session);
             bool recoveryBlocked = _runtime != null && !string.IsNullOrWhiteSpace(_runtime.RecoveryBlockReason);
             bool clearanceUnconfirmed = clearing && _runtime.State == MachineRunState.Alarmed;
+            bool preparationUnconfirmed = preparing && _runtime.State == MachineRunState.Alarmed;
             var failed = snapshots?.FirstOrDefault(item => item.State == StationPreparationState.Failed);
+            var stopped = snapshots?.FirstOrDefault(item => item.State == StationPreparationState.Stopped);
             int completed = snapshots == null ? 0 : snapshots.Count(item => item.IsPrepared);
             bool complete = scopeTrusted && _rows.Count > 0 && completed == _rows.Count;
             SummaryText.Text = !connected ? T("设备未连接")
                 : clearanceUnconfirmed ? T("清料状态待确认")
                 : clearing ? T("清料中或等待停止确认")
+                : _stopPreparationPending ? PageText("等待准备停止确认", "Waiting for preparation stop confirmation")
+                : preparationUnconfirmed ? PageText("准备状态未确认 · 待核查", "Preparation state unconfirmed · review required")
                 : preparing ? T("正在准备设备")
                 : recoveryBlocked ? T("设备恢复信息未确认")
                 : !scopeTrusted ? T("准备范围待确认")
                 : failed != null ? T("准备失败")
+                : stopped != null ? PageText("准备已停止 · 待核查", "Preparation stopped · review required")
                 : _rows.Count == 0 ? T("当前未配置工位回零")
+                : complete && _runtime.State == MachineRunState.Stopped
+                    ? PageText("准备记录已完成 · 设备停止待核查", "Preparation complete · machine stop requires review")
                 : complete ? T("配置工位已准备完成") : T("准备未完成");
             GuidanceText.Text = clearanceUnconfirmed
                 ? T("清料未确认安全结束，请停止并联系维护人员核查现场和资源。")
                 : clearing ? T("清料结束后仍需核查现场；需要中断时按停止清料。")
-                : preparing ? T("按设备定义的顺序执行，完成后等待启动；需要中断时按停止回零。")
+                : _stopPreparationPending ? PageText("停止请求已提交，等待准备任务退出及轴停稳反馈。",
+                    "Stop requested. Waiting for preparation to exit and axes to confirm stopped.")
+                : preparationUnconfirmed ? PageText("准备或停止反馈未确认；核查当前动作、轴状态和报警，确认前不要再次准备。",
+                    "Preparation or stop feedback is unconfirmed. Review actions, axes and alarms before preparing again.")
+                : preparing ? PageText("按设备定义的顺序执行；需要中断时按“停止准备”。",
+                    "Follow the configured preparation order. Use Stop preparation to interrupt.")
                 : recoveryBlocked ? T("请联系维护人员核对现场及恢复记录，确认前不能回零或启动。")
                 : !connected ? T("连接后核对准备记录与当前动作")
                 : scopeError != null ? T("展开诊断核对准备范围")
                 : !scopeTrusted && task ? T("请在工位运行读取当前设备流程")
                 : !scopeTrusted ? T("重新核对当前准备配置")
+                : failed != null ? PageText("先核查失败项目和当前报警，确认反馈后按设备要求复位并重新准备。",
+                    "Review the failed item and current alarms. Verify feedback, reset as required, then prepare again.")
+                : stopped != null || _runtime.State == MachineRunState.Stopped
+                    ? PageText("核查当前机构、轴和输出的实际状态，按设备要求复位后重新准备。",
+                        "Review mechanism, axis and output feedback. Reset as required before preparing again.")
                 : complete ? T("准备完成后核对启动条件")
                 : _runtime?.IsTaskEngineControlClaimed == true
                     ? T("回零前请确认相关轴已使能、工位与物料状态安全。如需使能，请先暂停并确认轴停稳，在生产流程停止并关闭任务，再到轴手动操作。")
                     : T("回零前请确认相关轴已使能、工位与物料状态安全；回零完成后再核对其他启动条件。");
+            string failureReason = failed == null ? null : string.Join(" · ",
+                new[] { failed.StationName, failed.Action, failed.Detail }.Where(value => !string.IsNullOrWhiteSpace(value)));
             string errorText = recoveryBlocked ? _runtime.RecoveryBlockReason
-                : string.IsNullOrWhiteSpace(_error) ? string.Empty
-                : failed == null || _error.Contains(failed.StationName) ? _error : failed.StationName + "：" + _error;
+                : failed != null ? failureReason + (string.IsNullOrWhiteSpace(_error)
+                    || failureReason.IndexOf(_error, StringComparison.OrdinalIgnoreCase) >= 0 ? string.Empty : "\n" + _error)
+                : _error ?? string.Empty;
             ErrorText.Text = errorText.Length > 240 ? errorText.Substring(0, 240) + "…" : errorText;
+            ErrorText.ToolTip = errorText;
             ErrorText.Visibility = string.IsNullOrWhiteSpace(ErrorText.Text) ? Visibility.Collapsed : Visibility.Visible;
-            var appearance = clearanceUnconfirmed || scopeError != null || (failed != null && !preparing) ? FailureAppearance
-                : preparing || clearing ? ProgressAppearance
-                : complete && !recoveryBlocked && string.IsNullOrWhiteSpace(_startBlockReason) ? CompleteAppearance : WarningAppearance;
+            var appearance = clearanceUnconfirmed || preparationUnconfirmed || scopeError != null
+                || (failed != null && !preparing) ? FailureAppearance
+                : preparing || clearing || _stopPreparationPending ? ProgressAppearance
+                : complete && stopped == null && _runtime.State != MachineRunState.Stopped
+                    && !recoveryBlocked && string.IsNullOrWhiteSpace(_startBlockReason) ? CompleteAppearance : WarningAppearance;
             PreparationAccent.Background = appearance.Accent;
             PreparationMark.Background = appearance.Fill;
             PreparationMarkText.Foreground = appearance.Text;
@@ -327,6 +360,8 @@ namespace MotionControl.Host.Wpf.Operation
             bool viewStationOperation = connected && task && !scopeTrusted && scopeError == null && !recoveryBlocked && !preparing;
             PreparationWorkflowButton.Visibility = viewStationOperation ? Visibility.Visible : Visibility.Collapsed;
             StartConditionsButton.Visibility = viewStationOperation ? Visibility.Collapsed : Visibility.Visible;
+            PreparationAlarmsButton.Visibility = connected && (failed != null || _runtime.State == MachineRunState.Alarmed)
+                ? Visibility.Visible : Visibility.Collapsed;
             string recoveryDiagnostic = recoveryBlocked ? BuildRecoveryDiagnostic() : null;
             DiagnosticText.Text = recoveryDiagnostic ?? _diagnostic ?? string.Empty;
             if (scopeError != null)
@@ -336,9 +371,9 @@ namespace MotionControl.Host.Wpf.Operation
             // 状态不允许时仍可点击，真正提交前在 PrepareAsync 复核并说明原因。
             PrepareAllButton.IsEnabled = true;
             PrepareSelectedButton.IsEnabled = true;
-            StopPreparationButton.IsEnabled = true;
+            StopPreparationButton.IsEnabled = !_stopPreparationPending;
             StopPreparationButton.Visibility = preparing && !clearing ? Visibility.Visible : Visibility.Collapsed;
-            StopPreparationButton.Content = T(clearing ? "停止清料" : "停止回零");
+            StopPreparationButton.Content = clearing ? T("停止清料") : PageText("停止准备", "Stop preparation");
             var selected = StationsGrid.SelectedItem as PreparationRow;
             UpdatePreparationPanels(connected, scopeTrusted, completed, selected);
             UpdatePreparationActions(observedRuntime, session, owner, stationListVersion, observationVersion, scopeTrusted, selected);
@@ -581,10 +616,10 @@ namespace MotionControl.Host.Wpf.Operation
             switch (state)
             {
                 case StationPreparationState.Waiting: return "等待前置工位";
-                case StationPreparationState.Preparing: return "回零中";
+                case StationPreparationState.Preparing: return "准备中";
                 case StationPreparationState.Ready: return "已准备";
-                case StationPreparationState.Stopped: return "回零已停止";
-                case StationPreparationState.Failed: return "需要处理";
+                case StationPreparationState.Stopped: return "准备已停止";
+                case StationPreparationState.Failed: return "准备失败";
                 default: return "未准备";
             }
         }
@@ -596,6 +631,8 @@ namespace MotionControl.Host.Wpf.Operation
         { if (_visibleRows != null) Refresh(); }
         /// <summary>重新取得当前连接的准备记录，不读取硬件或提交准备。</summary>
         private void RefreshPreparation_Click(object sender, RoutedEventArgs e) { Refresh(); }
+        /// <summary>失败时只打开当前报警，处理与复位仍在各自受控入口。</summary>
+        private void PreparationAlarms_Click(object sender, RoutedEventArgs e) { _navigate?.Invoke("当前报警"); }
         /// <summary>读取当前设备的准备动作供顶栏查看，不发出准备命令。</summary>
         public async Task PreviewInitializationAsync()
         {
@@ -722,9 +759,19 @@ namespace MotionControl.Host.Wpf.Operation
         private async void StopPreparation_Click(object sender, RoutedEventArgs e)
         {
             if (_runtime == null) { SetError(new InvalidOperationException(PageText("设备未连接，无法确认准备停止。", "The device is not connected; preparation stop is unconfirmed."))); Refresh(); return; }
-            try { await _runtime.StopPreparationAsync(CancellationToken.None); }
-            catch (Exception error) { SetError(error); }
+            if (_stopPreparationPending) return;
+            var stopRuntime = _runtime;
+            int generation = ++_stopPreparationGeneration;
+            _stopPreparationPending = true;
             Refresh();
+            try { await stopRuntime.StopPreparationAsync(CancellationToken.None); }
+            catch (Exception error)
+            { if (ReferenceEquals(stopRuntime, _runtime) && generation == _stopPreparationGeneration) SetError(error); }
+            finally
+            {
+                if (ReferenceEquals(stopRuntime, _runtime) && generation == _stopPreparationGeneration)
+                { _stopPreparationPending = false; Refresh(); }
+            }
         }
         /// <summary>保留原始异常；摘要去除执行器编号但保留具体现场条件及读数。</summary>
         private void SetError(Exception error)
@@ -765,6 +812,8 @@ namespace MotionControl.Host.Wpf.Operation
         public string Name { get; private set; }
         /// <summary>现场可读状态。</summary>
         public string StateText { get; private set; }
+        /// <summary>用于按真实状态优先选中失败项目，不依据翻译后的文字判断。</summary>
+        internal StationPreparationState State { get; private set; }
         /// <summary>当前准备动作。</summary>
         public string Action { get; private set; }
         /// <summary>具体阻塞或错误说明。</summary>
@@ -798,6 +847,7 @@ namespace MotionControl.Host.Wpf.Operation
             string action = string.IsNullOrWhiteSpace(snapshot.Action) ? null : snapshot.Action;
             bool searchFieldsChanged = Name != snapshot.StationName || Action != action;
             Name = snapshot.StationName;
+            State = snapshot.State;
             StateText = stateText;
             Action = action;
             Detail = snapshot.Detail;

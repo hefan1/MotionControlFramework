@@ -47,6 +47,8 @@ namespace MotionControl.TaskEngine.Machine
         {
             RequireOpen();
             if (_workersStarted) throw new InvalidOperationException("本任务会话已开始生产，不能重新回零；请先按设备工艺处理在制品并结束生产会话。");
+            if (_operatorActionRun != null || _operatorActionReviewRequired)
+                throw new InvalidOperationException("工位操作正在执行或待核查，不能开始设备准备。");
             if (_preparationActive) throw new InvalidOperationException("已有工位准备任务正在执行。");
             if (_state == TaskMachineState.Running || _state == TaskMachineState.Pausing)
                 throw new InvalidOperationException("任务仍在运行或停止处理中，不能执行工位准备。");
