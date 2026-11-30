@@ -19,7 +19,7 @@ internal static class Program
     // 在独立临时目录验证本机认证，不读取或覆盖正式账号。
     private static void Main(string[] args)
     {
-        try { if (args.Length == 1 && args[0] == "--sharing-probe") SharingProbe(); else if (args.Length == 1 && args[0] == "--sharing-tests") SharingTests(); else if (args.Length == 1 && args[0] == "--session-race") SessionRace(); else if (args.Length == 1 && args[0] == "--replacement-failures") ReplacementFailures(); else if (args.Length == 1 && args[0] == "--strict-path-tests") StrictPathTests(); else Run(); }
+        try { if (args.Length == 1 && args[0] == "--sharing-probe") SharingProbe(); else if (args.Length == 1 && args[0] == "--sharing-tests") SharingTests(); else if (args.Length == 1 && args[0] == "--session-race") SessionRace(); else if (args.Length == 1 && args[0] == "--replacement-failures") ReplacementFailures(); else if (args.Length == 1 && args[0] == "--strict-path-tests") StrictPathTests(); else if (args.Length == 1 && args[0] == "--startup-admin") StartupAdministrator(); else Run(); }
         catch (Exception ex) { Console.Error.WriteLine(ex); Environment.ExitCode=1; }
     }
 
@@ -313,6 +313,44 @@ internal static class Program
         }
         Check(Directory.GetFiles(root,"*.tmp").Length==0,"失败清理临时文件");
     }
+    // 正式 Host 的默认调试身份只驻留本进程；不制造默认密码或覆盖账号库。
+    private static void StartupAdministrator()
+    {
+        string root=Path.Combine(Path.GetTempPath(),"motion-startup-admin-"+Guid.NewGuid().ToString("N"));
+        string file=Path.Combine(root,"accounts.json");
+        var service=new LocalIdentityService(root);
+        service.BeginLocalAdministratorSession();
+        var current=service.CurrentSession;
+        Check(current!=null && current.IsLocalAdministrator && current.Role==IdentityRole.Administrator
+            && service.IsCurrent(current.Version,IdentityPermission.Configure)
+            && service.IsCurrent(current.Version,IdentityPermission.Run),"本机调试管理员会话及设备权限");
+        Check(!File.Exists(file) && !service.IsInitialized,"默认调试身份不得创建账号文件");
+        try { service.BeginLocalAdministratorSession(); throw new Exception("重复创建调试会话"); }
+        catch(InvalidOperationException) { }
+        try { service.Login("missing","password"); throw new Exception("未建库时接受密码登录"); }
+        catch(InvalidOperationException) { }
+        try { service.CardLogin("card"); throw new Exception("未建库时接受刷卡登录"); }
+        catch(InvalidOperationException) { }
+        try { service.CreateUser("other","password",IdentityRole.Technician); throw new Exception("未建库时创建普通账号"); }
+        catch(InvalidOperationException) { }
+        Check(!File.Exists(file),"未初始化账号库时失败操作不得写入无效文件");
+        service.Logout(current.Version);
+        Check(service.CurrentSession==null && !service.IsCurrent(current.Version,IdentityPermission.Configure)
+            && !File.Exists(file),"调试身份退出后旧许可失效且不写入账号文件");
+        Check(new LocalIdentityService(root).CurrentSession==null,"调试身份不得跨进程延续");
+
+        service.Setup("admin-check","password","recovery");
+        string before=File.ReadAllText(file);
+        var reopened=new LocalIdentityService(root);
+        reopened.BeginLocalAdministratorSession();
+        Check(reopened.CurrentSession.IsLocalAdministrator && reopened.Can(IdentityPermission.ManageUsers),"已建库后仍可进入调试管理员");
+        reopened.Logout(reopened.CurrentSession.Version);
+        Check(File.ReadAllText(file)==before,"临时管理员退出不改写原账号库");
+        reopened.Login("admin-check","password");
+        Check(!reopened.CurrentSession.IsLocalAdministrator,"正式账号登录必须替换调试身份");
+        Console.WriteLine("PASS 本机调试管理员仅驻留进程、权限有效且账号库保持完整");
+    }
+
     private static void Run()
     {
         string root=Path.Combine(Path.GetTempPath(),"motion-identity-check-"+Guid.NewGuid().ToString("N"));
@@ -364,7 +402,7 @@ internal static class Program
     private static void VerifySessionPermitDoesNotWaitForCredentialStorage(LocalIdentityService service)
     {
         var runtime = new MachineRuntime(new MotionCardGroup(new IMotionCard[] { new IdleCard() }),
-            new IStationFlow[0], new MachineAlarmService(), new IdleSafety()) { OperatorIdentity = service };
+            new MachineAlarmService(), new IdleSafety()) { OperatorIdentity = service };
         object storageGate = typeof(LocalIdentityService).GetField("gate", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(service);
         using (var held = new ManualResetEventSlim())
         using (var release = new ManualResetEventSlim())
