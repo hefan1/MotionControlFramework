@@ -35,7 +35,7 @@ namespace MotionControl.Host.Wpf
         private readonly Dictionary<string, string[]> _pagesBySection = new Dictionary<string, string[]>
         {
             { "Home", new string[0] },
-            { "MotionControl", new[] { "运行工作台", "设备准备", "工位操作", "轴与IO监控", "当前报警", "运行日志", "轴手动", "插补运动", "流程调试", "设备配置", "通讯配置", "工位配置", "任务库", "变量与共享资源", "报警库", "密码登录", "刷卡登录", "权限说明" } },
+            { "MotionControl", new[] { "运行工作台", "设备准备", "工位操作", "轴与IO监控", "当前报警", "运行日志", "轴手动", "插补运动", "流程调试", "设备配置", "通讯配置", "工位配置", "任务库", "变量与共享资源", "报警库" } },
             { "Statistics", new[] { "产量统计", "节拍统计", "运行统计" } },
             { "Monitor", new string[0] },
             { "Manual", new[] { "气缸手动", "通讯调试" } },
@@ -287,8 +287,7 @@ namespace MotionControl.Host.Wpf
                 {
                     string groupKey = pageResourceKey == "运行工作台" ? "运动控制导航.运行监控"
                         : pageResourceKey == "轴手动" ? "运动控制导航.手动调试"
-                        : pageResourceKey == "设备配置" ? "运动控制导航.工程配置"
-                        : pageResourceKey == "密码登录" ? "用户权限" : null;
+                        : pageResourceKey == "设备配置" ? "运动控制导航.工程配置" : null;
                     if (groupKey != null)
                         SidebarNavigation.Children.Add(new TextBlock
                         {
