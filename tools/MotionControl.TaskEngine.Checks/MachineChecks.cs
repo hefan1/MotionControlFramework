@@ -23,6 +23,7 @@ namespace MotionControl.TaskEngine.Checks
         {
             var checks = new Dictionary<string, Func<Task>> {
                 { "设备清单校验和持久化", Configuration },
+                { "工位操作独立任务、启动许可与停止核查", OperatorActions },
                 { "初始化先后与定义冻结", Initialization },
                 { "单步调试初始化、工位隔离及并行步骤", StepDebugIsolation },
                 { "单步调试请求复核与过期许可拒绝", StepDebugRequest },

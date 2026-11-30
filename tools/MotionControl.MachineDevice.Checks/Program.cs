@@ -53,6 +53,11 @@ namespace MotionControl.MachineDevice.Checks
                 Run("任务持权后启动提示核对真实轴反馈", TaskStartReadinessUsesTaskOwner, ref failures);
                 return failures == 0 ? 0 : 1;
             }
+            if (args.Length == 1 && args[0] == "--operator-action")
+            {
+                Run("工位按钮真实任务准入与停止核查", OperatorActionUsesManualTaskGate, ref failures);
+                return failures == 0 ? 0 : 1;
+            }
             if (args.Length == 1 && args[0] == "--clearance-completion")
             {
                 Run("成功清料经资源、现场核查后结算", () => MachineClearanceLifecycleScenarioAsync("完成").GetAwaiter().GetResult(), ref failures);
