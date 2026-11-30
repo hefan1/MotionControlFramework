@@ -73,6 +73,14 @@ namespace MotionControl.TaskPreparation.Checks
                 var preparation = TaskStationPreparationLoader.Load(new MachineConfigurationStore(root), "Machine01", machine, device, library);
                 Ensure(preparation.Count == 2 && preparation[1].Dependencies.Single() == preparation[0].StationId, "工位依赖没有正确加载。");
                 Ensure(preparation[0].StationId != "Production", "显示关联错误改变了准备项的运行标识。");
+                var definition = (preparation[0] as IPreparationDefinitionPreview)?.DefinitionSummary;
+                Ensure(definition != null && definition.TaskName.Contains("ClipWeldPrepare")
+                    && definition.RelatedStations.Single().Contains("生产工位")
+                    && definition.AcceptanceConditions.Any(item => item.Contains("Weld_Z") && item.Contains("0.01 mm"))
+                    && definition.AcceptanceConditions.Any(item => item.Contains("焊接完成") && item.Contains("无效"))
+                    && definition.AcceptanceConditions.Any(item => item.Contains("焊接启动") && item.Contains("执行前后"))
+                    && definition.AcceptanceConditions.Any(item => item.Contains("Clip.Weld.Occupied") && item.Contains("无料")),
+                    "准备页定义摘要遗漏关联工位或实际验收目标。");
                 machine.Reset();
                 Throws(() => machine.Start(), "未准备允许生产启动。");
                 device.SetVariable("Clip.Weld.Occupied", "true");

@@ -24,6 +24,8 @@ namespace MotionControl.MachineProject.Checks
         /// <summary>日常入口只检查当前 v2/task-only；旧用例须显式选择历史模式。</summary>
         private static int Main(string[] args)
         {
+            if (args.Length == 1 && args[0] == "--communication")
+                return RunCommunicationConfigurationChecks();
             if (args.Length == 0 || args.Length == 1 && args[0] == "--task-only-v2")
                 return RunTaskOnlyV2Checks();
             if (args.Length > 0 && args[0] == "--historical-v1")

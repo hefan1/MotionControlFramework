@@ -49,6 +49,7 @@ namespace MotionControl.TaskEditing.Checks
             Check("原型步骤目录与结构导航交互", PrototypeTaskEditorInteractions, ref failed);
             Check("中英文及两种尺寸离屏布局", Layouts, ref failed);
             Check("多窗口草稿冲突与本地副本", DraftWindowConflicts, ref failed);
+            Check("检查并更新失败时保留编辑草稿", CheckAndUpdateKeepsDraft, ref failed);
             Check("来源变化时保留草稿、备份和多条报警关联", DraftSourceRebase, ref failed);
             Check("外部任务备份导出、恢复和设备校验", ExternalBackupRoundTrip, ref failed);
             Check("大小写无关引用完整保留", CaseInsensitiveReferences, ref failed);
@@ -70,7 +71,7 @@ namespace MotionControl.TaskEditing.Checks
             Check("V1.8 工作区定义与后端能力准入分开", V18WorkspaceCapabilityPreflight, ref failed);
             Check("V1.8 异常恢复标记路径阻断装载与应用", V18TaskPendingMarkerDirectory, ref failed);
             Check("具名动作编辑与保存", DeviceActionEditor, ref failed);
-            Console.WriteLine("任务编辑内部检查：28 组，失败 " + failed + "。未连接控制器；不代表实际屏幕验证。");
+            Console.WriteLine("任务编辑内部检查：34 组，失败 " + failed + "。未连接控制器；不代表实际屏幕验证。");
             return failed == 0 ? 0 : 1;
         }
         /// <summary>逐项执行并保留异常堆栈。</summary>
@@ -202,11 +203,12 @@ namespace MotionControl.TaskEditing.Checks
                 Assert(((DataGrid)page.FindName("StationsGrid")).Columns.All(column => !string.IsNullOrEmpty(column.Header as string)), "表头没有正确加载局部资源。");
                 Assert(FindButton(page, "保存并检查") != null, "任务配置页缺少合并后的保存检查入口。");
                 Assert(FindButton(page, "备份与恢复") != null, "任务配置页缺少备份与恢复入口。");
-                Assert(FindButton(page, "更新任务文件") != null, "任务配置页没有显示更新任务文件入口。");
+                Assert(FindButton(page, "检查并更新") != null, "任务配置页没有显示检查并更新入口。");
                 Assert(FindButton(page, "保留草稿副本") == null, "单独的草稿副本按钮仍占据日常工具栏。");
                 Assert(((Button)page.FindName("RecoverButton")).Visibility == Visibility.Collapsed, "无异常恢复记录时仍显示恢复按钮。");
                 page.SetLanguage("en-US"); Render(page, "configuration-en-small", 824, 550);
                 Assert(FindButton(page, "Save and check") != null, "英语界面没有更新保存检查按钮文字。");
+                Assert(FindButton(page, "Check and update") != null, "英语界面没有更新检查并更新按钮文字。");
                 var backupDialog = new TaskBackupActionsWindow("zh-CN");
                 Render((FrameworkElement)backupDialog.Content, "backup-actions-zh", 470, 390);
                 Assert(FindButton(backupDialog, "导出任务配置备份...") != null && FindButton(backupDialog, "从备份恢复为草稿...") != null,
@@ -217,7 +219,7 @@ namespace MotionControl.TaskEditing.Checks
                     "备份管理窗口未按英语语言切换按钮文字。");
                 var readyPage = new TaskConfigurationView(test.Configuration, Workspace.Id, () => null);
                 Render(readyPage, "configuration-ready-zh", 1200, 780);
-                Assert(((Button)readyPage.FindName("ApplyButton")).IsEnabled, "会话空闲且草稿可用时，更新任务文件按钮仍被禁用。");
+                Assert(((Button)readyPage.FindName("ApplyButton")).IsEnabled, "会话空闲且草稿可用时，检查并更新按钮仍被禁用。");
                 var draft = test.Store.Load(Workspace.Id); var task = draft.Tasks.Single(item => item.Definition.TaskId == "Inspect");
                 var editor = new TaskEditorView(task.Definition, test.Store.LoadCatalog(draft), () => test.Store.LoadCatalog(draft), draft.Tasks.Where(item => item != task).Select(item => item.Definition));
                 editor.FocusNode("judge"); Render(editor, "editor-condition-zh", 1200, 780);

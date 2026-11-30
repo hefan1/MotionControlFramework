@@ -57,6 +57,32 @@ namespace MotionControl.TaskEditing.Checks
             }
         }
 
+        /// <summary>编辑页的组合入口必须先保存草稿；整机检查失败不写运行文件。</summary>
+        private static void CheckAndUpdateKeepsDraft()
+        {
+            using (var test = new Workspace())
+            {
+                string activeBefore = test.ActiveBytes();
+                var page = new TaskConfigurationView(test.Configuration, Workspace.Id, () => null);
+                page.OperatorIdentity = TestIdentity.Engineer();
+                Assert(page.OpenTaskById("Load"), "未能打开用于检查的任务编辑器。");
+                var editor = (TaskEditorView)((ContentControl)page.FindName("ContentHost")).Content;
+                ((SequenceNode)editor.Definition.Root).Children.Add(new WaitInputNode
+                {
+                    Id = "missing-feedback", Name = "等待未映射反馈", InputName = "Missing.Feedback", Expected = true
+                });
+
+                FindButton(editor, "检查并更新").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+
+                string draftPath = Path.Combine(test.Root, Workspace.Id, "Drafts/TaskWorkspace.json");
+                Assert(File.Exists(draftPath) && File.ReadAllText(draftPath).Contains("missing-feedback"),
+                    "整机检查失败后没有保留刚编辑的任务草稿。");
+                Assert(activeBefore == test.ActiveBytes(), "整机检查失败仍写入运行任务文件。");
+                Assert(((TextBlock)page.FindName("StatusText")).Text.Contains("检查未通过"),
+                    "整机检查失败没有向人员显示结果。");
+            }
+        }
+
         /// <summary>来源变化时保留草稿与多条报警关联，备份后仅更新来源签名。</summary>
         private static void DraftSourceRebase()
         {

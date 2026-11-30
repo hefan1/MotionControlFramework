@@ -70,6 +70,12 @@ namespace MotionControl.MachineProject.Checks
             string sourceMachine = Path.Combine(sourceRoot, "Source01");
             CreateFixture(sourceMachine, "Source01", "AxisA", "TaskEngine");
             File.Delete(Path.Combine(sourceMachine, "Parameters/Equipment.json"));
+            Write(sourceMachine, "Parameters/DeviceVariables.json",
+                "{\"schemaVersion\":1,\"variables\":[{\"name\":\"Carrier.Occupied\",\"dataType\":\"Boolean\"}]}");
+            Write(sourceMachine, "Parameters/MaterialPositions.json",
+                "{\"schemaVersion\":1,\"positions\":[{\"id\":\"CarrierA\",\"name\":\"A 夹位\",\"stationId\":\"S1\",\"occupiedVariableName\":\"Carrier.Occupied\"}]}");
+            Write(sourceMachine, "Parameters/Communication.json",
+                "{\"schemaVersion\":1,\"revision\":0,\"connections\":[],\"templates\":[]}");
             Write(sourceRoot, "EquipmentProject.json",
                 "{\"schemaVersion\":2,\"format\":\"MotionControlEquipmentProject\",\"machineId\":\"Source01\",\"equipmentId\":\"DeviceA\",\"name\":\"设备 A\"}");
             var source = new MachineProjectPackageService(new MachineConfigurationStore(sourceRoot), "Source01",
@@ -82,6 +88,9 @@ namespace MotionControl.MachineProject.Checks
                 && (string)package["project"]["name"] == "设备 A", "导出包未携带 v2 工程身份快照。");
             Require(package["files"]["Parameters/Equipment.json"] == null,
                 "工程包仍携带旧设备定义。");
+            Require(package["files"]["Parameters/MaterialPositions.json"] != null
+                && package["files"]["Parameters/Communication.json"] != null,
+                "工程包没有携带物料位置或通讯配置。");
 
             string targetRoot = Path.Combine(temporary, "TargetProject");
             new MachineProjectCreationService().Create(targetRoot,
@@ -93,6 +102,14 @@ namespace MotionControl.MachineProject.Checks
                 new[] { "Virtual", "ZMotion" }, validateCard: CheckCard,
                 resolveTaskCapabilities: backend => backend == "ZMotion"
                     ? new TaskDeviceCapabilities("ZMotion", true, true) : new TaskDeviceCapabilities("Virtual", true, true, true));
+            JObject invalidLocationPackage = (JObject)package.DeepClone();
+            string materialPath = "Parameters/MaterialPositions.json";
+            JObject invalidLocations = JObject.Parse((string)invalidLocationPackage["files"][materialPath]);
+            invalidLocations["positions"][0]["stationId"] = "MissingStation";
+            SetPackageFile(invalidLocationPackage, materialPath, invalidLocations.ToString());
+            string invalidLocationPath = Path.Combine(temporary, "InvalidMaterial.mcpkg.json");
+            File.WriteAllText(invalidLocationPath, invalidLocationPackage.ToString());
+            ExpectFailure(() => target.Preview(invalidLocationPath), "所属工位不存在");
             MachineProjectPreview preview = target.Preview(packagePath);
             Require(preview.EquipmentName == "设备 A" && preview.ExecutionOwner == "TaskEngine",
                 "v2 预览未从根工程身份确定名称和任务执行方式。");
@@ -130,6 +147,9 @@ namespace MotionControl.MachineProject.Checks
             Require((string)JObject.Parse(File.ReadAllText(Path.Combine(targetMachine, "Parameters/TaskMachine.json")))["machineId"] == "Machine01"
                 && MachineProjectCreationService.ReadProjectIdentity(Path.Combine(targetRoot, "EquipmentProject.json")).EquipmentId == "DeviceA",
                 "v2 应用没有重绑定运行清单或改写了根设备身份。");
+            Require(File.Exists(Path.Combine(targetMachine, "Parameters/MaterialPositions.json"))
+                && File.Exists(Path.Combine(targetMachine, "Parameters/Communication.json")),
+                "工程应用没有安装物料位置或通讯配置。");
             target.ValidateTaskOnlyProject();
             actionTarget.Apply(actionTarget.Preview(actionPackagePath), () => true);
             actionTarget.ValidateTaskOnlyProject();
