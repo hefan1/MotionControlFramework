@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -498,13 +499,24 @@ namespace MotionControl.Host.Wpf
             var mode = new ComboBox { MinHeight = 34 };
             mode.Items.Add("登录"); mode.Items.Add("登出"); mode.SelectedIndex = _cardLogoutMode ? 1 : 0;
             mode.SelectionChanged += (sender, e) => { _cardLogoutMode = mode.SelectedIndex == 1; card.Focus(); };
+            AutomationProperties.SetName(mode, "刷卡用途");
+            AutomationProperties.SetName(card, "请刷卡");
             Field(body, "刷卡用途", mode);
-            Field(body, "请刷卡", card);
+            var cardInput = new Grid();
+            cardInput.Children.Add(card);
+            var placeholder = new TextBlock { Text = "请在此处刷卡", Margin = new Thickness(10, 0, 0, 0),
+                VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false, FontSize = 12,
+                Foreground = new SolidColorBrush(Color.FromRgb(101, 119, 139)) };
+            cardInput.Children.Add(placeholder);
+            card.PasswordChanged += (sender, e) =>
+                placeholder.Visibility = string.IsNullOrEmpty(card.Password) ? Visibility.Visible : Visibility.Collapsed;
+            Field(body, "请刷卡", cardInput);
             Func<bool, Action> prepare = logout =>
             {
                 // 无论是否已登录，都先清除读卡输入，再判断本次登出会话。
                 var c = card.Password;
                 card.Clear();
+                if (string.IsNullOrWhiteSpace(c)) throw new InvalidOperationException("请先刷卡。");
                 if (!logout) return () => IdentityService.CardLogin(c);
                 var session = _identitySession;
                 if (session == null) throw new InvalidOperationException("请先登录。");
@@ -515,9 +527,17 @@ namespace MotionControl.Host.Wpf
             actions.Children.Add(ActionButton("刷卡登录", () => prepare(false), true));
             actions.Children.Add(ActionButton("刷卡登出", () => prepare(true)));
             body.Children.Add(actions); root.Children.Add(Card("刷卡登录", body));
-            var events = _identityEvents.Where(entry => entry.Action.Contains("登录") || entry.Action.Contains("登出") || entry.Action == "切换退出").Select(entry => new { entry.Time, entry.Name, entry.Action, Result = entry.Success ? "成功" : "失败" }).ToList();
-            var rows = new DataGrid { AutoGenerateColumns = false, IsReadOnly = true, MinHeight = 180, BorderThickness = new Thickness(0), ItemsSource = events };
-            rows.Columns.Add(new DataGridTextColumn { Header = "时间", Binding = new System.Windows.Data.Binding("Time") });
+            var loginActions = new HashSet<string>(StringComparer.Ordinal)
+                { "密码登录", "刷卡登录", "切换退出", "登出", "退出登录", "刷卡登出" };
+            var events = _identityEvents.Where(entry => loginActions.Contains(entry.Action))
+                .Select(entry => new { Time = entry.Time.ToString("yyyy-MM-dd HH:mm:ss"),
+                    Name = string.IsNullOrWhiteSpace(entry.Name) ? "—" : entry.Name,
+                    Action = entry.Action == "登出" ? "退出登录" : entry.Action,
+                    Result = entry.Success ? "成功" : "失败" }).ToList();
+            var rows = new DataGrid { AutoGenerateColumns = false, IsReadOnly = true, MinHeight = 180, MaxHeight = 430,
+                BorderThickness = new Thickness(0), ItemsSource = events };
+            ScrollViewer.SetVerticalScrollBarVisibility(rows, ScrollBarVisibility.Auto);
+            rows.Columns.Add(new DataGridTextColumn { Header = "时间", Binding = new System.Windows.Data.Binding("Time"), Width = new DataGridLength(190) });
             rows.Columns.Add(new DataGridTextColumn { Header = "用户", Binding = new System.Windows.Data.Binding("Name"), Width = new DataGridLength(1, DataGridLengthUnitType.Star) });
             rows.Columns.Add(new DataGridTextColumn { Header = "操作", Binding = new System.Windows.Data.Binding("Action"), Width = new DataGridLength(1, DataGridLengthUnitType.Star) });
             rows.Columns.Add(new DataGridTextColumn { Header = "结果", Binding = new System.Windows.Data.Binding("Result"), Width = new DataGridLength(1, DataGridLengthUnitType.Star) });
