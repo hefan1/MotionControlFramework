@@ -19,7 +19,7 @@ internal static class Program
     // 在独立临时目录验证本机认证，不读取或覆盖正式账号。
     private static void Main(string[] args)
     {
-        try { if (args.Length == 1 && args[0] == "--sharing-probe") SharingProbe(); else if (args.Length == 1 && args[0] == "--sharing-tests") SharingTests(); else if (args.Length == 1 && args[0] == "--session-race") SessionRace(); else if (args.Length == 1 && args[0] == "--replacement-failures") ReplacementFailures(); else if (args.Length == 1 && args[0] == "--strict-path-tests") StrictPathTests(); else if (args.Length == 1 && args[0] == "--startup-admin") StartupAdministrator(); else Run(); }
+        try { if (args.Length == 1 && args[0] == "--sharing-probe") SharingProbe(); else if (args.Length == 1 && args[0] == "--sharing-tests") SharingTests(); else if (args.Length == 1 && args[0] == "--session-race") SessionRace(); else if (args.Length == 1 && args[0] == "--replacement-failures") ReplacementFailures(); else if (args.Length == 1 && args[0] == "--strict-path-tests") StrictPathTests(); else if (args.Length == 1 && args[0] == "--startup-admin") StartupAdministrator(); else if (args.Length == 1 && args[0] == "--page-permissions") PagePermissions(); else Run(); }
         catch (Exception ex) { Console.Error.WriteLine(ex); Environment.ExitCode=1; }
     }
 
@@ -349,6 +349,49 @@ internal static class Program
         reopened.Login("admin-check","password");
         Check(!reopened.CurrentSession.IsLocalAdministrator,"正式账号登录必须替换调试身份");
         Console.WriteLine("PASS 本机调试管理员仅驻留进程、权限有效且账号库保持完整");
+    }
+
+    private static void PagePermissions()
+    {
+        string root=Path.Combine(Path.GetTempPath(),"motion-page-permissions-"+Guid.NewGuid().ToString("N"));
+        var service=new LocalIdentityService(root);
+        Check(service.PagePermissionDefinitions.Count==25 && service.PagePermissionDefinitions.Count(x=>x.Locked)==3,"25 个稳定页面及 3 个固定入口");
+        Check(service.CanPageRole(IdentityRole.Technician,"station") && !service.CanPageRole(IdentityRole.Technician,"project")
+            && service.CanPageRole(IdentityRole.Engineer,"project") && !service.CanPageRole(IdentityRole.Engineer,"permissions")
+            && service.CanPageRole(IdentityRole.Administrator,"permissions") && !service.CanPageRole(IdentityRole.Administrator,"missing"),"原型默认矩阵及未知页面拒绝");
+        service.BeginLocalAdministratorSession();
+        Check(service.CanPage("project") && OperatorPermissionCheck.Capture(service,IdentityPermission.Configure,"project")
+            ==service.CurrentSession.Version,"未建正式账号时本机调试管理员仍可使用默认权限");
+        service.Logout(service.CurrentSession.Version);
+        service.Setup("admin-check","test-password","test-recovery");
+        service.Login("admin-check","test-password");
+        long session=service.CurrentSession.Version;
+        int changed=0;service.Changed+=(sender,args)=>changed++;
+        var matrix=service.GetPagePermissions().ToList();
+        matrix.Single(x=>x.PageId=="station").Technician=false;
+        Check(service.CanPageRole(IdentityRole.Technician,"station"),"外部修改快照不得修改现行权限");
+        service.SavePagePermissions(matrix,0,session);
+        long afterSave=service.CurrentSession.Version;
+        Check(service.PagePermissionRevision==1 && !service.CanPageRole(IdentityRole.Technician,"station")
+            && service.CanPageRole(IdentityRole.Administrator,"station") && changed==1
+            && service.Events[0].Action=="修改页面权限" && afterSave!=session
+            && !service.IsCurrent(session,IdentityPermission.Run,"station"),"保存后更新版本、事件及通知并撤销在途许可");
+        Check(OperatorPermissionCheck.Capture(service,IdentityPermission.Run,"station")==afterSave,"动作和页面联合准入");
+        OperatorPermissionCheck.Ensure(service,afterSave,IdentityPermission.Run,"station");
+        try { OperatorPermissionCheck.Ensure(service,session,IdentityPermission.Run,"station");throw new Exception("旧页面许可仍有效"); } catch(InvalidOperationException) { }
+        var reopened=new LocalIdentityService(root);
+        Check(reopened.PagePermissionRevision==1 && !reopened.CanPageRole(IdentityRole.Technician,"station")
+            && reopened.CanPageRole(IdentityRole.Administrator,"permissions"),"页面权限持久化与固定入口");
+        try { service.SavePagePermissions(matrix,0,afterSave);throw new Exception("旧权限版本被接受"); } catch(InvalidOperationException) { }
+        Check(service.PagePermissionRevision==1,"版本冲突不写入");
+        var invalid=service.GetPagePermissions().ToList();
+        invalid.Single(x=>x.PageId=="permissions").Technician=true;
+        try { service.SavePagePermissions(invalid,1,afterSave);throw new Exception("固定入口被修改"); } catch(InvalidOperationException) { }
+        try { service.SavePagePermissions(matrix.Take(24).ToList(),1,afterSave);throw new Exception("不完整矩阵被接受"); } catch(InvalidOperationException) { }
+        service.Login("admin-check","test-password");
+        try { service.SavePagePermissions(matrix,1,afterSave);throw new Exception("旧登录会话被接受"); } catch(InvalidOperationException) { }
+        Check(service.PagePermissionRevision==1 && changed==2,"拒绝操作不改动权限；重新登录仅产生身份通知");
+        Console.WriteLine("PASS 页面权限默认值、快照、持久化、固定入口与并发版本："+root);
     }
 
     private static void Run()
