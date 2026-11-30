@@ -33,8 +33,14 @@ namespace MotionControl.TaskEngine.MachineDevice.Preparation
             if (errors.Count > 0) throw new InvalidDataException("设备准备配置校验失败：\n" + string.Join("\n", errors));
 
             var preparations = new List<IStationPreparation>();
+            var stationNames = machine.GetSnapshot().Stations.ToDictionary(station => station.StationId,
+                station => station.Name, StringComparer.OrdinalIgnoreCase);
             foreach (TaskStationPreparationDefinition item in configuration.Stations)
-                preparations.Add(new TaskStationPreparation(item, machine, device));
+            {
+                var task = library.Values.Single(definition => string.Equals(definition.TaskId, item.TaskId,
+                    StringComparison.OrdinalIgnoreCase));
+                preparations.Add(new TaskStationPreparation(item, machine, device, task.Name, stationNames));
+            }
             return preparations.AsReadOnly();
         }
     }

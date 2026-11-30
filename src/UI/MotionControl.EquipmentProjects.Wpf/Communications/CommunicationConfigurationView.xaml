@@ -1,0 +1,93 @@
+<UserControl x:Class="MotionControl.EquipmentProjects.Wpf.Communications.CommunicationConfigurationView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Loaded="View_Loaded" Background="#F3F6FA">
+ <UserControl.Resources>
+  <ResourceDictionary>
+   <ResourceDictionary.MergedDictionaries>
+    <ResourceDictionary Source="pack://application:,,,/MotionControl.Framework.Wpf;component/Styles/PrototypeStyles.xaml"/>
+   </ResourceDictionary.MergedDictionaries>
+  </ResourceDictionary>
+ </UserControl.Resources>
+ <Grid Margin="14,8,14,12">
+  <Grid.RowDefinitions>
+   <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/>
+  </Grid.RowDefinitions>
+  <Border Grid.Row="0" Background="#F7F9FC" BorderBrush="#D8E2EE" BorderThickness="1" CornerRadius="6" Padding="8,6" Margin="0,0,0,8">
+   <WrapPanel>
+    <Button Content="新增连接" Click="AddConnection_Click" x:Name="AddConnectionButton"/>
+    <Button Content="新增模板" Click="AddTemplate_Click" x:Name="AddTemplateButton"/>
+    <Button Content="删除所选" Click="Delete_Click" x:Name="DeleteButton"/>
+    <Button Content="检查配置" Click="Validate_Click"/>
+    <Button Content="保存配置" Click="Save_Click" x:Name="SaveButton" Background="#2375D1" Foreground="White"/>
+    <Button x:Name="DiscardButton" Content="放弃草稿并重读" Click="Discard_Click"/>
+   </WrapPanel>
+  </Border>
+  <Border Grid.Row="1" Background="#FFF5E5" BorderBrush="#E9CF9A" BorderThickness="1" CornerRadius="4" Padding="10,7" Margin="0,0,0,8">
+   <StackPanel>
+    <TextBlock Text="本页保存设备工程的通讯参数；当前正式 Host 尚未接入协议收发。保存成功不表示外部设备已连接。" TextWrapping="Wrap" Foreground="#805B21"/>
+    <TextBlock x:Name="StatusText" Margin="0,4,0,0" TextWrapping="Wrap" Foreground="#40536A"/>
+    <TextBlock x:Name="ErrorText" Margin="0,4,0,0" TextWrapping="Wrap" Foreground="#A63E3E" Visibility="Collapsed"/>
+   </StackPanel>
+  </Border>
+  <Grid Grid.Row="2">
+   <Grid.ColumnDefinitions><ColumnDefinition Width="310"/><ColumnDefinition Width="12"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+   <Border Grid.Column="0" Style="{StaticResource 内容边框}" Padding="10">
+    <Grid>
+     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+     <TextBlock Grid.Row="0" Text="连接" FontWeight="SemiBold" Margin="3,2,0,7"/>
+     <ListBox x:Name="ConnectionsList" Grid.Row="1" DisplayMemberPath="Name" SelectionChanged="Connections_SelectionChanged" BorderBrush="#D8E2EE"/>
+     <TextBlock Grid.Row="2" Text="报文模板" FontWeight="SemiBold" Margin="3,13,0,7"/>
+     <ListBox x:Name="TemplatesList" Grid.Row="3" DisplayMemberPath="Name" SelectionChanged="Templates_SelectionChanged" BorderBrush="#D8E2EE"/>
+    </Grid>
+   </Border>
+   <Border Grid.Column="2" Style="{StaticResource 内容边框}">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+     <StackPanel Margin="16,12,16,18">
+      <TextBlock x:Name="EmptySelectionText" Text="在左侧选择连接或报文模板，查看并编辑当前工程配置。" TextWrapping="Wrap" Foreground="#596B7D" Margin="0,8,0,0"/>
+      <StackPanel x:Name="EditorFields" Visibility="Collapsed">
+       <TextBlock x:Name="EditorHeading" FontSize="17" FontWeight="SemiBold" Margin="0,0,0,10"/>
+       <TextBlock Text="标识 ID（保存后用于任务引用）" Foreground="#40536A"/>
+       <TextBox x:Name="IdBox" IsReadOnly="True" Margin="0,3,0,10"/>
+       <TextBlock Text="名称" Foreground="#40536A"/>
+       <TextBox x:Name="NameBox" MaxLength="120" Margin="0,3,0,10"/>
+       <StackPanel x:Name="ConnectionFields">
+        <TextBlock Text="连接类型" Foreground="#40536A"/>
+        <ComboBox x:Name="TransportBox" SelectionChanged="Transport_SelectionChanged" Margin="0,3,0,10">
+         <ComboBoxItem Content="TCP 客户端" Tag="tcp-client"/><ComboBoxItem Content="TCP 服务端" Tag="tcp-server"/>
+         <ComboBoxItem Content="串口" Tag="serial"/><ComboBoxItem Content="Modbus TCP" Tag="modbus-tcp"/>
+         <ComboBoxItem Content="Modbus RTU" Tag="modbus-rtu"/><ComboBoxItem Content="文件传输" Tag="file-transfer"/>
+         <ComboBoxItem Content="自定义扩展" Tag="custom"/><ComboBoxItem Content="本地测试配置" Tag="simulation"/>
+        </ComboBox>
+        <WrapPanel x:Name="TcpFields">
+         <StackPanel Width="295" Margin="0,0,12,9"><TextBlock Text="主机或监听地址"/><TextBox x:Name="HostBox" Margin="0,3,0,0"/></StackPanel>
+         <StackPanel Width="140" Margin="0,0,12,9"><TextBlock Text="端口"/><TextBox x:Name="PortBox" Margin="0,3,0,0"/></StackPanel>
+        </WrapPanel>
+        <WrapPanel x:Name="SerialFields">
+         <StackPanel Width="210" Margin="0,0,12,9"><TextBlock Text="串口名称"/><TextBox x:Name="PortNameBox" Margin="0,3,0,0"/></StackPanel>
+         <StackPanel Width="140" Margin="0,0,12,9"><TextBlock Text="波特率"/><TextBox x:Name="BaudRateBox" Margin="0,3,0,0"/></StackPanel>
+         <StackPanel Width="90" Margin="0,0,12,9"><TextBlock Text="数据位"/><TextBox x:Name="DataBitsBox" Margin="0,3,0,0"/></StackPanel>
+         <StackPanel Width="130" Margin="0,0,12,9"><TextBlock Text="校验 none/even/odd"/><TextBox x:Name="ParityBox" Margin="0,3,0,0"/></StackPanel>
+         <StackPanel Width="90" Margin="0,0,12,9"><TextBlock Text="停止位"/><TextBox x:Name="StopBitsBox" Margin="0,3,0,0"/></StackPanel>
+        </WrapPanel>
+        <WrapPanel x:Name="ModbusFields">
+         <StackPanel Width="160" Margin="0,0,12,9"><TextBlock Text="角色"/><ComboBox x:Name="RoleBox" Margin="0,3,0,0"><ComboBoxItem Content="客户端" Tag="client"/><ComboBoxItem Content="服务端" Tag="server"/></ComboBox></StackPanel>
+         <StackPanel Width="120" Margin="0,0,12,9"><TextBlock Text="单元号"/><TextBox x:Name="UnitIdBox" Margin="0,3,0,0"/></StackPanel>
+        </WrapPanel>
+        <StackPanel x:Name="CustomFields"><TextBlock Text="扩展类型标识"/><TextBox x:Name="CustomTypeBox" Margin="0,3,0,10"/></StackPanel>
+        <StackPanel x:Name="PeerFields"><TextBlock Text="本工程通讯对端"/><ComboBox x:Name="LocalPeerBox" DisplayMemberPath="Content" SelectedValuePath="Tag" Margin="0,3,0,10"/><TextBlock Text="留空表示外部设备；本地对端只保存引用，不会自动建立收发。" Foreground="#596B7D" Margin="0,0,0,8"/></StackPanel>
+        <TextBlock Text="端点说明"/><TextBox x:Name="EndpointBox" MaxLength="1024" Margin="0,3,0,10"/>
+        <TextBlock Text="参数说明"/><TextBox x:Name="DescriptionBox" MaxLength="4096" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="65" Margin="0,3,0,10"/>
+       </StackPanel>
+       <StackPanel x:Name="TemplateFields">
+        <TextBlock Text="所属连接"/><ComboBox x:Name="TemplateConnectionBox" SelectedValuePath="Tag" Margin="0,3,0,10"/>
+        <TextBlock Text="发送模板"/><TextBox x:Name="RequestBox" MaxLength="16384" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="70" Margin="0,3,0,10"/>
+        <TextBlock Text="回复示例（不作为真实反馈）"/><TextBox x:Name="ResponseBox" MaxLength="16384" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="70" Margin="0,3,0,10"/>
+       </StackPanel>
+      </StackPanel>
+     </StackPanel>
+    </ScrollViewer>
+   </Border>
+  </Grid>
+ </Grid>
+</UserControl>

@@ -249,6 +249,14 @@
         </ItemsControl>
        </StackPanel>
       </Border>
+      <Border x:Name="StationActionsCard" Visibility="Collapsed" Background="#F7F9FC" BorderBrush="#D9E3EE"
+              BorderThickness="1" CornerRadius="4" Padding="9" Margin="0,0,0,10">
+       <StackPanel>
+        <TextBlock Text="工位操作" FontWeight="SemiBold" Margin="0,0,0,6"/>
+        <WrapPanel x:Name="StationActionButtons"/>
+        <TextBlock x:Name="StationActionFeedback" TextWrapping="Wrap" Foreground="#596B7D" Margin="0,6,0,0"/>
+       </StackPanel>
+      </Border>
       <Expander x:Name="StationSourceExpander" Header="{DynamicResource 任务监控.执行来源与位置}" Background="#F8FAFC" BorderBrush="#D9E4EE" BorderThickness="1">
        <TextBlock x:Name="StationSourceText" TextWrapping="Wrap" Margin="3,4"/>
       </Expander>

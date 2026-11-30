@@ -11,6 +11,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\Engineering\MotionControl.EquipmentProjects\MotionControl.EquipmentProjects.csproj" />
+    <ProjectReference Include="..\..\UI\MotionControl.EquipmentProjects.Wpf\MotionControl.EquipmentProjects.Wpf.csproj" />
     <ProjectReference Include="..\..\UI\MotionControl.TaskEngine.Wpf\MotionControl.TaskEngine.Wpf.csproj" />
     <ProjectReference Include="..\..\Core\MotionControl.Framework.Contracts\MotionControl.Framework.Contracts.csproj" />
     <ProjectReference Include="..\..\Core\MotionControl.Framework.Runtime\MotionControl.Framework.Runtime.csproj" />

@@ -35,11 +35,11 @@ namespace MotionControl.Host.Wpf
         private readonly Dictionary<string, string[]> _pagesBySection = new Dictionary<string, string[]>
         {
             { "Home", new string[0] },
-            { "MotionControl", new[] { "运行工作台", "设备准备", "工位操作", "轴与IO监控", "当前报警", "运行日志", "轴手动", "插补运动", "流程调试", "设备配置", "工位配置", "任务库", "变量与共享资源", "报警库", "密码登录", "刷卡登录", "权限说明" } },
+            { "MotionControl", new[] { "运行工作台", "设备准备", "工位操作", "轴与IO监控", "当前报警", "运行日志", "轴手动", "插补运动", "流程调试", "设备配置", "通讯配置", "工位配置", "任务库", "变量与共享资源", "报警库", "密码登录", "刷卡登录", "权限说明" } },
             { "Statistics", new[] { "产量统计", "节拍统计", "运行统计" } },
             { "Monitor", new string[0] },
             { "Manual", new[] { "气缸手动", "通讯调试" } },
-            { "Settings", new[] { "通讯设置", "数据采集" } },
+            { "Settings", new[] { "数据采集" } },
             { "Alarms", new[] { "报警统计", "操作日志" } },
             { "Users", new[] { "密码登录", "刷卡登录", "权限说明" } },
             { "Help", new[] { "软件信息", "使用说明" } }
@@ -223,7 +223,12 @@ namespace MotionControl.Host.Wpf
                 page = "运行工作台";
             if (page == "设备变量")
             {
-                _variableResourcesShowShared = false;
+                _variableResourcesArea = Operation.VariableResourcesArea.Variables;
+                page = "变量与共享资源";
+            }
+            if (page == "物料位置")
+            {
+                _variableResourcesArea = Operation.VariableResourcesArea.MaterialPositions;
                 page = "变量与共享资源";
             }
             if (page == "任务配置") page = "工位配置";
@@ -531,6 +536,15 @@ namespace MotionControl.Host.Wpf
             if (TryShowIdentityPage()) return;
             if (TryShowOperationPage()) return;
             if (TryShowEquipmentConfigurationPage()) return;
+            if (IsCurrentPageInSection("MotionControl") && _currentPageResourceKey == "通讯配置"
+                && _communicationConfigurationPage != null)
+            {
+                ManualDebugContent.Content = _communicationConfigurationPage;
+                ManualDebugContent.Visibility = Visibility.Visible;
+                PagePlaceholder.Visibility = Visibility.Collapsed;
+                PageDescription.SetResourceReference(TextBlock.TextProperty, "通讯配置页面说明");
+                return;
+            }
             if (_runtimeLogPage != null && IsCurrentPageInSection("MotionControl")
                 && _currentPageResourceKey == "运行日志")
             {
@@ -576,7 +590,7 @@ namespace MotionControl.Host.Wpf
             if (IsCurrentPageInSection("MotionControl")
                 && string.Equals(_currentPageResourceKey, "变量与共享资源", StringComparison.Ordinal))
             {
-                if (!ShowVariableResourcesArea(_variableResourcesShowShared)) return;
+                if (!ShowVariableResourcesArea(_variableResourcesArea)) return;
                 ManualDebugContent.Content = _variableResourcesWorkspace;
                 ManualDebugContent.Visibility = Visibility.Visible;
                 PagePlaceholder.Visibility = Visibility.Collapsed;

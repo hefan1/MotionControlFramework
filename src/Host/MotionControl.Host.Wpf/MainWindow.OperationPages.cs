@@ -22,6 +22,7 @@ namespace MotionControl.Host.Wpf
         private EquipmentPreparationWorkspace _equipmentPreparationWorkspace;
         private EquipmentConfigurationWorkspace _equipmentConfigurationWorkspace;
         private VariableResourcesWorkspace _variableResourcesWorkspace;
+        private UserControl _materialPositionPage;
         /// <summary>轴与 IO 使用同一导航页，各自复用现有监控控件。</summary>
         private AxisIoMonitorView _axisIoMonitorPage;
         private InterpolationMotionView _interpolationMotionPage;
@@ -90,7 +91,7 @@ namespace MotionControl.Host.Wpf
                 ConfirmPanelActionAsync);
             _equipmentPreparationWorkspace = new EquipmentPreparationWorkspace(_equipmentPreparationPage);
             _variableResourcesWorkspace = new VariableResourcesWorkspace();
-            _variableResourcesWorkspace.AreaRequested += shared => { ShowVariableResourcesArea(shared); };
+            _variableResourcesWorkspace.AreaRequested += area => { ShowVariableResourcesArea(area); };
             _interpolationMotionPage = new InterpolationMotionView(() => _machineRuntime,
                 () => (_taskMonitorPage as Tasks.TaskMonitorLauncher)?.CurrentPublishedTaskSession,
                 (stationId, taskId, stepId) =>

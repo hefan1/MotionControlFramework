@@ -217,6 +217,10 @@ namespace MotionControl.Host.Wpf
                 return ProjectText("任务配置有未保存的编辑，请先保存草稿。", "Task changes are not saved. Save the draft first.");
             if (_alarmCatalogPage != null && _alarmCatalogPage.HasUnsavedChanges)
                 return ProjectText("报警库有未保存的编辑，请先保存。", "Alarm changes are not saved. Save them first.");
+            if (!keepTaskDraft && _materialPositionPage?.HasUnsavedChanges == true)
+                return ProjectText("物料位置有未保存的编辑，请先保存。", "Material position changes are not saved.");
+            if (!keepTaskDraft && _communicationConfigurationPage?.HasUnsavedChanges == true)
+                return ProjectText("通讯配置有未保存的编辑，请先保存。", "Communication changes are not saved.");
             return null;
         }
 

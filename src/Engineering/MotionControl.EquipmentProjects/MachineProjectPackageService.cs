@@ -60,7 +60,9 @@ namespace MotionControl.EquipmentProjects
             _parameterPaths = new HashSet<string>(new[] { "Parameters/ControllerBackend.json",
                 "Parameters/StationPreparation.json", "Parameters/TaskMachine.json", "Parameters/DeviceVariables.json",
                 "Parameters/ManualAxisPositions.json", "Parameters/ManualAxisIoAssociations.json", "Parameters/AlarmCatalog.json", "Parameters/IoFeedbackAssociations.json",
-                Preparation.TaskControlledClearanceLoader.ConfigurationPath },
+                Preparation.TaskControlledClearanceLoader.ConfigurationPath,
+                Communications.MachineCommunicationConfigurationStore.RelativePath,
+                MotionControl.Framework.Runtime.Materials.MaterialPositionStore.RelativePath },
                 StringComparer.OrdinalIgnoreCase);
             foreach (string path in additionalConfigurationPaths ?? Array.Empty<string>())
             {

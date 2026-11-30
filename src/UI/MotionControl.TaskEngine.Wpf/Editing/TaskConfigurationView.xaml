@@ -5,9 +5,9 @@
  <Grid Margin="12,0,12,14">
   <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition x:Name="ConfigIssueRow" Height="0"/></Grid.RowDefinitions>
   <Border x:Name="ConfigToolbar" Style="{StaticResource 编辑工具栏}" Margin="0,0,0,11"><WrapPanel>
-   <Button x:Name="SaveAndCheckButton" Content="{DynamicResource 任务编辑.保存并检查}" Click="SaveAndCheck_Click" Style="{StaticResource 编辑主要按钮}"/>
+   <Button x:Name="ApplyButton" Content="{DynamicResource 任务编辑.检查并更新}" Click="CheckAndUpdate_Click" Style="{StaticResource 编辑主要按钮}" ToolTipService.ShowOnDisabled="True"/>
+   <Button x:Name="SaveAndCheckButton" Content="{DynamicResource 任务编辑.保存并检查}" Click="SaveAndCheck_Click"/>
    <Button x:Name="BackupRestoreButton" Content="{DynamicResource 任务编辑.备份与恢复}" Click="BackupRestore_Click"/>
-   <Button x:Name="ApplyButton" Content="{DynamicResource 任务编辑.更新任务文件}" Click="Apply_Click" ToolTipService.ShowOnDisabled="True"/>
    <Button x:Name="CurrentFlowButton" Content="{DynamicResource 任务编辑.查看当前流程状态}" Click="CurrentFlow_Click"/>
    <Button x:Name="RebaseDraftButton" Content="{DynamicResource 任务编辑.保留草稿并同步来源}" ToolTip="{DynamicResource 任务编辑.保留草稿并同步来源提示}" ToolTipService.ShowOnDisabled="True" Click="RebaseDraft_Click" Visibility="Collapsed"/>
    <Button x:Name="ReloadRuntimeButton" Content="{DynamicResource 任务编辑.重新载入运行文件}" ToolTip="{DynamicResource 任务编辑.重新载入运行文件提示}" ToolTipService.ShowOnDisabled="True" Click="ReloadRuntimeFiles_Click" Visibility="Collapsed"/>

@@ -15,7 +15,7 @@
 | 设备装配、顶栏、导航、当前工程及会话交接 | `src/Host/MotionControl.Host.Wpf` | 唯一组合根；显式登记适配器和设备动作 |
 | 控制卡 SDK 与设备通信 | `src/Adapters` | 转换工程单位、硬件状态和错误码 |
 
-要从页面追踪一次动作：从 `MainWindow` 或 `TaskMonitorLauncher` 找到 `TaskMachineOperations`，再读 `TaskMachineController`、`MachineTaskDevice`、`MachineRuntime`，最后才进入具体适配器。轴映射、IO 映射、轴手动和 IO 监控页面的布局与交互已确认，本次只允许移动目录，不改变页面内容。
+要从页面追踪一次动作：从 `MainWindow` 或 `TaskMonitorLauncher` 找到 `TaskMachineOperations`，再读 `TaskMachineController`、`MachineTaskDevice`、`MachineRuntime`，最后才进入具体适配器。轴映射、IO 映射、轴手动和 IO 监控页面的布局与交互已确认，未经用户明确要求不改变。
 
 ## 依赖方向
 
@@ -30,6 +30,16 @@ Core.Contracts  （无上层依赖）
 ```
 
 `Runtime` 不引用任务编辑器、设备专属动作或厂商程序集。一个控制器会话只能由当前正式任务设备持有自动控制权；UI 按钮可灰显，但真正的状态、权限、反馈、互锁和停止代次检查在执行入口再次进行。现场启动输入和屏幕启动进入同一任务会话。
+
+## 页面与功能模块如何协作
+
+页面负责显示只读快照、收集输入和提交操作意图。`Host` 负责把当前设备、人员身份和导航接到功能模块；`Application`、`Tasks` 与 `Runtime` 负责执行、校验和收尾。换一种 WPF 布局时，不应在新页面重新写任务流程或设备安全判断。
+
+工位操作是一个现成例子：`src/UI/MotionControl.TaskEngine.Wpf/Monitoring/StationOperatorActionsView.cs` 只依赖 `IStationOperatorActions`；`src/Host/MotionControl.Host.Wpf/Tasks/TaskMonitorLauncher.OperatorActions.cs` 将接口接到当前已发布任务会话；`TaskMachineOperations`、`TaskMachineController` 和 `MachineRuntime` 保留真实命令、持权、互锁与停止处理。后续改按钮卡片和布局，先改 UI 项目；改变动作语义才进入底层模块。
+
+通讯工程参数由 `src/Engineering/MotionControl.EquipmentProjects/Communications` 校验、版本化保存，`src/UI/MotionControl.EquipmentProjects.Wpf/Communications` 负责编辑。物料位置的绑定与反馈判断在 `src/Core/MotionControl.Framework.Runtime/Materials`，页面在 `src/UI/MotionControl.Framework.Wpf/Materials`。两者都由 `src/Host/MotionControl.Host.Wpf/App.OperatorConfigurationWorkspaces.cs` 接入当前工程、身份和设备会话；保存配置不等于建立通讯或确认现场无料。
+
+新增交互先查是否已有功能入口。若只有页面外观而没有对应服务、配置模型或设备反馈，先补所属模块再接页面；不能在 `MainWindow` 事件里实现一套临时设备逻辑。跨多个模块的真实能力变化可以修改多个文件，重点是每个文件只承担清楚的职责。
 
 ## 自动工艺与设备专属代码
 

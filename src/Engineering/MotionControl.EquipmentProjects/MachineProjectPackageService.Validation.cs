@@ -5,7 +5,10 @@ using System.Linq;
 using System.Text;
 using MotionControl.Framework.Contracts.Configuration;
 using MotionControl.Framework.Runtime.Configuration;
+using MotionControl.Framework.Runtime.Materials;
+using MotionControl.Framework.Runtime.Variables;
 using MotionControl.TaskEngine.Editing;
+using MotionControl.TaskEngine.Machine;
 using MotionControl.TaskEngine.Device;
 using MotionControl.TaskEngine.Preparation;
 using MotionControl.TaskEngine.Validation;
@@ -108,6 +111,28 @@ namespace MotionControl.EquipmentProjects
                 _validateBackendConfiguration?.Invoke(backend, tempStore, machineId);
                 if (contents.ContainsKey(MachineAlarmCatalogStore.RelativeFilePath)) new MachineAlarmCatalogStore(tempStore).Load(machineId);
                 if (contents.ContainsKey(IoFeedbackAssociationStore.RelativePath)) new IoFeedbackAssociationStore(tempStore, machineId).Load();
+                if (contents.ContainsKey(Communications.MachineCommunicationConfigurationStore.RelativePath))
+                    new Communications.MachineCommunicationConfigurationStore(tempStore).Load(machineId);
+                if (contents.ContainsKey(MaterialPositionStore.RelativePath))
+                {
+                    MaterialPositionConfiguration locations = new MaterialPositionStore(tempStore, machineId).Load();
+                    if (locations.Positions.Count != 0)
+                    {
+                        if (!contents.ContainsKey("Parameters/TaskMachine.json")
+                            || !contents.ContainsKey("Parameters/DeviceVariables.json"))
+                            throw new InvalidDataException("物料位置配置需要工位清单和设备变量定义。");
+                        var machine = tempStore.LoadJson<TaskMachineConfiguration>(machineId, "Parameters/TaskMachine.json");
+                        var variables = tempStore.LoadJson<DeviceVariableConfigurationDocument>(machineId, "Parameters/DeviceVariables.json");
+                        if (machine?.Stations == null || variables == null)
+                            throw new InvalidDataException("物料位置引用所需的工位或设备变量配置无效。");
+                        variables.Validate();
+                        var locationIssues = MaterialPositionValidator.ValidateBindings(locations,
+                            machine.Stations.Select(station => station.StationId), variables.Variables,
+                            inputs.Select(input => input.Name));
+                        if (locationIssues.Count != 0)
+                            throw new InvalidDataException("物料位置引用检查失败：" + string.Join("；", locationIssues.Take(8)));
+                    }
+                }
                 // 清料是可选的设备工程配置；一旦存在，必须按候选工程的轴、IO 和共享资源完整装配。
                 if (contents.ContainsKey(Preparation.TaskControlledClearanceLoader.ConfigurationPath))
                 {

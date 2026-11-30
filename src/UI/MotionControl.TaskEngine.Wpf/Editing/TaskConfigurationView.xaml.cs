@@ -907,7 +907,8 @@ namespace MotionControl.TaskEngine.Wpf.Editing
                 var editor = new TaskEditorView(entry.Definition, catalog,
                     () => _store.LoadCatalog(_workspace),
                     _workspace.Tasks.Where(item => !ReferenceEquals(item, entry)).Select(item => item.Definition), _actions);
-                editor.SetLanguage(_language); editor.DraftSaved += EditorSaved; editor.BackRequested += EditorBack; editor.ReferenceRequested += EditorReference;
+                editor.SetLanguage(_language); editor.DraftSaved += EditorSaved; editor.CheckAndUpdateRequested += EditorCheckAndUpdate;
+                editor.BackRequested += EditorBack; editor.ReferenceRequested += EditorReference;
                 editor.BackupExportRequested += EditorExportBackup;
                 editor.SetTaskNavigator(_workspace.Tasks, OpenTaskById);
                 // 构造失败时保留原编辑器和原任务身份，不能让后续保存写到另一个任务。
@@ -923,6 +924,11 @@ namespace MotionControl.TaskEngine.Wpf.Editing
             var previous = _editingEntry.Definition;
             try { OperatorPermissionCheck.Capture(OperatorIdentity, IdentityPermission.Configure); _editingEntry.Definition = TaskEditorNodes.CopyTask(_editor.Definition); _store.SaveDraft(_workspace); _dirty = false; _lastCheckIssues = null; SetStatusText(T("草稿已保存，未改变运行版本")); }
             catch { _editingEntry.Definition = previous; throw; }
+        }
+        /// <summary>编辑页的组合入口复用工作区检查与更新路径。</summary>
+        private void EditorCheckAndUpdate(object sender, EventArgs e)
+        {
+            CheckAndUpdate_Click(sender, new RoutedEventArgs());
         }
         /// <summary>导出完整设备工作区并带入编辑器未保存的任务字段。</summary>
         private void EditorExportBackup(object sender, EventArgs e)
@@ -1007,6 +1013,31 @@ namespace MotionControl.TaskEngine.Wpf.Editing
             Check_Click(sender, e);
             if (_lastCheckIssues != null) SetStatusText(T("草稿已保存") + "；" + StatusText.Text);
             RevealStatusText();
+        }
+        /// <summary>先留存完整草稿，再核对整机任务；只有检查通过才进入文件更新确认。</summary>
+        private void CheckAndUpdate_Click(object sender, RoutedEventArgs e)
+        {
+            if (_workspace == null || !SaveDraft()) return;
+            if (_editor != null)
+            {
+                // 工作区检查涵盖工位与其他任务；返回任务库后才能完整显示定位列表。
+                _requestedConfigurationArea = TaskConfigurationArea.Library;
+                EditorBack(this, EventArgs.Empty);
+            }
+
+            Check_Click(this, new RoutedEventArgs());
+            if (_lastCheckIssues == null) return;
+            if (_lastCheckIssues.Any(issue => issue.Severity == TaskIssueSeverity.Error))
+            {
+                SetActionStatusText(T("草稿已保存但检查未通过"));
+                return;
+            }
+            if (_sourceChanged)
+            {
+                SetActionStatusText(T("来源文件已经变化，请先同步草稿或重新载入运行文件"));
+                return;
+            }
+            Apply_Click(this, new RoutedEventArgs());
         }
         /// <summary>打开低频维护操作，不把备份和草稿恢复按钮放在日常工具栏。</summary>
         private void BackupRestore_Click(object sender, RoutedEventArgs e)

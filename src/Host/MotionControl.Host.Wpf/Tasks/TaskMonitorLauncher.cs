@@ -595,6 +595,7 @@ namespace MotionControl.Host.Wpf.Tasks
             _catalog = loaded.TaskDevice.Catalog;
             _catalogFromLoadedSession = true;
             _monitor = new TaskMonitorView(loaded);
+            _monitor.SetOperatorActions(this);
             _monitor.ContentPadding = new Thickness(0, 8, 0, 0);
             _monitor.SetSessionValidityProvider(() => ReferenceEquals(CurrentPublishedTaskSession, loaded));
             _monitor.HideSourcePath();

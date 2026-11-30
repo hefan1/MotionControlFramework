@@ -12,6 +12,9 @@
     <sys:String x:Key="工位操作">工位操作</sys:String>
     <sys:String x:Key="工位操作页面说明">执行已应用的工位单次任务，查看当前步骤、等待条件与停止核查状态。</sys:String>
     <sys:String x:Key="变量与共享资源">变量与共享资源</sys:String>
+    <sys:String x:Key="物料位置">物料位置</sys:String>
+    <sys:String x:Key="通讯配置">通讯配置</sys:String>
+    <sys:String x:Key="通讯配置页面说明">维护本机设备通讯连接与报文模板；保存参数不会建立通讯连接。</sys:String>
     <sys:String x:Key="共享资源">共享资源</sys:String>
     <sys:String x:Key="变量与共享资源页面说明">设备变量与任务共享资源分别保存；切换页签不会应用配置或启动设备。</sys:String>
     <sys:String x:Key="插补运动">插补运动</sys:String>

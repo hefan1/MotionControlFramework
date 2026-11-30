@@ -1,0 +1,463 @@
+using System;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using MotionControl.EquipmentProjects.Communications;
+
+namespace MotionControl.EquipmentProjects.Wpf.Communications
+{
+    /// <summary>通讯工程配置编辑器；不打开端口、不运行任务，也不推断连接状态。</summary>
+    public partial class CommunicationConfigurationView : UserControl
+    {
+        private readonly ICommunicationConfigurationWorkspace _workspace;
+        private MachineCommunicationConfiguration _draft;
+        private CommunicationConnectionConfiguration _selectedConnection;
+        private CommunicationTemplateConfiguration _selectedTemplate;
+        private bool _loadingFields;
+        private bool _switching;
+        private bool _dirty;
+        private bool _saving;
+
+        public bool HasUnsavedChanges => _dirty;
+
+        /// <summary>退出时要求明确放弃未保存的通讯参数；退出失败仍保留当前草稿。</summary>
+        public bool ConfirmClose()
+        {
+            if (_saving)
+            {
+                MessageBox.Show("通讯配置正在保存，请等待结果后关闭。", "通讯配置",
+                    MessageBoxButton.OK, MessageBoxImage.Information);
+                return false;
+            }
+            return !_dirty || MessageBox.Show("通讯配置有未保存的修改，放弃修改并关闭软件吗？",
+                "通讯配置未保存", MessageBoxButton.YesNo, MessageBoxImage.Question,
+                MessageBoxResult.No) == MessageBoxResult.Yes;
+        }
+
+        public CommunicationConfigurationView(ICommunicationConfigurationWorkspace workspace)
+        {
+            _workspace = workspace ?? throw new ArgumentNullException(nameof(workspace));
+            InitializeComponent();
+            foreach (TextBox field in new[] { NameBox, HostBox, PortBox, PortNameBox, BaudRateBox,
+                DataBitsBox, ParityBox, StopBitsBox, UnitIdBox, CustomTypeBox, EndpointBox,
+                DescriptionBox, RequestBox, ResponseBox })
+                field.TextChanged += (_, __) => MarkDirty();
+            foreach (ComboBox field in new[] { LocalPeerBox, TemplateConnectionBox })
+                field.SelectionChanged += (_, __) => { if (!_loadingFields) { MarkDirty(); ShowTransportFields(); } };
+            RoleBox.SelectionChanged += (_, __) =>
+            {
+                if (_loadingFields || _selectedConnection == null) return;
+                MarkDirty();
+                RefreshPeerChoices();
+                ShowTransportFields();
+            };
+        }
+
+        private void View_Loaded(object sender, RoutedEventArgs e)
+        {
+            RefreshAccess();
+            if (_draft == null) ReadWorkspace();
+        }
+
+        private string RefreshAccess()
+        {
+            string issue;
+            try { issue = _workspace.GetEditBlockReason(); }
+            catch (Exception error) { issue = "工程权限或设备状态无法确认：" + error.Message; }
+            if (_draft == null && string.IsNullOrWhiteSpace(issue)) issue = "设备通讯配置尚未读取。";
+            bool editable = string.IsNullOrWhiteSpace(issue) && !_saving;
+            AddConnectionButton.IsEnabled = editable;
+            AddTemplateButton.IsEnabled = editable;
+            DeleteButton.IsEnabled = editable && (_selectedConnection != null || _selectedTemplate != null);
+            SaveButton.IsEnabled = editable && _dirty;
+            EditorFields.IsEnabled = editable;
+            DiscardButton.IsEnabled = !_saving;
+            ConnectionsList.IsEnabled = TemplatesList.IsEnabled = !_saving;
+            SaveButton.ToolTip = editable ? "重新校验并保存工程参数" : issue;
+            if (!editable) StatusText.Text = issue;
+            return issue;
+        }
+
+        private void ReadWorkspace()
+        {
+            try
+            {
+                _draft = _workspace.Load() ?? throw new InvalidOperationException("配置工作区没有返回设备通讯资料。");
+                _selectedConnection = null;
+                _selectedTemplate = null;
+                _dirty = false;
+                RefreshLists();
+                ShowEditor();
+                ErrorText.Visibility = Visibility.Collapsed;
+                StatusText.Text = "当前配置版本 R" + _draft.Revision + "；连接 " + _draft.Connections.Count
+                    + " 项，模板 " + _draft.Templates.Count + " 项。实际通讯未接入。";
+                RefreshAccess();
+            }
+            catch (Exception error)
+            {
+                _draft = null;
+                _selectedConnection = null;
+                _selectedTemplate = null;
+                RefreshLists();
+                ShowEditor();
+                StatusText.Text = "设备通讯配置未读取；文件未被重置。";
+                ShowError("读取设备通讯配置失败：" + error.Message);
+                RefreshAccess();
+            }
+        }
+
+        private void RefreshLists()
+        {
+            _switching = true;
+            try
+            {
+                ConnectionsList.ItemsSource = null;
+                TemplatesList.ItemsSource = null;
+                ConnectionsList.ItemsSource = _draft?.Connections;
+                TemplatesList.ItemsSource = _draft?.Templates;
+                ConnectionsList.SelectedItem = _selectedConnection;
+                TemplatesList.SelectedItem = _selectedTemplate;
+            }
+            finally { _switching = false; }
+        }
+
+        private void Connections_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (_switching || ConnectionsList.SelectedItem == null) return;
+            var next = (CommunicationConnectionConfiguration)ConnectionsList.SelectedItem;
+            if (!TryCaptureEditor()) { RefreshLists(); return; }
+            _selectedConnection = next;
+            _selectedTemplate = null;
+            RefreshLists();
+            ShowEditor();
+        }
+
+        private void Templates_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (_switching || TemplatesList.SelectedItem == null) return;
+            var next = (CommunicationTemplateConfiguration)TemplatesList.SelectedItem;
+            if (!TryCaptureEditor()) { RefreshLists(); return; }
+            _selectedTemplate = next;
+            _selectedConnection = null;
+            RefreshLists();
+            ShowEditor();
+        }
+
+        private void ShowEditor()
+        {
+            _loadingFields = true;
+            try
+            {
+                bool connection = _selectedConnection != null;
+                bool template = _selectedTemplate != null;
+                EmptySelectionText.Visibility = connection || template ? Visibility.Collapsed : Visibility.Visible;
+                EditorFields.Visibility = connection || template ? Visibility.Visible : Visibility.Collapsed;
+                ConnectionFields.Visibility = connection ? Visibility.Visible : Visibility.Collapsed;
+                TemplateFields.Visibility = template ? Visibility.Visible : Visibility.Collapsed;
+                DeleteButton.IsEnabled = connection || template;
+                if (connection)
+                {
+                    var item = _selectedConnection;
+                    EditorHeading.Text = "连接 · " + item.Name;
+                    IdBox.Text = item.Id;
+                    NameBox.Text = item.Name;
+                    SelectTag(TransportBox, item.Transport);
+                    HostBox.Text = item.Host ?? string.Empty;
+                    PortBox.Text = Number(item.Port);
+                    PortNameBox.Text = item.PortName ?? string.Empty;
+                    BaudRateBox.Text = Number(item.BaudRate);
+                    DataBitsBox.Text = Number(item.DataBits);
+                    ParityBox.Text = item.Parity ?? string.Empty;
+                    StopBitsBox.Text = Number(item.StopBits);
+                    SelectTag(RoleBox, item.Role);
+                    UnitIdBox.Text = Number(item.UnitId);
+                    CustomTypeBox.Text = item.CustomType ?? string.Empty;
+                    EndpointBox.Text = item.Endpoint ?? string.Empty;
+                    DescriptionBox.Text = item.Description ?? string.Empty;
+                    PopulatePeerChoices(item);
+                }
+                if (template)
+                {
+                    var item = _selectedTemplate;
+                    EditorHeading.Text = "报文模板 · " + item.Name;
+                    IdBox.Text = item.Id;
+                    NameBox.Text = item.Name;
+                    PopulateTemplateConnections(item.ConnectionId);
+                    RequestBox.Text = item.Request ?? string.Empty;
+                    ResponseBox.Text = item.Response ?? string.Empty;
+                }
+                ShowTransportFields();
+            }
+            finally { _loadingFields = false; }
+            RefreshAccess();
+        }
+
+        private void PopulatePeerChoices(CommunicationConnectionConfiguration item, string transport = null,
+            string selectedOverride = null)
+        {
+            string selected = selectedOverride ?? item.LocalPeerId;
+            transport = transport ?? item.Transport;
+            LocalPeerBox.Items.Clear();
+            LocalPeerBox.Items.Add(new ComboBoxItem { Content = "外部软件或设备", Tag = "" });
+            foreach (var peer in _draft.Connections.Where(peer => peer.Id != item.Id
+                && (transport == "tcp-client" && peer.Transport == "tcp-server"
+                    || (transport == "modbus-tcp" || transport == "modbus-rtu")
+                        && peer.Transport == transport && peer.Role == "server")))
+                LocalPeerBox.Items.Add(new ComboBoxItem { Content = peer.Name + " [" + peer.Id + "]", Tag = peer.Id });
+            if (!string.IsNullOrWhiteSpace(selected)
+                && !LocalPeerBox.Items.Cast<ComboBoxItem>().Any(choice => string.Equals(choice.Tag as string,
+                    selected, StringComparison.OrdinalIgnoreCase)))
+                LocalPeerBox.Items.Add(new ComboBoxItem { Content = "待核对 · " + selected, Tag = selected });
+            LocalPeerBox.SelectedValue = selected ?? "";
+        }
+
+        private void RefreshPeerChoices()
+        {
+            string selected = LocalPeerBox.SelectedValue as string;
+            bool wasLoading = _loadingFields;
+            _loadingFields = true;
+            try { PopulatePeerChoices(_selectedConnection, (TransportBox.SelectedItem as ComboBoxItem)?.Tag as string, selected); }
+            finally { _loadingFields = wasLoading; }
+        }
+
+        private void PopulateTemplateConnections(string selectedId)
+        {
+            TemplateConnectionBox.Items.Clear();
+            TemplateConnectionBox.Items.Add(new ComboBoxItem { Content = "请选择连接", Tag = "" });
+            foreach (var connection in _draft.Connections.Where(item => item.Transport != "modbus-tcp" && item.Transport != "modbus-rtu"))
+                TemplateConnectionBox.Items.Add(new ComboBoxItem
+                {
+                    Content = connection.Name + " · " + connection.Transport + " [" + connection.Id + "]", Tag = connection.Id
+                });
+            if (!string.IsNullOrWhiteSpace(selectedId)
+                && !TemplateConnectionBox.Items.Cast<ComboBoxItem>().Any(choice => string.Equals(choice.Tag as string,
+                    selectedId, StringComparison.OrdinalIgnoreCase)))
+                TemplateConnectionBox.Items.Add(new ComboBoxItem { Content = "待核对 · " + selectedId, Tag = selectedId });
+            TemplateConnectionBox.SelectedValue = selectedId ?? "";
+        }
+
+        private static void SelectTag(ComboBox box, string value)
+        {
+            box.SelectedItem = box.Items.Cast<ComboBoxItem>().FirstOrDefault(item => string.Equals(item.Tag as string,
+                value, StringComparison.Ordinal));
+        }
+
+        private static string Number(int? value) => value?.ToString() ?? string.Empty;
+
+        private void Transport_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (!_loadingFields && _selectedConnection != null)
+            {
+                string transport = (TransportBox.SelectedItem as ComboBoxItem)?.Tag as string;
+                if (transport == "modbus-tcp" || transport == "modbus-rtu")
+                {
+                    if (RoleBox.SelectedItem == null) SelectTag(RoleBox, "client");
+                    if (string.IsNullOrWhiteSpace(UnitIdBox.Text)) UnitIdBox.Text = "1";
+                }
+                MarkDirty();
+                RefreshPeerChoices();
+            }
+            ShowTransportFields();
+        }
+
+        private void ShowTransportFields()
+        {
+            if (TransportBox == null || TcpFields == null) return;
+            string transport = (TransportBox.SelectedItem as ComboBoxItem)?.Tag as string;
+            bool modbus = transport == "modbus-tcp" || transport == "modbus-rtu";
+            TcpFields.Visibility = transport == "tcp-client" || transport == "tcp-server" || transport == "modbus-tcp"
+                ? Visibility.Visible : Visibility.Collapsed;
+            SerialFields.Visibility = transport == "serial" || transport == "modbus-rtu"
+                ? Visibility.Visible : Visibility.Collapsed;
+            ModbusFields.Visibility = modbus ? Visibility.Visible : Visibility.Collapsed;
+            CustomFields.Visibility = transport == "custom" ? Visibility.Visible : Visibility.Collapsed;
+            string role = (RoleBox.SelectedItem as ComboBoxItem)?.Tag as string;
+            PeerFields.Visibility = transport == "tcp-client" || modbus && role == "client"
+                ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        private bool TryCaptureEditor()
+        {
+            if (_draft == null || _selectedConnection == null && _selectedTemplate == null) return true;
+            try
+            {
+                if (_selectedConnection != null)
+                {
+                    string transport = (TransportBox.SelectedItem as ComboBoxItem)?.Tag as string;
+                    int? port = transport == "tcp-client" || transport == "tcp-server" || transport == "modbus-tcp"
+                        ? ParseNumber(PortBox, "端口") : _selectedConnection.Port;
+                    bool serial = transport == "serial" || transport == "modbus-rtu";
+                    int? baudRate = serial ? ParseNumber(BaudRateBox, "波特率") : _selectedConnection.BaudRate;
+                    int? dataBits = serial ? ParseNumber(DataBitsBox, "数据位") : _selectedConnection.DataBits;
+                    int? stopBits = serial ? ParseNumber(StopBitsBox, "停止位") : _selectedConnection.StopBits;
+                    int? unitId = transport == "modbus-tcp" || transport == "modbus-rtu"
+                        ? ParseNumber(UnitIdBox, "单元号") : _selectedConnection.UnitId;
+                    var item = _selectedConnection;
+                    item.Name = NameBox.Text;
+                    item.Transport = transport;
+                    item.Host = HostBox.Text;
+                    item.Port = port;
+                    item.PortName = PortNameBox.Text;
+                    item.BaudRate = baudRate;
+                    item.DataBits = dataBits;
+                    item.Parity = ParityBox.Text;
+                    item.StopBits = stopBits;
+                    item.Role = (RoleBox.SelectedItem as ComboBoxItem)?.Tag as string;
+                    item.UnitId = unitId;
+                    item.CustomType = CustomTypeBox.Text;
+                    item.LocalPeerId = LocalPeerBox.SelectedValue as string;
+                    if (item.LocalPeerId == "") item.LocalPeerId = null;
+                    item.Endpoint = EndpointBox.Text;
+                    item.Description = DescriptionBox.Text;
+                }
+                else
+                {
+                    _selectedTemplate.Name = NameBox.Text;
+                    _selectedTemplate.ConnectionId = TemplateConnectionBox.SelectedValue as string;
+                    _selectedTemplate.Request = RequestBox.Text;
+                    _selectedTemplate.Response = ResponseBox.Text;
+                }
+                RefreshLists();
+                ErrorText.Visibility = Visibility.Collapsed;
+                return true;
+            }
+            catch (Exception error) { ShowError(error.Message); return false; }
+        }
+
+        private static int? ParseNumber(TextBox field, string name)
+        {
+            if (string.IsNullOrWhiteSpace(field.Text)) return null;
+            if (!int.TryParse(field.Text, out int value))
+                throw new InvalidOperationException(name + "必须填写整数。");
+            return value;
+        }
+
+        private void MarkDirty()
+        {
+            if (_loadingFields || _draft == null) return;
+            _dirty = true;
+            StatusText.Text = "通讯配置草稿已修改，尚未保存；实际通讯未接入。";
+            RefreshAccess();
+        }
+
+        private bool RequireEdit()
+        {
+            if (_saving) { ShowError("配置正在保存，请等待收尾。"); return false; }
+            if (_draft == null) { ShowError("设备通讯配置尚未读取。"); return false; }
+            string issue = RefreshAccess();
+            if (string.IsNullOrWhiteSpace(issue)) return true;
+            ShowError(issue);
+            return false;
+        }
+
+        private void AddConnection_Click(object sender, RoutedEventArgs e)
+        {
+            if (!RequireEdit() || !TryCaptureEditor()) return;
+            var item = new CommunicationConnectionConfiguration
+            {
+                Id = "Connection_" + Guid.NewGuid().ToString("N").Substring(0, 8),
+                Name = "新连接", Transport = "tcp-client"
+            };
+            _draft.Connections.Add(item);
+            _selectedConnection = item;
+            _selectedTemplate = null;
+            _dirty = true;
+            RefreshLists();
+            ShowEditor();
+            StatusText.Text = "已新增连接草稿；请补充地址和端口后检查并保存。";
+        }
+
+        private void AddTemplate_Click(object sender, RoutedEventArgs e)
+        {
+            if (!RequireEdit() || !TryCaptureEditor()) return;
+            var owner = _selectedConnection != null && _selectedConnection.Transport != "modbus-tcp"
+                && _selectedConnection.Transport != "modbus-rtu" ? _selectedConnection
+                : _draft.Connections.FirstOrDefault(connection => connection.Transport != "modbus-tcp" && connection.Transport != "modbus-rtu");
+            if (owner == null) { ShowError("请先配置一个非 Modbus 连接，再添加文本报文模板。"); return; }
+            var item = new CommunicationTemplateConfiguration
+            {
+                Id = "Template_" + Guid.NewGuid().ToString("N").Substring(0, 8),
+                Name = "新模板", ConnectionId = owner.Id
+            };
+            _draft.Templates.Add(item);
+            _selectedConnection = null;
+            _selectedTemplate = item;
+            _dirty = true;
+            RefreshLists();
+            ShowEditor();
+            StatusText.Text = "已新增报文模板草稿；发送与回复内容由设备协议决定。";
+        }
+
+        private void Delete_Click(object sender, RoutedEventArgs e)
+        {
+            if (!RequireEdit()) return;
+            if (_selectedConnection != null)
+            {
+                string id = _selectedConnection.Id;
+                if (_draft.Templates.Any(item => string.Equals(item.ConnectionId, id, StringComparison.OrdinalIgnoreCase))
+                    || _draft.Connections.Any(item => string.Equals(item.LocalPeerId, id, StringComparison.OrdinalIgnoreCase)))
+                { ShowError("此连接仍被模板或本地对端引用，请先处理引用。"); return; }
+                _draft.Connections.Remove(_selectedConnection);
+                _selectedConnection = null;
+            }
+            else if (_selectedTemplate != null)
+            {
+                _draft.Templates.Remove(_selectedTemplate);
+                _selectedTemplate = null;
+            }
+            else return;
+            _dirty = true;
+            RefreshLists();
+            ShowEditor();
+            StatusText.Text = "已从草稿移除，保存前不会修改设备工程。";
+        }
+
+        private void Validate_Click(object sender, RoutedEventArgs e)
+        {
+            if (!TryCaptureEditor() || _draft == null) return;
+            var issues = MachineCommunicationConfigurationValidator.Validate(_draft);
+            if (issues.Count > 0) ShowError(string.Join("\n", issues.Take(12)));
+            else
+            {
+                ErrorText.Visibility = Visibility.Collapsed;
+                StatusText.Text = "配置校验通过；实际通讯收发尚未接入。";
+            }
+        }
+
+        private async void Save_Click(object sender, RoutedEventArgs e)
+        {
+            if (_saving || !RequireEdit() || !TryCaptureEditor()) return;
+            var issues = MachineCommunicationConfigurationValidator.Validate(_draft);
+            if (issues.Count > 0) { ShowError(string.Join("\n", issues.Take(12))); return; }
+            try
+            {
+                _saving = true;
+                RefreshAccess();
+                _draft = await _workspace.SaveAsync(_draft)
+                    ?? throw new InvalidOperationException("保存入口没有返回当前配置。");
+                _selectedConnection = null;
+                _selectedTemplate = null;
+                _dirty = false;
+                RefreshLists();
+                ShowEditor();
+                ErrorText.Visibility = Visibility.Collapsed;
+                StatusText.Text = "通讯工程参数已保存为 R" + _draft.Revision + "；实际通讯仍未接入。";
+            }
+            catch (Exception error) { ShowError("保存失败，草稿仍在页面：" + error.Message); }
+            finally { _saving = false; RefreshAccess(); }
+        }
+
+        private void Discard_Click(object sender, RoutedEventArgs e)
+        {
+            if (_saving) return;
+            ReadWorkspace();
+        }
+
+        private void ShowError(string message)
+        {
+            ErrorText.Text = message;
+            ErrorText.Visibility = Visibility.Visible;
+        }
+    }
+}

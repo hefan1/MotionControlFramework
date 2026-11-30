@@ -145,6 +145,18 @@ namespace MotionControl.Framework.Runtime.Machine
             }
         }
 
+        /// <summary>读取选中准备项的只读工程摘要；没有提供时返回 null，不推断验收条件。</summary>
+        public PreparationDefinitionSummary ReadPreparationItemDefinition(string stationId, out long configurationVersion)
+        {
+            lock (_preparationSync)
+            {
+                configurationVersion = _preparationConfigurationVersion;
+                var item = _preparations.FirstOrDefault(value => string.Equals(value.StationId, stationId,
+                    StringComparison.OrdinalIgnoreCase));
+                return (item as IPreparationDefinitionPreview)?.DefinitionSummary;
+            }
+        }
+
         /// <summary>确认前只读检查现场；提交时仍由准备命令锁内再次执行完整准入。</summary>
         public async Task CheckPreparationBeforeConfirmationAsync(string stationId, Guid? session,
             long preparationVersion, MachineControlOwner owner, long observationVersion, long identityVersion, CancellationToken token)

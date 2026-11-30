@@ -1,5 +1,6 @@
 using System;
 using System.Windows.Controls;
+using MotionControl.Host.Wpf.Operation;
 using MotionControl.TaskEngine.Wpf.Editing;
 
 namespace MotionControl.Host.Wpf
@@ -7,13 +8,21 @@ namespace MotionControl.Host.Wpf
     /// <summary>同一侧栏入口组合两种保存来源；任务草稿和设备变量仍各自保存。</summary>
     public partial class MainWindow
     {
-        private bool _variableResourcesShowShared;
+        private VariableResourcesArea _variableResourcesArea;
         private bool _selectingConfigurationArea;
 
-        private bool ShowVariableResourcesArea(bool shared)
+        /// <summary>由组合根接入独立的物料位置配置与反馈页面。</summary>
+        internal void SetMaterialPositionPage(UserControl page)
+        {
+            _materialPositionPage = page;
+            if (_currentPageResourceKey == "变量与共享资源"
+                && _variableResourcesArea == VariableResourcesArea.MaterialPositions) UpdatePageContent();
+        }
+
+        private bool ShowVariableResourcesArea(VariableResourcesArea area)
         {
             if (_variableResourcesWorkspace == null) return false;
-            if (shared && _taskConfigurationPage is TaskConfigurationView taskPage)
+            if (area == VariableResourcesArea.Resources && _taskConfigurationPage is TaskConfigurationView taskPage)
             {
                 _selectingConfigurationArea = true;
                 bool selected;
@@ -26,13 +35,15 @@ namespace MotionControl.Host.Wpf
                 }
                 if (ReferenceEquals(ManualDebugContent.Content, _taskConfigurationPage))
                     ManualDebugContent.Content = null;
-                _variableResourcesWorkspace.Show(true, _taskConfigurationPage);
-                _variableResourcesShowShared = true;
+                _variableResourcesWorkspace.Show(area, _taskConfigurationPage);
+                _variableResourcesArea = area;
             }
             else
             {
-                _variableResourcesWorkspace.Show(false, _deviceVariablePage);
-                _variableResourcesShowShared = false;
+                _variableResourcesWorkspace.Show(area,
+                    area == VariableResourcesArea.MaterialPositions ? _materialPositionPage
+                        : area == VariableResourcesArea.Resources ? null : _deviceVariablePage);
+                _variableResourcesArea = area;
             }
             return true;
         }
@@ -43,7 +54,7 @@ namespace MotionControl.Host.Wpf
             if (_selectingConfigurationArea) return;
             string target = area == TaskConfigurationArea.Resources ? "变量与共享资源"
                 : area == TaskConfigurationArea.Library ? "任务库" : "工位配置";
-            if (target == "变量与共享资源") _variableResourcesShowShared = true;
+            if (target == "变量与共享资源") _variableResourcesArea = VariableResourcesArea.Resources;
             if (_currentPageResourceKey == target) return;
             if (_currentPageResourceKey == "工位配置" || _currentPageResourceKey == "任务库"
                 || _currentPageResourceKey == "变量与共享资源")

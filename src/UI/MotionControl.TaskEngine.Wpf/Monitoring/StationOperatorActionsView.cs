@@ -5,15 +5,13 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Threading;
-using MotionControl.TaskEngine.Execution;
-using MotionControl.TaskEngine.Machine;
 
-namespace MotionControl.Host.Wpf.Tasks
+namespace MotionControl.TaskEngine.Wpf.Monitoring
 {
     /// <summary>按已装载设备流程显示工位按钮；实际准入和停轴由任务操作入口执行。</summary>
-    internal sealed class StationOperatorActionsView : UserControl
+    public sealed class StationOperatorActionsView : UserControl
     {
-        private readonly TaskMonitorLauncher _launcher;
+        private readonly IStationOperatorActions _actions;
         private readonly StackPanel _stations = new StackPanel();
         private readonly TextBlock _summary = new TextBlock { TextWrapping = TextWrapping.Wrap };
         private readonly TextBlock _notice = new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = Brushes.DarkRed };
@@ -24,15 +22,16 @@ namespace MotionControl.Host.Wpf.Tasks
         private bool _running;
         private bool _stopping;
 
-        internal StationOperatorActionsView(TaskMonitorLauncher launcher)
+        public StationOperatorActionsView(IStationOperatorActions actions)
         {
-            _launcher = launcher;
+            _actions = actions ?? throw new ArgumentNullException(nameof(actions));
             Background = new SolidColorBrush(Color.FromRgb(243, 246, 250));
             var root = new DockPanel { Margin = new Thickness(14, 8, 14, 12) };
             var toolbar = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8) };
             var load = Button("读取设备流程", async (_, __) => await LoadAsync());
-            _configure = Button("配置工位操作", (_, __) => _launcher.ShowOperatorActionConfiguration());
-            _stop.Content = "停止当前操作";
+            _configure = Button("配置工位操作", (_, __) => _actions.OpenConfiguration());
+            _stop.Content = "停止设备（所有工位）";
+            _stop.ToolTip = "沿顶栏整机停止路径处理，会停止其他正在运行的工位。";
             _stop.Padding = new Thickness(11, 6, 11, 6);
             _stop.Click += Stop_Click;
             toolbar.Children.Add(load);
@@ -64,7 +63,7 @@ namespace MotionControl.Host.Wpf.Tasks
 
         private async Task LoadAsync()
         {
-            try { await _launcher.EnsureTaskSessionAsync(); _notice.Text = "设备流程已读取；操作前请核对工位和现场。"; }
+            try { await _actions.LoadCurrentFlowAsync(); _notice.Text = "设备流程已读取；操作前请核对工位和现场。"; }
             catch (Exception error) { _notice.Text = error.Message; }
             Refresh(true);
         }
@@ -77,10 +76,9 @@ namespace MotionControl.Host.Wpf.Tasks
             Refresh(true);
             try
             {
-                TaskRunSnapshot result = await _launcher.RunOperatorActionAsync(key.StationId, key.ActionId,
+                await _actions.RunAsync(key.StationId, key.ActionId,
                     () => Dispatcher.BeginInvoke(new Action(() => Refresh(true))));
-                _notice.Text = result.State == TaskRunState.Completed
-                    ? "操作完成，轴停稳与资源状态已确认。" : "操作未完成，请核查现场与当前报警。";
+                _notice.Text = "操作完成，轴停稳与资源状态已确认。";
             }
             catch (Exception error) { _notice.Text = "工位操作未完成：" + error.Message; }
             finally { _running = false; Refresh(true); }
@@ -92,15 +90,15 @@ namespace MotionControl.Host.Wpf.Tasks
             _stopping = true;
             _notice.Text = "已请求停止，正在确认轴和工步收尾。";
             Refresh(true);
-            try { await _launcher.StopOperatorActionAsync(); _notice.Text = "停止请求已收尾；请核查现场后再操作。"; }
+            try { await _actions.StopAsync(); _notice.Text = "整机停止请求已收尾；请核查现场后再操作。"; }
             catch (Exception error) { _notice.Text = "停止状态未确认：" + error.Message; }
             finally { _stopping = false; Refresh(true); }
         }
 
         internal void Refresh(bool force = false)
         {
-            OperatorActionPageState state;
-            try { state = _launcher.ReadOperatorActionPageState(); }
+            StationOperatorActionPageState state;
+            try { state = _actions.ReadState(); }
             catch (Exception error)
             {
                 _summary.Text = "工位操作状态读取失败：" + error.Message;
@@ -109,15 +107,13 @@ namespace MotionControl.Host.Wpf.Tasks
                 return;
             }
             _summary.Text = state.Message;
-            bool canConfigure = _launcher.CanConfigureOperatorActions;
+            bool canConfigure = _actions.CanConfigure;
             _configure.Visibility = canConfigure ? Visibility.Visible : Visibility.Collapsed;
-            var run = state.Operation?.Run;
-            bool active = run != null && (run.State == TaskRunState.Running || run.State == TaskRunState.Paused
-                || run.State == TaskRunState.Cancelling);
+            bool active = state.Operation?.IsActive == true;
             _stop.IsEnabled = (active || _running) && !_stopping;
             string signature = state.Message + "|" + canConfigure + "|" + _running + "|" + _stopping + "|" + state.Operation?.StationId
-                + "|" + state.Operation?.ActionId + "|" + state.Operation?.ReviewRequired + "|" + run?.State
-                + "|" + string.Join(";", run?.Nodes.Select(node => node.Name + node.State + node.Detail) ?? Array.Empty<string>())
+                + "|" + state.Operation?.ActionId + "|" + state.Operation?.ReviewRequired + "|" + state.Operation?.Status
+                + "|" + state.Operation?.Detail
                 + "|" + string.Join(";", state.Stations.Select(station => station.StationId + station.Enabled
                     + string.Join(",", station.Actions.Select(action => action.ActionId + action.Name))));
             if (!force && signature == _lastSignature) return;
@@ -129,14 +125,14 @@ namespace MotionControl.Host.Wpf.Tasks
                     Foreground = Brushes.SlateGray, Margin = new Thickness(6, 16, 6, 0) });
                 return;
             }
-            foreach (TaskOperatorStation station in state.Stations)
+            foreach (StationOperatorStationDisplay station in state.Stations)
             {
                 if (station.Actions.Count == 0) continue;
                 var panel = new StackPanel();
                 panel.Children.Add(new TextBlock { Text = station.Name + (station.Enabled ? "" : " · 已停用"),
                     FontWeight = FontWeights.SemiBold, FontSize = 15, Margin = new Thickness(0, 0, 0, 8) });
                 var buttons = new WrapPanel();
-                foreach (TaskOperatorActionDefinition action in station.Actions)
+                foreach (StationOperatorButtonDisplay action in station.Actions)
                 {
                     var button = Button(action.Name, Run_Click);
                     button.Tag = new ActionKey(station.StationId, action.ActionId);
@@ -150,20 +146,15 @@ namespace MotionControl.Host.Wpf.Tasks
                 panel.Children.Add(buttons);
                 if (canConfigure)
                 {
-                    var configureStation = Button("配置此工位", (_, __) => _launcher.ShowOperatorActionConfiguration(station.StationId));
+                    var configureStation = Button("配置此工位", (_, __) => _actions.OpenConfiguration(station.StationId));
                     configureStation.Margin = new Thickness(0, 7, 0, 0);
                     configureStation.HorizontalAlignment = HorizontalAlignment.Left;
                     panel.Children.Add(configureStation);
                 }
-                if (state.Operation?.StationId == station.StationId && run != null)
+                if (state.Operation?.StationId == station.StationId)
                 {
-                    var step = run.Nodes.LastOrDefault(node => node.State == TaskNodeState.Waiting
-                        || node.State == TaskNodeState.Moving || node.State == TaskNodeState.Running);
-                    string status = state.Operation.ReviewRequired ? "待核查"
-                        : run.State == TaskRunState.Completed ? "已完成" : run.State == TaskRunState.Running ? "执行中"
-                        : run.State == TaskRunState.Cancelling ? "正在停止" : run.State.ToString();
-                    string detail = step == null ? run.Error?.Message : step.Name + " · " + step.Detail;
-                    panel.Children.Add(new TextBlock { Text = status + (string.IsNullOrWhiteSpace(detail) ? "" : " · " + detail),
+                    panel.Children.Add(new TextBlock { Text = state.Operation.Status
+                        + (string.IsNullOrWhiteSpace(state.Operation.Detail) ? "" : " · " + state.Operation.Detail),
                         TextWrapping = TextWrapping.Wrap, Foreground = state.Operation.ReviewRequired ? Brushes.DarkRed : Brushes.SlateGray,
                         Margin = new Thickness(0, 6, 0, 0) });
                 }

@@ -83,6 +83,10 @@
  <sys:String x:Key="任务编辑.会话信息未提供">版本、会话标识和加载时间未提供</sys:String>
  <sys:String x:Key="任务编辑.保存草稿">保存草稿</sys:String>
  <sys:String x:Key="任务编辑.保存并检查">保存并检查</sys:String>
+ <sys:String x:Key="任务编辑.检查并更新">检查并更新</sys:String>
+ <sys:String x:Key="任务编辑.草稿已保存但检查未通过">草稿已保存；检查未通过，请双击问题定位。任务文件未更新。</sys:String>
+ <sys:String x:Key="任务编辑.未配置任务文件更新入口">未配置任务文件更新入口。</sys:String>
+ <sys:String x:Key="任务编辑.检查并更新失败">检查并更新失败</sys:String>
  <sys:String x:Key="任务编辑.草稿已保存">草稿已保存</sys:String>
  <sys:String x:Key="任务编辑.备份与恢复">备份与恢复</sys:String>
  <sys:String x:Key="任务编辑.备份说明">备份范围为当前设备的完整任务工作区：工位安排、任务库和共享资源；从编辑器导出也包含当前未保存任务，并保留未保存标记。不包含轴映射、IO映射、设备变量或通讯参数；备份只能恢复到相同设备标识。恢复只替换草稿，运行任务文件保持不变，并会按当前硬件配置重新检查。</sys:String>

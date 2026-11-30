@@ -318,6 +318,7 @@ namespace MotionControl.Host.Wpf
             _mainWindow.SetSafetyInterlockConfigurationPage(_safetyInterlockPage);
             _mainWindow.SetAlarmCatalogConfigurationPage(_alarmCatalogPage);
             _mainWindow.SetDeviceVariablePage(_deviceVariablePage);
+            CreateAuxiliaryConfigurationPages();
             var runtimeLogPage = new Operation.RuntimeLogView();
             runtimeLogPage.SetMachineDirectory(_configurationStore.GetMachineDirectory(MachineId));
             _mainWindow.SetRuntimeLogPage(runtimeLogPage);

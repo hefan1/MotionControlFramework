@@ -377,6 +377,7 @@ namespace MotionControl.Host.Wpf.Operation
             var selected = StationsGrid.SelectedItem as PreparationRow;
             UpdatePreparationPanels(connected, scopeTrusted, completed, selected);
             UpdatePreparationActions(observedRuntime, session, owner, stationListVersion, observationVersion, scopeTrusted, selected);
+            UpdatePreparationDefinition(observedRuntime, session, owner, stationListVersion, scopeTrusted, selected);
             var previewRuntime = _runtime;
             string previewText = !scopeTrusted && connected
                 ? task ? PageText("所选回零范围待确认。当前配置的任务准备会话尚未确认。",

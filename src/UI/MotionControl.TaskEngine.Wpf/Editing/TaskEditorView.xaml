@@ -37,7 +37,8 @@
     </Grid>
     <StackPanel Grid.Column="2" Orientation="Horizontal">
      <Button Content="{DynamicResource 任务编辑.检查任务}" Click="Check_Click"/>
-     <Button Content="{DynamicResource 任务编辑.保存草稿}" Click="Save_Click" Style="{StaticResource 编辑主要按钮}"/>
+     <Button Content="{DynamicResource 任务编辑.保存草稿}" Click="Save_Click"/>
+     <Button Content="{DynamicResource 任务编辑.检查并更新}" Click="CheckAndUpdate_Click" Style="{StaticResource 编辑主要按钮}"/>
     </StackPanel>
    </Grid>
   </Border>

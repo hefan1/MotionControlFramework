@@ -17,6 +17,9 @@
     <sys:String x:Key="工位操作">Station Actions</sys:String>
     <sys:String x:Key="工位操作页面说明">Run an applied single-run station task and inspect its step, wait and stop review state.</sys:String>
     <sys:String x:Key="变量与共享资源">Variables and Shared Resources</sys:String>
+    <sys:String x:Key="物料位置">Material Positions</sys:String>
+    <sys:String x:Key="通讯配置">Communication Configuration</sys:String>
+    <sys:String x:Key="通讯配置页面说明">Maintain device connections and message templates. Saving settings does not establish a connection.</sys:String>
     <sys:String x:Key="共享资源">Shared Resources</sys:String>
     <sys:String x:Key="变量与共享资源页面说明">Device variables and task resources are saved separately; switching tabs does not apply settings or start the machine.</sys:String>
     <sys:String x:Key="插补运动">Interpolation</sys:String>

@@ -83,6 +83,10 @@
  <sys:String x:Key="任务编辑.会话信息未提供">Version, session ID, and load time not provided</sys:String>
  <sys:String x:Key="任务编辑.保存草稿">Save draft</sys:String>
  <sys:String x:Key="任务编辑.保存并检查">Save and check</sys:String>
+ <sys:String x:Key="任务编辑.检查并更新">Check and update</sys:String>
+ <sys:String x:Key="任务编辑.草稿已保存但检查未通过">Draft saved; check failed. Double-click an issue to locate it. Task files were not updated.</sys:String>
+ <sys:String x:Key="任务编辑.未配置任务文件更新入口">The task-file update entry is unavailable.</sys:String>
+ <sys:String x:Key="任务编辑.检查并更新失败">Check and update failed</sys:String>
  <sys:String x:Key="任务编辑.草稿已保存">Draft saved</sys:String>
  <sys:String x:Key="任务编辑.备份与恢复">Backup and restore</sys:String>
  <sys:String x:Key="任务编辑.备份说明">The backup contains the complete task workspace for this machine: station schedule, task library, and shared resources. Exporting from the editor also includes the current unsaved task and preserves its unsaved indicator. Axis and IO mappings, device variables, and communication settings are excluded. Restore is limited to the same machine ID, replaces only the draft, leaves active files unchanged, and checks against the current hardware configuration.</sys:String>

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -12,7 +13,8 @@ using MotionControl.TaskEngine.Preparation;
 namespace MotionControl.TaskEngine.MachineDevice.Preparation
 {
     /// <summary>把一次任务准备适配为框架通用工位准备；只使用现有会话设备，不创建第二控制器。</summary>
-    public sealed class TaskStationPreparation : IStationPreparation, IPreparationActionPreview
+    public sealed class TaskStationPreparation : IStationPreparation, IPreparationActionPreview,
+        IPreparationDefinitionPreview
     {
         /// <summary>已冻结的工位准备定义。</summary>
         private readonly TaskStationPreparationDefinition _definition;
@@ -20,13 +22,40 @@ namespace MotionControl.TaskEngine.MachineDevice.Preparation
         private readonly TaskMachineController _machine;
         /// <summary>原任务会话共用的轴、IO 和变量端口。</summary>
         private readonly ITaskDevice _device;
+        private readonly PreparationDefinitionSummary _definitionSummary;
 
         /// <summary>保存配置并登记生产前必须完成的准备，不发运动或写变量。</summary>
-        internal TaskStationPreparation(TaskStationPreparationDefinition definition, TaskMachineController machine, ITaskDevice device)
+        internal TaskStationPreparation(TaskStationPreparationDefinition definition, TaskMachineController machine,
+            ITaskDevice device, string taskName, IReadOnlyDictionary<string, string> stationNames)
         {
             _definition = definition; _machine = machine; _device = device;
+            var related = definition.StationIds.Select(id => stationNames.TryGetValue(id, out string name)
+                ? name + " [" + id + "]" : id).ToArray();
+            var acceptance = new List<string>();
+            foreach (TaskPreparationAxis axis in definition.Axes)
+            {
+                string unit = device.Catalog.Axes.TryGetValue(axis.Name, out var known)
+                    ? known.EngineeringUnit : string.Empty;
+                acceptance.Add("轴 " + axis.Name + "：已使能、回零、停稳且无报警；待机位置 "
+                    + Format(axis.Position) + " ± " + Format(axis.Tolerance)
+                    + (string.IsNullOrWhiteSpace(unit) ? string.Empty : " " + unit));
+            }
+            acceptance.AddRange(definition.Inputs.Select(item => "输入 " + item.Name + "：完成后"
+                + Expected(item.Expected)));
+            acceptance.AddRange(definition.Outputs.Select(item => "输出 " + item.Name + "：执行前后保持"
+                + Expected(item.Expected)));
+            acceptance.AddRange(definition.EmptyVariables.Select(name => "占料 " + name + "：执行前后明确无料"));
+            _definitionSummary = new PreparationDefinitionSummary(
+                (string.IsNullOrWhiteSpace(taskName) ? definition.TaskId : taskName)
+                    + " [" + definition.TaskId + "]", related, acceptance);
             _machine.RegisterPreparationTask(definition.TaskId, ValidateReady);
         }
+
+        private static string Format(double? value) => value.HasValue
+            ? value.Value.ToString("G", CultureInfo.InvariantCulture) : "未配置";
+
+        private static string Expected(bool? value) => !value.HasValue ? "未确认"
+            : value.Value ? "有效 (ON)" : "无效 (OFF)";
 
         /// <summary>稳定工位标识，用于依赖和状态显示。</summary>
         public string StationId => _definition.Id;
@@ -36,6 +65,9 @@ namespace MotionControl.TaskEngine.MachineDevice.Preparation
         public IReadOnlyCollection<string> Dependencies => _definition.Dependencies.AsReadOnly();
         /// <summary>显示当前任务会话中冻结的实际准备步骤。</summary>
         public IReadOnlyList<string> PreparationActions => _machine.ReadPreparationTaskActions(_definition.TaskId);
+
+        /// <summary>与当前任务会话一起安装的静态定义；不代表当前轴和 IO 已通过验收。</summary>
+        public PreparationDefinitionSummary DefinitionSummary => _definitionSummary;
 
         /// <summary>开始前核对会话未生产、无在制品且关联轴停稳；不把未知信号当作安全。</summary>
         public Task ValidateStartAsync(CancellationToken cancellationToken)

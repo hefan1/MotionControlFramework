@@ -246,6 +246,20 @@
                     HorizontalAlignment="Left" Margin="0,8,0,0"/>
            </StackPanel>
           </Border>
+          <Expander x:Name="PreparationDefinitionExpander" Header="准备定义" Margin="0,12,0,0"
+                    Style="{StaticResource OperatorPage.InfoExpander}" Visibility="Collapsed">
+           <StackPanel>
+            <TextBlock x:Name="PreparationTaskText" TextWrapping="Wrap" Foreground="#40536A" Margin="0,0,0,6"/>
+            <TextBlock x:Name="PreparationRelatedStationsText" TextWrapping="Wrap" Foreground="#40536A" Margin="0,0,0,8"/>
+            <TextBlock x:Name="PreparationAcceptanceHeadingText" FontWeight="SemiBold" Foreground="#3D5069" Margin="0,0,0,5"/>
+            <ItemsControl x:Name="PreparationAcceptanceList">
+             <ItemsControl.ItemTemplate>
+              <DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" Foreground="#40536A" Margin="0,0,0,5"/></DataTemplate>
+             </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBlock x:Name="PreparationDefinitionNoteText" TextWrapping="Wrap" Foreground="#728399" FontSize="11" Margin="0,6,0,0"/>
+           </StackPanel>
+          </Expander>
          </StackPanel>
         </ScrollViewer>
         <Expander x:Name="ChecksExpander" Header="{DynamicResource 操作页.当前缺项与后续检查}" Margin="0,10,0,0" Style="{StaticResource OperatorPage.InfoExpander}">

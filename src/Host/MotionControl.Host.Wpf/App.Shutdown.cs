@@ -62,6 +62,7 @@ namespace MotionControl.Host.Wpf
                 {
                     if (_taskConfigurationPage != null && !_taskConfigurationPage.ConfirmClose()) { CancelEquipmentProjectOpen(); return; }
                     if (_alarmCatalogPage != null && !_alarmCatalogPage.ConfirmClose()) { CancelEquipmentProjectOpen(); return; }
+                    if (!ConfirmAuxiliaryConfigurationClose()) { CancelEquipmentProjectOpen(); return; }
                     _taskEditsCloseConfirmed = true;
                 }
 
@@ -168,6 +169,7 @@ namespace MotionControl.Host.Wpf
             {
                 if (_taskConfigurationPage != null && !_taskConfigurationPage.ConfirmClose()) { CancelEquipmentProjectOpen(); ReleaseShutdownProjectGate(); e.Cancel = true; return; }
                 if (_alarmCatalogPage != null && !_alarmCatalogPage.ConfirmClose()) { CancelEquipmentProjectOpen(); ReleaseShutdownProjectGate(); e.Cancel = true; return; }
+                if (!ConfirmAuxiliaryConfigurationClose()) { CancelEquipmentProjectOpen(); ReleaseShutdownProjectGate(); e.Cancel = true; return; }
                 _taskEditsCloseConfirmed = true;
             }
             try

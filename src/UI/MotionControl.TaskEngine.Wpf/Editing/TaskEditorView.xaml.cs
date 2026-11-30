@@ -52,6 +52,8 @@ namespace MotionControl.TaskEngine.Wpf.Editing
         private bool _isDirty;
         /// <summary>保存草稿时通知所属任务配置页持久化完整草稿包。</summary>
         public event EventHandler DraftSaved;
+        /// <summary>请求所属工作区保存、检查整机任务并更新任务文件；编辑器自身不写运行文件。</summary>
+        public event EventHandler CheckAndUpdateRequested;
         /// <summary>请求所属页面导出包含当前未保存任务的设备任务备份。</summary>
         public event EventHandler BackupExportRequested;
         /// <summary>返回所属任务配置页。</summary>
@@ -521,6 +523,13 @@ namespace MotionControl.TaskEngine.Wpf.Editing
         }
         /// <summary>将任务副本提交给所属页面保存完整草稿；失败时仍保持未保存状态。</summary>
         private void Save_Click(object sender, RoutedEventArgs e) { SaveDraft(); }
+        /// <summary>由所属工作区执行整机检查和文件更新，失败时仍保留当前输入。</summary>
+        private void CheckAndUpdate_Click(object sender, RoutedEventArgs e)
+        {
+            if (CheckAndUpdateRequested == null) { StatusText.Text = T("未配置任务文件更新入口"); return; }
+            try { CheckAndUpdateRequested.Invoke(this, EventArgs.Empty); }
+            catch (Exception error) { ShowEditorError("检查并更新失败", error); }
+        }
         /// <summary>保存只写草稿，不更新仿真任务文件或设备。</summary>
         public bool SaveDraft()
         {

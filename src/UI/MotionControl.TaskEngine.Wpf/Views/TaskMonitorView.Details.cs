@@ -155,6 +155,7 @@ namespace MotionControl.TaskEngine.Wpf.Views
             StationDetailsState.DataContext = confirmed ? row : null;
             StationSourceExpander.Visibility = row == null ? Visibility.Collapsed : Visibility.Visible;
             StationWaitCard.Visibility = Visibility.Collapsed;
+            UpdateStationOperatorActions(confirmed ? row : null);
             if (row == null) return;
 
             string taskId = row.Snapshot.TaskId;
