@@ -206,12 +206,23 @@
        <StackPanel>
         <TextBlock x:Name="PreparationStepsHeading" FontSize="14" FontWeight="SemiBold" Foreground="#3D5069" Margin="0,0,0,10"/>
         <TextBlock x:Name="PreparationStepsHint" Foreground="#728399" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,6"/>
+        <Border Background="{StaticResource PreparationView.ListHeaderBackgroundBrush}" Margin="0,4,0,0" Padding="8,6">
+         <Grid>
+          <Grid.ColumnDefinitions><ColumnDefinition Width="42"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+          <TextBlock x:Name="PreparationStepNumberHeader" Foreground="#596B7D" FontSize="11"/>
+          <TextBlock x:Name="PreparationStepActionHeader" Grid.Column="1" Foreground="#596B7D" FontSize="11"/>
+         </Grid>
+        </Border>
         <ScrollViewer MaxHeight="510" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
          <ItemsControl x:Name="PreparationActionsList">
           <ItemsControl.ItemTemplate>
            <DataTemplate>
             <Border BorderBrush="#E1E7EF" BorderThickness="0,0,0,1" Padding="8,8">
-             <TextBlock Text="{Binding}" TextWrapping="Wrap" Foreground="#245982"/>
+             <Grid>
+              <Grid.ColumnDefinitions><ColumnDefinition Width="42"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+              <TextBlock Text="{Binding Number}" Foreground="#60748B" FontSize="11" VerticalAlignment="Center"/>
+              <TextBlock Grid.Column="1" Text="{Binding Description}" TextWrapping="Wrap" Foreground="#245982"/>
+             </Grid>
             </Border>
            </DataTemplate>
           </ItemsControl.ItemTemplate>

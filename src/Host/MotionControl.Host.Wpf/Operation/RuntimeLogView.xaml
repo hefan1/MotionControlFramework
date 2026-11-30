@@ -16,35 +16,38 @@
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
-        <Border Background="#F7F9FC" BorderBrush="#D8E2EE" BorderThickness="1" CornerRadius="6" Padding="10,8">
+        <Border Grid.RowSpan="3" Background="White" BorderBrush="#D9E0E8" BorderThickness="1" CornerRadius="6"/>
+        <Border Grid.Row="0" Margin="10,10,10,0" Background="#F7F9FC" BorderBrush="#D8E2EE" BorderThickness="1" CornerRadius="6" Padding="10,8">
             <DockPanel LastChildFill="True">
                 <Button DockPanel.Dock="Right" Content="刷新" Click="Refresh_Click" Padding="12,5" Margin="8,0,0,0"/>
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="级别" Foreground="#40536A" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <TextBlock Text="日志级别" Foreground="#40536A" VerticalAlignment="Center" Margin="0,0,6,0"/>
                     <ComboBox x:Name="LevelFilter" Width="100" SelectedIndex="0" SelectionChanged="Filter_Changed" AutomationProperties.Name="日志级别筛选">
-                        <ComboBoxItem Content="全部"/>
+                        <ComboBoxItem Content="全部级别"/>
                         <ComboBoxItem Content="信息"/>
                         <ComboBoxItem Content="警告"/>
                         <ComboBoxItem Content="错误"/>
                     </ComboBox>
-                    <TextBlock Text="查找" Foreground="#40536A" VerticalAlignment="Center" Margin="16,0,6,0"/>
+                    <TextBlock Text="搜索日志" Foreground="#40536A" VerticalAlignment="Center" Margin="16,0,6,0"/>
                     <TextBox x:Name="SearchBox" Width="280" Padding="6,4" TextChanged="Filter_Changed"
                              AutomationProperties.Name="搜索时间来源或内容" ToolTip="搜索时间、级别、来源或内容"/>
                     <TextBlock x:Name="CountText" Foreground="#596B7D" VerticalAlignment="Center" Margin="12,0,0,0"/>
                 </StackPanel>
             </DockPanel>
         </Border>
-        <StackPanel Grid.Row="1" Margin="2,8,2,8">
-            <TextBlock x:Name="StatusText" Foreground="#596B7D" TextWrapping="Wrap"
-                       Text="运行日志只显示已保存的整机状态和报警事件；任务步骤尚未接入运行日志。"/>
-            <TextBlock x:Name="ErrorText" Foreground="#B13F35" TextWrapping="Wrap" Margin="0,4,0,0" Visibility="Collapsed"/>
-        </StackPanel>
-        <Border Grid.Row="2" Background="White" BorderBrush="#D9E0E8" BorderThickness="1" CornerRadius="6">
+        <Border Grid.Row="1" Margin="12,8,12,8" Background="#F7F9FC" Padding="9,7">
+            <StackPanel>
+                <TextBlock x:Name="StatusText" Foreground="#596B7D" TextWrapping="Wrap"
+                           Text="运行日志只显示已保存的整机状态和报警事件；任务步骤尚未接入运行日志。"/>
+                <TextBlock x:Name="ErrorText" Foreground="#B13F35" TextWrapping="Wrap" Margin="0,4,0,0" Visibility="Collapsed"/>
+            </StackPanel>
+        </Border>
+        <Border Grid.Row="2" Margin="10,0,10,10" Background="White" BorderBrush="#D9E0E8" BorderThickness="0" CornerRadius="0">
             <Grid>
                 <DataGrid x:Name="LogGrid" AutoGenerateColumns="False" IsReadOnly="True" HeadersVisibility="Column"
                           GridLinesVisibility="Horizontal" CanUserAddRows="False" CanUserDeleteRows="False"
                           CanUserReorderColumns="False" SelectionMode="Single" BorderThickness="0"
-                          RowHeight="30" Foreground="#26384D" Background="White">
+                          RowHeight="37" Foreground="#26384D" Background="White">
                     <DataGrid.Columns>
                         <DataGridTextColumn Header="时间" Binding="{Binding Time}" Width="170"/>
                         <DataGridTextColumn Header="级别" Binding="{Binding Level}" Width="75"/>

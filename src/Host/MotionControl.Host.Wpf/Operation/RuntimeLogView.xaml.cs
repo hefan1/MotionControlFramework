@@ -91,13 +91,13 @@ namespace MotionControl.Host.Wpf.Operation
             if (LogGrid == null || LevelFilter == null || SearchBox == null) return;
             string level = (LevelFilter.SelectedItem as ComboBoxItem)?.Content as string;
             string search = SearchBox.Text?.Trim();
-            var rows = _entries.Where(item => (string.IsNullOrEmpty(level) || level == "全部" || item.Level == level)
+            var rows = _entries.Where(item => (string.IsNullOrEmpty(level) || level == "全部级别" || item.Level == level)
                 && (string.IsNullOrEmpty(search) || item.Time.IndexOf(search, StringComparison.OrdinalIgnoreCase) >= 0
                     || item.Level.IndexOf(search, StringComparison.OrdinalIgnoreCase) >= 0
                     || item.Source.IndexOf(search, StringComparison.OrdinalIgnoreCase) >= 0
                     || item.Content.IndexOf(search, StringComparison.OrdinalIgnoreCase) >= 0)).ToList();
             LogGrid.ItemsSource = rows;
-            CountText.Text = rows.Count + " / " + _entries.Count + " 条";
+            CountText.Text = "显示 " + rows.Count + " / " + _entries.Count;
             EmptyText.Text = _entries.Count == 0 ? "暂无已保存的运行事件" : "当前筛选无匹配事件";
             EmptyText.Visibility = rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         }

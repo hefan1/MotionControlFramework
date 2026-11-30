@@ -228,8 +228,20 @@ namespace MotionControl.TaskEngine.Wpf.Views
                 }
                 _snapshot = _session.Machine.GetSnapshot();
                 var stations = new List<StationTaskSnapshot>();
-                if (_snapshot.Initialization != null) stations.Add(_snapshot.Initialization);
+                // 初始化是整机准备任务，不计入运行工作台的生产工位；流程调试仍可查看它。
+                if (_showStepDebug && _snapshot.Initialization != null) stations.Add(_snapshot.Initialization);
                 stations.AddRange(_snapshot.Stations);
+                var listedIds = new HashSet<string>(stations.Select(item => item.StationId), StringComparer.OrdinalIgnoreCase);
+                foreach (var obsolete in _stations.Where(item => !listedIds.Contains(item.Id)).ToArray())
+                    _stations.Remove(obsolete);
+                if (_viewedStation != null && !_stations.Contains(_viewedStation))
+                {
+                    _viewedStation = null;
+                    _selected = null;
+                    _steps = new TaskStepRow[0];
+                    StepsTree.ItemsSource = _steps;
+                    StationsGrid.SelectedItem = null;
+                }
                 foreach (var station in stations)
                 {
                     var row = _stations.FirstOrDefault(item => item.Id == station.StationId);
@@ -246,7 +258,11 @@ namespace MotionControl.TaskEngine.Wpf.Views
                         : "任务会话未确认；保留步骤仅供核查，不能代表当前设备状态。")
                     : metadata == null
                         ? (_hideSourcePath ? T("任务来源摘要") : string.Format(T("流程数据来源格式"), source))
-                        : _hideSourcePath ? T("设备流程已读取")
+                        : _hideSourcePath
+                            ? (_guidanceEnglish ? "Equipment: " : "设备：") + metadata.MachineId
+                                + (_guidanceEnglish ? " · Task list · manifest R" : " · 任务列表 · 设备任务清单 R")
+                                + metadata.MachineConfigurationRevision
+                                + (_guidanceEnglish ? " · task snapshots: " : " · 任务快照：") + metadata.TaskRevisions.Count
                             : (_guidanceEnglish ? "Execution source: task list · " : "执行来源：任务列表 · ") + metadata.FormatSummary(_guidanceEnglish);
                 if (!_sessionIdentityCurrent && !string.IsNullOrWhiteSpace(sessionValidityError))
                     SourceText.Text += (_guidanceEnglish ? " Session check failed: " : " 会话核查失败：") + sessionValidityError;
@@ -264,10 +280,8 @@ namespace MotionControl.TaskEngine.Wpf.Views
                         + (_guidanceEnglish ? ". Next: inspect each resource using the session resource-inspection entry. Isolation remains until confirmed." : "。下一步：从任务会话的资源核查入口逐项核查；未确认前继续保留隔离。");
                 SourceText.ToolTip = SourceText.Text;
                 SourceText.Visibility = string.IsNullOrWhiteSpace(SourceText.Text) ? Visibility.Collapsed : Visibility.Visible;
-                // 正式 Host 已显示设备身份；正常来源收纳到工位详情，异常仍固定显示在列表上方。
-                SourceBanner.Visibility = _hideSourcePath && _sessionIdentityCurrent
-                    && _snapshot.State != TaskMachineState.Stopped && _snapshot.State != TaskMachineState.Faulted
-                    && blockedResources.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+                // 正常会话也展示确切的设备与流程身份；来源路径仍留在 Host 工程诊断区。
+                SourceBanner.Visibility = string.IsNullOrWhiteSpace(SourceText.Text) ? Visibility.Collapsed : Visibility.Visible;
                 RefreshStatus.Text = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
                 _refreshFailed = false;
                 RefreshStationFilters();

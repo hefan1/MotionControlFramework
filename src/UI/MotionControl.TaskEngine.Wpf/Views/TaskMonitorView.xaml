@@ -180,6 +180,8 @@
    <Border x:Name="TaskStationStatusCard" Grid.Row="1" Grid.Column="4" Style="{StaticResource 内容边框}" VerticalAlignment="Top">
     <ScrollViewer x:Name="StationStatusScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" MaxHeight="396">
      <StackPanel x:Name="StationStatusFields" Margin="12">
+      <TextBlock x:Name="DebugPanelTitle" Text="{DynamicResource 任务监控.现场调试}"
+                 FontSize="14" FontWeight="SemiBold" Margin="0,0,0,9" Visibility="Collapsed"/>
       <TextBlock x:Name="StationDetailsTitle" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap"/>
       <DockPanel Margin="0,10,0,12">
        <Border DockPanel.Dock="Left" Background="#EDF2F8" CornerRadius="3" Padding="6,3" Margin="0,0,9,0" VerticalAlignment="Top">
@@ -194,6 +196,7 @@
                  Visibility="Collapsed" TextWrapping="Wrap" Foreground="#596B7D" Margin="0,0,0,10"/>
        <Border x:Name="StepDebugCard" Visibility="Collapsed" Margin="0,0,0,10">
        <StackPanel>
+         <TextBlock Text="{DynamicResource 任务监控.可以做什么}" FontWeight="SemiBold" Margin="0,0,0,6"/>
          <Border Background="#F1F7FF" BorderBrush="#C9DDF2" BorderThickness="1" CornerRadius="4" Padding="9" Margin="0,0,0,8">
           <DockPanel><Button x:Name="ExecuteDebugStepButton" DockPanel.Dock="Right" Click="ExecuteDebugStep_Click" Margin="10,0,0,0" Background="#2375D1" Foreground="White"/>
            <TextBlock x:Name="StepDebugHint" TextWrapping="Wrap" VerticalAlignment="Center"/>
@@ -287,7 +290,10 @@
      <TreeView x:Name="StepsTree" Grid.Row="2" BorderBrush="#D9E0E8" BorderThickness="1,0,1,1" HorizontalContentAlignment="Stretch" SelectedItemChanged="Step_Selected" PreviewMouseDown="StepsTree_PreviewMouseDown" PreviewKeyDown="StepsTree_PreviewKeyDown" ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
     </Grid>
    </Border>
-   <Border x:Name="TaskStepDetailsCard" Grid.Row="1" Style="{StaticResource 内容边框}" Margin="0,10,0,0">
+   <Expander x:Name="TaskStepDetailsExpander" Grid.Row="1" IsExpanded="True"
+             Header="{DynamicResource 任务监控.步骤详情}" Margin="0,10,0,0"
+             Background="White" BorderBrush="#D8E2EE" BorderThickness="1" Padding="4">
+   <Border x:Name="TaskStepDetailsCard" Style="{StaticResource 内容边框}">
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
      <StackPanel Margin="14">
      <Grid Margin="0,0,0,8">
@@ -295,7 +301,6 @@
       <TextBlock Text="{DynamicResource 任务监控.当前查看节点}" FontWeight="SemiBold" Margin="0,2,10,0"/>
       <TextBlock x:Name="ViewedNodeText" Grid.Column="1" TextWrapping="Wrap" ToolTip="{DynamicResource 任务监控.当前查看来源}"/>
      </Grid>
-      <TextBlock Text="{DynamicResource 任务监控.步骤详情}" FontSize="17" FontWeight="SemiBold" Margin="0,0,0,12"/>
       <TextBlock x:Name="DetailTitle" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,8"/>
       <TextBlock x:Name="DetailKind" Foreground="#596B7D" Margin="0,0,0,8"/>
       <Border Background="#EEF5FF" BorderBrush="#D8E2EE" BorderThickness="1" CornerRadius="4" Padding="9">
@@ -332,6 +337,7 @@
      </StackPanel>
     </ScrollViewer>
    </Border>
+   </Expander>
    </Grid>
    </Expander>
   </Grid>

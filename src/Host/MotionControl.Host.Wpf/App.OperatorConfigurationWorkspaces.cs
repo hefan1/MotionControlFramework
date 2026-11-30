@@ -102,13 +102,32 @@ namespace MotionControl.Host.Wpf
                 ILogicalIo io = connection?.ConnectedLogicalIo;
                 if (connection?.IsConnected != true || runtime == null || io == null)
                     throw new InvalidOperationException("控制器未连接，无法读取当前物料位置反馈。");
-                MaterialPositionObservation result = await MaterialPositionObserver.ObserveAsync(position,
+                MaterialPositionDefinition saved = ReadCurrentBinding(position);
+                MaterialPositionObservation result = await MaterialPositionObserver.ObserveAsync(saved,
                     _app._deviceVariableStore, io, cancellationToken);
+                ReadCurrentBinding(saved);
                 if (!ReferenceEquals(connection, _app._cardConnection)
                     || !ReferenceEquals(runtime, _app._machineRuntime)
                     || !ReferenceEquals(io, connection.ConnectedLogicalIo) || !connection.IsConnected)
                     throw new InvalidOperationException("读取期间设备连接已变化，请重新读取物料位置反馈。");
                 return result;
+            }
+
+            /// <summary>读取前后核对当前已保存绑定，防止旧弹窗把过期 DI 或变量反馈显示成当前配置。</summary>
+            private MaterialPositionDefinition ReadCurrentBinding(MaterialPositionDefinition expected)
+            {
+                if (expected == null || string.IsNullOrWhiteSpace(expected.Id))
+                    throw new InvalidOperationException("物料位置标识未确认，请重新读取配置。");
+                MaterialPositionDefinition saved = new MaterialPositionStore(_app._configurationStore, MachineId)
+                    .Load().Positions.SingleOrDefault(item => string.Equals(item.Id, expected.Id,
+                        StringComparison.OrdinalIgnoreCase));
+                if (saved == null
+                    || !string.Equals(saved.StationId, expected.StationId, StringComparison.OrdinalIgnoreCase)
+                    || !string.Equals(saved.OccupiedVariableName, expected.OccupiedVariableName, StringComparison.OrdinalIgnoreCase)
+                    || !string.Equals(saved.EmptyInputName, expected.EmptyInputName, StringComparison.OrdinalIgnoreCase)
+                    || saved.EmptyInputExpected != expected.EmptyInputExpected)
+                    throw new InvalidOperationException("已保存的物料位置绑定已变化，请关闭编辑窗口并重新读取配置。");
+                return saved;
             }
         }
 

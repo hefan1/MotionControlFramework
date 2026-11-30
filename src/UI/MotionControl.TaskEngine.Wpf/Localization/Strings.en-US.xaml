@@ -29,6 +29,8 @@
  <sys:String x:Key="任务监控.动作说明">Action</sys:String>
  <sys:String x:Key="任务监控.执行说明">Details</sys:String>
  <sys:String x:Key="任务监控.步骤详情">Step details</sys:String>
+ <sys:String x:Key="任务监控.现场调试">On-site debug</sys:String>
+ <sys:String x:Key="任务监控.可以做什么">What to do</sys:String>
  <sys:String x:Key="任务监控.结果">Result</sys:String>
  <sys:String x:Key="任务监控.步骤参数">Step parameters</sys:String>
  <sys:String x:Key="任务监控.关联配置">Related configuration</sys:String>

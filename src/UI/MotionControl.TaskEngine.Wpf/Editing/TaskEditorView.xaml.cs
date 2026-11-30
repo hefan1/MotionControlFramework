@@ -30,6 +30,7 @@ namespace MotionControl.TaskEngine.Wpf.Editing
                 _isDirty = value;
                 DirtyIndicator.Visibility = value ? Visibility.Visible : Visibility.Collapsed;
                 EditorDraftText.Visibility = value ? Visibility.Collapsed : Visibility.Visible;
+                if (value) ReadCurrentFlowButton.Visibility = Visibility.Collapsed;
                 RefreshSourceSummary();
             }
         }
@@ -37,6 +38,16 @@ namespace MotionControl.TaskEngine.Wpf.Editing
         private string _sourceSummary;
         /// <summary>只替换来源显示，不读表单、不保存或更新文件。</summary>
         public void SetSourceSummary(string summary) { _sourceSummary = summary; RefreshSourceSummary(); }
+        /// <summary>只呈现所属工作区和当前会话的真实身份，不从草稿推断设备已读取。</summary>
+        public void SetWorkspaceContext(string context) { WorkspaceContextText.Text = context ?? string.Empty; }
+        /// <summary>文件更新成功后提示人工核对会话；跳转本身不加载任务或启动设备。</summary>
+        public void ShowUpdatedNotice(string warning)
+        {
+            _updateWarning = warning;
+            StatusText.Text = T("更新后读取提示") + (string.IsNullOrWhiteSpace(warning) ? string.Empty : "\n" + warning);
+            ReadCurrentFlowButton.Visibility = Visibility.Visible;
+        }
+        private string _updateWarning;
         /// <summary>当前编辑副本的dirty状态优先于上次完整工作区保存时间。</summary>
         private void RefreshSourceSummary()
         {
@@ -56,6 +67,10 @@ namespace MotionControl.TaskEngine.Wpf.Editing
         public event EventHandler CheckAndUpdateRequested;
         /// <summary>请求所属页面导出包含当前未保存任务的设备任务备份。</summary>
         public event EventHandler BackupExportRequested;
+        /// <summary>请求所属页面打开完整工作区备份与恢复入口。</summary>
+        public event EventHandler BackupRestoreRequested;
+        /// <summary>请求 Host 显示当前任务运行页，不更改会话。</summary>
+        public event EventHandler ReadCurrentFlowRequested;
         /// <summary>返回所属任务配置页。</summary>
         public event EventHandler BackRequested;
         /// <summary>请求 Host 只读定位已有页面。</summary>
@@ -170,6 +185,8 @@ namespace MotionControl.TaskEngine.Wpf.Editing
         public void SetLanguage(string language)
         {
             _language = language; TaskEditingUi.SetLanguage(this, language);
+            if (ReadCurrentFlowButton.Visibility == Visibility.Visible)
+                StatusText.Text = T("更新后读取提示") + (string.IsNullOrWhiteSpace(_updateWarning) ? string.Empty : "\n" + _updateWarning);
             RefreshSourceSummary();
             UpdateHeaders();
             if (TryRead()) { RebuildTree(_selected?.Id); }
@@ -529,6 +546,14 @@ namespace MotionControl.TaskEngine.Wpf.Editing
             if (CheckAndUpdateRequested == null) { StatusText.Text = T("未配置任务文件更新入口"); return; }
             try { CheckAndUpdateRequested.Invoke(this, EventArgs.Empty); }
             catch (Exception error) { ShowEditorError("检查并更新失败", error); }
+        }
+        private void BackupRestore_Click(object sender, RoutedEventArgs e)
+        {
+            BackupRestoreRequested?.Invoke(this, EventArgs.Empty);
+        }
+        private void ReadCurrentFlow_Click(object sender, RoutedEventArgs e)
+        {
+            ReadCurrentFlowRequested?.Invoke(this, EventArgs.Empty);
         }
         /// <summary>保存只写草稿，不更新仿真任务文件或设备。</summary>
         public bool SaveDraft()

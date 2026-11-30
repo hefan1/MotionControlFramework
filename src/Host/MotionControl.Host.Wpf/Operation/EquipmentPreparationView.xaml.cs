@@ -51,6 +51,7 @@ namespace MotionControl.Host.Wpf.Operation
         private long _actionsVersion = -1;
         private string _actionsStationId;
         private IReadOnlyList<string> _actions;
+        private IReadOnlyList<PreparationActionDisplayRow> _actionRows;
         /// <summary>仅筛选当前已显示的记录，准备命令和依赖范围仍以 Runtime 的完整配置为准。</summary>
         private readonly ICollectionView _visibleRows;
         /// <summary>已应用的查找文字；不参与准备条件或工位身份判断。</summary>
@@ -397,10 +398,13 @@ namespace MotionControl.Host.Wpf.Operation
         private void UpdatePreparationActions(MachineRuntime runtime, Guid? session, MachineControlOwner owner,
             long version, long observationVersion, bool scopeTrusted, PreparationRow selected)
         {
-            PreparationStepsHeading.Text = PageText("准备步骤", "Preparation steps");
+            PreparationStepsHeading.Text = owner == MachineControlOwner.TaskEngine
+                ? PageText("任务步骤", "Task steps") : PageText("准备动作", "Preparation actions");
+            PreparationStepNumberHeader.Text = PageText("序号", "No.");
+            PreparationStepActionHeader.Text = PageText("配置动作", "Configured action");
             if (!scopeTrusted || selected == null)
             {
-                _actionsRuntime = null; _actionsStationId = null; _actions = null;
+                _actionsRuntime = null; _actionsStationId = null; _actions = null; _actionRows = null;
                 PreparationActionsList.ItemsSource = null;
                 PreparationStepsHint.Text = scopeTrusted
                     ? PageText("选择准备项目查看步骤。", "Select a preparation item.")
@@ -411,7 +415,7 @@ namespace MotionControl.Host.Wpf.Operation
             if (!ReferenceEquals(_actionsRuntime, runtime) || _actionsSession != session || _actionsOwner != owner
                 || _actionsVersion != version || !string.Equals(_actionsStationId, selected.Id, StringComparison.Ordinal))
             {
-                _actionsRuntime = null; _actionsStationId = null; _actions = null;
+                _actionsRuntime = null; _actionsStationId = null; _actions = null; _actionRows = null;
                 PreparationActionsList.ItemsSource = null;
                 try
                 {
@@ -424,6 +428,7 @@ namespace MotionControl.Host.Wpf.Operation
                         throw new InvalidOperationException(PageText("准备配置已变化，请重新选择。", "Preparation configuration changed; select again."));
                     _actionsRuntime = runtime; _actionsSession = session; _actionsOwner = owner;
                     _actionsVersion = version; _actionsStationId = selected.Id; _actions = actions;
+                    _actionRows = actions?.Select((action, index) => new PreparationActionDisplayRow(index + 1, action)).ToArray();
                 }
                 catch (Exception error)
                 {
@@ -431,10 +436,11 @@ namespace MotionControl.Host.Wpf.Operation
                     return;
                 }
             }
-            PreparationActionsList.ItemsSource = _actions;
+            PreparationActionsList.ItemsSource = _actionRows;
             PreparationStepsHint.Text = _actions == null
                 ? PageText("未提供准备步骤。", "Preparation steps are not provided.")
-                : PageText("未提供逐步反馈；当前动作见右侧。", "Step feedback is not provided; see the current action on the right.");
+                : PageText("此处列出已配置动作；未提供逐步状态，当前动作与结果见右侧。",
+                    "These are configured actions; step status is unavailable. See the current action and result on the right.");
         }
 
         /// <summary>按工位名称、标识和当前动作筛选显示行，不改变准备配置或已接受的执行范围。</summary>
@@ -802,6 +808,19 @@ namespace MotionControl.Host.Wpf.Operation
         private void AxisManual_Click(object sender, RoutedEventArgs e) { _navigate?.Invoke("轴手动"); }
         /// <summary>读取操作页本地化文本。</summary>
         private string T(string value) { return OperationUi.T(this, value); }
+    }
+
+    /// <summary>只读的准备动作编号；不代表运行中的步骤序号或完成反馈。</summary>
+    internal sealed class PreparationActionDisplayRow
+    {
+        public int Number { get; }
+        public string Description { get; }
+
+        internal PreparationActionDisplayRow(int number, string description)
+        {
+            Number = number;
+            Description = description;
+        }
     }
 
     /// <summary>用于保持工位选择和按行更新的只读展示数据。</summary>

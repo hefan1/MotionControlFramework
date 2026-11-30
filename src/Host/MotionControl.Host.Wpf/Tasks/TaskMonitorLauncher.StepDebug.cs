@@ -27,6 +27,7 @@ namespace MotionControl.Host.Wpf.Tasks
             _showStepDebug = show;
             _monitor?.SetStepDebugPage(show, ExecuteDebugStepAsync);
             RefreshStepDebugEntry(_session?.Machine.GetSnapshot());
+            RefreshConnectionDisplay();
         }
 
         /// <summary>显示已确认的模式和进入条件，点击仍由命令入口复核。</summary>

@@ -20,9 +20,13 @@
     <Button Content="{DynamicResource 任务编辑.返回任务库}" Click="Back_Click"/>
     <Grid Grid.Column="1" HorizontalAlignment="Left" Margin="5,0,8,0" VerticalAlignment="Center">
      <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-     <TextBlock Text="{Binding Text, ElementName=TaskNameBox}" FontSize="16" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
-                ToolTip="{Binding Text, ElementName=TaskNameBox}" VerticalAlignment="Center"/>
-     <Border Grid.Column="1" Margin="8,0,0,0">
+     <StackPanel VerticalAlignment="Center" MaxWidth="430">
+      <TextBlock Text="{Binding Text, ElementName=TaskNameBox}" FontSize="16" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
+                 ToolTip="{Binding Text, ElementName=TaskNameBox}"/>
+      <TextBlock x:Name="WorkspaceContextText" FontSize="11" Foreground="#60748B" TextTrimming="CharacterEllipsis"
+                 ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+     </StackPanel>
+     <Border Grid.Column="1" Margin="8,0,0,0" VerticalAlignment="Center">
       <Border.Style><Style TargetType="Border" BasedOn="{StaticResource 编辑徽标}">
        <Style.Triggers><DataTrigger Binding="{Binding Visibility, ElementName=DirtyIndicator}" Value="Visible">
         <Setter Property="Background" Value="#FFF0C7"/>
@@ -39,6 +43,7 @@
      <Button Content="{DynamicResource 任务编辑.检查任务}" Click="Check_Click"/>
      <Button Content="{DynamicResource 任务编辑.保存草稿}" Click="Save_Click"/>
      <Button Content="{DynamicResource 任务编辑.检查并更新}" Click="CheckAndUpdate_Click" Style="{StaticResource 编辑主要按钮}"/>
+     <Button Content="{DynamicResource 任务编辑.备份与恢复}" Click="BackupRestore_Click"/>
     </StackPanel>
    </Grid>
   </Border>
@@ -65,9 +70,13 @@
    <Border.Style><Style TargetType="Border">
     <Style.Triggers><DataTrigger Binding="{Binding Text, ElementName=StatusText}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers>
    </Style></Border.Style>
-   <ScrollViewer MaxHeight="55" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-    <TextBlock x:Name="StatusText" TextWrapping="Wrap" FontSize="12" Foreground="#33638F"/>
-   </ScrollViewer>
+   <DockPanel>
+    <Button x:Name="ReadCurrentFlowButton" DockPanel.Dock="Right" Content="{DynamicResource 任务编辑.去读取设备流程}"
+            Click="ReadCurrentFlow_Click" Visibility="Collapsed" Margin="8,0,0,0"/>
+    <ScrollViewer MaxHeight="55" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+     <TextBlock x:Name="StatusText" TextWrapping="Wrap" FontSize="12" Foreground="#33638F" VerticalAlignment="Center"/>
+    </ScrollViewer>
+   </DockPanel>
   </Border>
   <Grid x:Name="EditorWorkspace" Grid.Row="4" SizeChanged="EditorWorkspace_SizeChanged">
    <Grid.ColumnDefinitions><ColumnDefinition x:Name="EditorTaskColumn" Width="0"/><ColumnDefinition x:Name="EditorTaskGap" Width="0"/><ColumnDefinition Width="2*" MinWidth="270"/><ColumnDefinition Width="12"/><ColumnDefinition Width="3*" MinWidth="340"/></Grid.ColumnDefinitions>

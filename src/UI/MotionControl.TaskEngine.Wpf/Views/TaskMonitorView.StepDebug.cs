@@ -28,14 +28,15 @@ namespace MotionControl.TaskEngine.Wpf.Views
                 // 只移动现有只读详情控件，不复制数据或改变执行位置。
                 if (show)
                 {
-                    TaskFlowWorkspace.Children.Remove(TaskStepDetailsCard);
-                    StationStatusFields.Children.Add(TaskStepDetailsCard);
+                    TaskFlowWorkspace.Children.Remove(TaskStepDetailsExpander);
+                    StationStatusFields.Children.Add(TaskStepDetailsExpander);
                 }
                 else
                 {
-                    StationStatusFields.Children.Remove(TaskStepDetailsCard);
-                    TaskFlowWorkspace.Children.Add(TaskStepDetailsCard);
+                    StationStatusFields.Children.Remove(TaskStepDetailsExpander);
+                    TaskFlowWorkspace.Children.Add(TaskStepDetailsExpander);
                 }
+                TaskStepDetailsExpander.IsExpanded = !show;
             }
             _showStepDebug = show;
             _executeDebugStep = execute;
@@ -48,7 +49,9 @@ namespace MotionControl.TaskEngine.Wpf.Views
             StepPositionHeader.SetResourceReference(TextBlock.TextProperty, show ? "任务监控.状态" : "任务监控.执行位置列");
             ViewCurrentNodeButton.Visibility = show ? Visibility.Collapsed : Visibility.Visible;
             StepDebugCard.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+            DebugPanelTitle.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
             UpdateWorkspaceLayout(TaskRunWorkspace.ActualWidth);
+            Refresh();
             UpdateStepDebugControls();
         }
 
@@ -62,13 +65,26 @@ namespace MotionControl.TaskEngine.Wpf.Views
             PreviousDebugViewButton.ToolTip = NextDebugViewButton.ToolTip = DebugText("只切换查看位置", "Browse only");
             CurrentDebugViewButton.ToolTip = DebugText("只查看当前节点，不执行工步", "View the current node without executing a step");
             ExecuteDebugStepButton.Content = DebugText("执行一步", "Execute one step");
-            ExecuteDebugStepButton.ToolTip = DebugText("执行待授权的顶层工步。复合步骤按其完整结构执行。",
-                "Execute the pending top-level step. A compound step runs its full structure.");
-            ExecuteDebugStepButton.IsEnabled = !_submittingDebugStep;
-            StepDebugHint.Text = GetDebugStepHint();
+            string hint = GetDebugStepHint();
+            bool canExecute = CanExecuteDebugStep();
+            ExecuteDebugStepButton.ToolTip = canExecute
+                ? DebugText("执行待授权的顶层工步。复合步骤按其完整结构执行。",
+                    "Execute the pending top-level step. A compound step runs its full structure.")
+                : hint;
+            ExecuteDebugStepButton.IsEnabled = canExecute;
+            StepDebugHint.Text = hint;
             StepDebugBrowsePosition.Text = _selected == null
                 ? DebugText("正在查看 · 未选择步骤", "Viewing · No step selected")
                 : DebugText("正在查看 · ", "Viewing · ") + _selected.Name;
+        }
+
+        private bool CanExecuteDebugStep()
+        {
+            var station = _viewedStation?.Snapshot;
+            return !_submittingDebugStep && !_refreshFailed && _sessionIdentityCurrent
+                && _snapshot?.State == TaskMachineState.Running && _snapshot.IsStepDebug
+                && station?.PendingDebugStepId != null && _executeDebugStep != null
+                && ReferenceEquals(StationsGrid.SelectedItem, _viewedStation);
         }
 
         /// <summary>根据最新快照说明等待许可、等待请求、执行中或整机阻塞。</summary>
@@ -84,6 +100,8 @@ namespace MotionControl.TaskEngine.Wpf.Views
             if (station == null) return DebugText("请选择工位。", "Select a station.");
             if (!ReferenceEquals(StationsGrid.SelectedItem, _viewedStation))
                 return DebugText("当前工位已被筛除，请在列表中选择执行目标。", "The station is filtered out. Select the target station in the list.");
+            if (_executeDebugStep == null)
+                return DebugText("当前会话未绑定单步执行入口，只能查看步骤。", "No step command is bound to this session. Steps are view only.");
             if (station.PendingDebugStepId != null)
                 return DebugText("待执行 · ", "Next to execute · ") + station.PendingDebugNodeName;
             if (station.State == StationTaskState.Executing)
@@ -115,7 +133,7 @@ namespace MotionControl.TaskEngine.Wpf.Views
             finally
             {
                 _submittingDebugStep = false;
-                ExecuteDebugStepButton.IsEnabled = true;
+                ExecuteDebugStepButton.IsEnabled = CanExecuteDebugStep();
             }
             Refresh();
         }

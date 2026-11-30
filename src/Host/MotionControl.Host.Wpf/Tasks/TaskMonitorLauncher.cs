@@ -337,8 +337,11 @@ namespace MotionControl.Host.Wpf.Tasks
             var monitorArea = new Grid();
             _monitorContent = new ContentControl();
             monitorArea.Children.Add(_monitorContent);
-            _emptyState = new TextBlock { Margin = new Thickness(16), TextWrapping = TextWrapping.Wrap, Foreground = Brush("#596B7D"), FontSize = 13 };
-            monitorArea.Children.Add(_emptyState);
+            _emptyState = new TextBlock { Margin = new Thickness(0, 0, 0, 12), TextWrapping = TextWrapping.Wrap, Foreground = Brush("#596B7D"), FontSize = 13 };
+            var waitingArea = new StackPanel();
+            waitingArea.Children.Add(_emptyState);
+            waitingArea.Children.Add(CreateAppliedStationsCard());
+            monitorArea.Children.Add(waitingArea);
             _nextStepButtons = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top,
                 Margin = new Thickness(0, 2, 0, 4), Visibility = Visibility.Collapsed };
             summary.Children.Add(_nextStepButtons);
@@ -413,6 +416,7 @@ namespace MotionControl.Host.Wpf.Tasks
             _successTextKey = null;
             _status.Text = string.Empty;
             ClearError();
+            RefreshAppliedStations();
             if (_catalogReadError != null)
                 ShowError(_catalogReadError, "任务目录读取失败", "任务配置检查建议");
             UpdateRunStatus();
@@ -424,6 +428,7 @@ namespace MotionControl.Host.Wpf.Tasks
         private void Launcher_Loaded(object sender, RoutedEventArgs e)
         {
             RefreshCatalog();
+            RefreshAppliedStations();
             RefreshConnectionDisplay();
         }
         /// <summary>控制器异常断开后立即隐藏旧任务画面；新上下文建立后才重新确认状态。</summary>
@@ -440,9 +445,14 @@ namespace MotionControl.Host.Wpf.Tasks
         {
             bool connected = IsControllerConnected();
             _monitorContent.Visibility = connected && _session != null ? Visibility.Visible : Visibility.Collapsed;
+            _appliedStationsCard.Visibility = _session == null ? Visibility.Visible : Visibility.Collapsed;
             _emptyState.Visibility = !connected || _session == null ? Visibility.Visible : Visibility.Collapsed;
-            _emptyState.Text = !connected
-                ? PageText("控制器未连接，任务和设备状态未确认。请重新连接后检查。", "Controller disconnected. Task and equipment states are unconfirmed; reconnect and check.")
+            _emptyState.Text = _session != null && !connected
+                ? PageText("控制器连接已失效；旧会话步骤不代表当前设备状态，重新连接后核查。",
+                    "Controller connection was lost. Retained steps do not establish current equipment state; reconnect and inspect.")
+                : !connected
+                ? PageText("下方仅显示已应用工位配置；连接并读取设备流程后才会显示运行反馈。",
+                    "Only applied station configuration is shown below. Connect and load the equipment flow to see runtime feedback.")
                 : !string.IsNullOrWhiteSpace(_runtime?.RecoveryBlockReason)
                     ? PageText("任务尚未读取；设备恢复信息待确认，请先核查现场和设备准备页的恢复诊断。", "Tasks are not loaded; recovery requires inspection. Check the equipment and recovery diagnostics on the preparation page first.")
                     : PageText("任务尚未读取。读取后可在此查看工位步骤与运行状态。", "Tasks are not loaded. Load tasks to view station steps and run status.");
@@ -455,7 +465,7 @@ namespace MotionControl.Host.Wpf.Tasks
         private bool IsControllerConnected()
         { return !_controllerConnectionLost && _runtime != null && _motionCards != null && _motionCards.IsConnected; }
         /// <summary>重新读取其他页面已保存的配置。</summary>
-        private void RefreshCatalog_Click(object sender, RoutedEventArgs e) { RefreshCatalog(); }
+        private void RefreshCatalog_Click(object sender, RoutedEventArgs e) { RefreshCatalog(); RefreshAppliedStations(); }
         /// <summary>打开实际展示设备运行状态的总览页。</summary>
         private void EquipmentOverview_Click(object sender, RoutedEventArgs e) { _host.ShowEquipmentOverview(); }
         /// <summary>进入同一 Runtime 的设备准备页面，不重建任务会话。</summary>
@@ -872,6 +882,7 @@ namespace MotionControl.Host.Wpf.Tasks
             _monitorContent.Content = null;
             _taskSource = null;
             RefreshCatalog();
+            RefreshAppliedStations();
             _emptyState.Visibility = Visibility.Visible;
             UpdateRunStatus();
             UpdateCommandAvailability();
@@ -973,6 +984,8 @@ namespace MotionControl.Host.Wpf.Tasks
         {
             if (_session != null && snapshot == null) snapshot = _session.Machine.GetSnapshot();
             bool connected = IsControllerConnected();
+            _runStatus.Visibility = !_showStepDebug && (!connected || _session == null)
+                ? Visibility.Collapsed : Visibility.Visible;
             RefreshMachineStateReason();
             UpdateSuccessFeedback(snapshot?.State, connected);
             if (!connected)
@@ -1061,7 +1074,8 @@ namespace MotionControl.Host.Wpf.Tasks
                      && string.IsNullOrWhiteSpace(_recoveryStartBlockReason?.Invoke())
                      && _host.HasConfirmedAutomaticStartReadiness)
                     || (taskState == TaskMachineState.Running && _runtime.State == MachineRunState.Running));
-            _contextCard.Visibility = settledNormal || (!connected && string.IsNullOrWhiteSpace(_nextAction.Text))
+            _contextCard.Visibility = settledNormal || (!_showStepDebug && _session == null && _lastError == null)
+                || (!connected && string.IsNullOrWhiteSpace(_nextAction.Text))
                 ? Visibility.Collapsed : Visibility.Visible;
             // 读取成功已在当前会话和工位内容体现；其他操作结果仍在原位置显示。
             _status.Visibility = string.IsNullOrWhiteSpace(_status.Text)
@@ -1153,6 +1167,7 @@ namespace MotionControl.Host.Wpf.Tasks
         private void Host_LanguageChanged(object sender, EventArgs e)
         {
             _monitor?.SetLanguage(_host.CurrentLanguage);
+            RefreshAppliedStations();
             if (_lastError != null) RefreshErrorText();
             UpdateRunStatus();
             UpdateCommandAvailability();
@@ -1273,7 +1288,11 @@ namespace MotionControl.Host.Wpf.Tasks
         {
             _alarmCard.Visibility = Visibility.Visible;
             if (_runtime == null || !IsControllerConnected())
+            {
                 _alarmState.Text = PageText("控制器未连接，报警状态未知。", "Controller disconnected; alarm status is unknown.");
+                // 整机摘要已经标明失联；工作台不再重复放一张“报警未知”卡片。
+                if (!_showStepDebug) _alarmCard.Visibility = Visibility.Collapsed;
+            }
             else
             {
                 try

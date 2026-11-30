@@ -1,0 +1,52 @@
+<Window x:Class="MotionControl.Framework.Wpf.Materials.MaterialPositionEditorWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Width="520" SizeToContent="Height" MaxHeight="760" MinHeight="460"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False" ResizeMode="NoResize"
+        Background="#F3F6FA" Closing="Window_Closing">
+    <Grid Margin="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <TextBlock Grid.Row="0" Text="选择位置所属工位、占料变量和反馈。" Foreground="#52657A"
+                   TextWrapping="Wrap" Margin="0,0,0,12"/>
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+            <StackPanel>
+                <TextBlock Text="位置名称"/>
+                <TextBox x:Name="NameBox" MinHeight="30" Margin="0,4,0,11"/>
+                <TextBlock Text="所属工位"/>
+                <ComboBox x:Name="StationBox" MinHeight="30" Margin="0,4,0,11"/>
+                <TextBlock Text="占料变量（Boolean）"/>
+                <ComboBox x:Name="OccupiedBox" MinHeight="30" Margin="0,4,0,11"/>
+                <TextBlock Text="无料确认输入（可选 DI）"/>
+                <ComboBox x:Name="EmptyInputBox" MinHeight="30" Margin="0,4,0,11"
+                          SelectionChanged="EmptyInput_Changed"/>
+                <TextBlock Text="无料时输入状态"/>
+                <ComboBox x:Name="EmptyExpectedBox" MinHeight="30" Margin="0,4,0,10"
+                          SelectedValuePath="Tag">
+                    <ComboBoxItem Content="请选择" Tag=""/>
+                    <ComboBoxItem Content="OFF" Tag="False"/>
+                    <ComboBoxItem Content="ON" Tag="True"/>
+                </ComboBox>
+                <TextBlock Text="没有无料输入时，框架不会凭占料变量自动判定位置为空。"
+                           TextWrapping="Wrap" Foreground="#63758A" Margin="0,0,0,12"/>
+                <Button x:Name="ReadFeedbackButton" Content="读取已保存绑定的反馈" Padding="10,5"
+                        HorizontalAlignment="Left" Click="ReadFeedback_Click"/>
+                <TextBlock x:Name="FeedbackText" TextWrapping="Wrap" Margin="0,7,0,0"/>
+                <TextBlock x:Name="ErrorText" TextWrapping="Wrap" Foreground="#A33D3D"
+                           Margin="0,9,0,0"/>
+            </StackPanel>
+        </ScrollViewer>
+        <DockPanel Grid.Row="2" Margin="0,15,0,0">
+            <Button x:Name="DeleteButton" DockPanel.Dock="Left" Content="删除位置" Padding="11,6"
+                    HorizontalAlignment="Left" Click="Delete_Click"/>
+            <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" HorizontalAlignment="Right">
+                <Button Content="取消" Padding="11,6" Margin="0,0,8,0" Click="Cancel_Click"/>
+                <Button x:Name="SaveButton" Content="保存位置" Padding="13,6" Background="#2375D1"
+                        Foreground="White" BorderBrush="#2375D1" Click="Save_Click"/>
+            </StackPanel>
+        </DockPanel>
+    </Grid>
+</Window>

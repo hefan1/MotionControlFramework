@@ -75,7 +75,11 @@ namespace MotionControl.TaskEngine.Wpf.Views
                 StationsGrid.SelectedItem = _viewedStation;
             int matchingCount = listed.Count(row => MatchesStationFilter(row, _stationFilter));
             StationMatchCount.Text = matchingCount + " / " + _stations.Count + (_guidanceEnglish ? " stations" : " 个工位");
-            StationEmptyText.Text = _guidanceEnglish ? "No stations match the current filters." : "没有符合当前筛选的工位。";
+            StationEmptyText.Text = _stations.Count == 0
+                ? _showStepDebug
+                    ? (_guidanceEnglish ? "No station or initialization task is configured." : "未配置工位或初始化任务。")
+                    : (_guidanceEnglish ? "No production station is configured. Initialization is a separate task." : "未配置生产工位；初始化任务单独管理。")
+                : (_guidanceEnglish ? "No stations match the current filters." : "没有符合当前筛选的工位。");
             StationEmptyText.Visibility = matchingCount == 0 ? Visibility.Visible : Visibility.Collapsed;
             StationFilterNotice.Visibility = _viewedStation is TaskStationRow selected
                 && (!MatchesStationSearch(selected, query) || !MatchesStationFilter(selected, _stationFilter))

@@ -15,7 +15,6 @@ namespace MotionControl.EquipmentProjects.Wpf.Communications
         private CommunicationConnectionConfiguration _selectedConnection;
         private CommunicationTemplateConfiguration _selectedTemplate;
         private bool _loadingFields;
-        private bool _switching;
         private bool _dirty;
         private bool _saving;
 
@@ -67,15 +66,19 @@ namespace MotionControl.EquipmentProjects.Wpf.Communications
             catch (Exception error) { issue = "工程权限或设备状态无法确认：" + error.Message; }
             if (_draft == null && string.IsNullOrWhiteSpace(issue)) issue = "设备通讯配置尚未读取。";
             bool editable = string.IsNullOrWhiteSpace(issue) && !_saving;
-            AddConnectionButton.IsEnabled = editable;
-            AddTemplateButton.IsEnabled = editable;
+            foreach (Button button in _addConnectionButtons) button.IsEnabled = editable;
+            AddTemplateButton.IsEnabled = editable && GetSelectedTemplateOwner() != null;
+            AddTemplateButton.Visibility = GetSelectedTemplateOwner() == null
+                ? Visibility.Collapsed : Visibility.Visible;
             DeleteButton.IsEnabled = editable && (_selectedConnection != null || _selectedTemplate != null);
-            SaveButton.IsEnabled = editable && _dirty;
+            SaveButton.IsEnabled = editable;
+            DirtyText.Text = _saving ? "正在保存配置" : _dirty ? "有未保存修改" : "配置对象与报文模板";
             EditorFields.IsEnabled = editable;
             DiscardButton.IsEnabled = !_saving;
-            ConnectionsList.IsEnabled = TemplatesList.IsEnabled = !_saving;
+            CommunicationTreePanel.IsEnabled = !_saving;
             SaveButton.ToolTip = editable ? "重新校验并保存工程参数" : issue;
-            if (!editable) StatusText.Text = issue;
+            if (_saving) StatusText.Text = "通讯配置正在保存，请等待结果。";
+            else if (!editable) StatusText.Text = issue;
             return issue;
         }
 
@@ -84,7 +87,7 @@ namespace MotionControl.EquipmentProjects.Wpf.Communications
             try
             {
                 _draft = _workspace.Load() ?? throw new InvalidOperationException("配置工作区没有返回设备通讯资料。");
-                _selectedConnection = null;
+                _selectedConnection = _draft.Connections.FirstOrDefault();
                 _selectedTemplate = null;
                 _dirty = false;
                 RefreshLists();
@@ -107,43 +110,6 @@ namespace MotionControl.EquipmentProjects.Wpf.Communications
             }
         }
 
-        private void RefreshLists()
-        {
-            _switching = true;
-            try
-            {
-                ConnectionsList.ItemsSource = null;
-                TemplatesList.ItemsSource = null;
-                ConnectionsList.ItemsSource = _draft?.Connections;
-                TemplatesList.ItemsSource = _draft?.Templates;
-                ConnectionsList.SelectedItem = _selectedConnection;
-                TemplatesList.SelectedItem = _selectedTemplate;
-            }
-            finally { _switching = false; }
-        }
-
-        private void Connections_SelectionChanged(object sender, SelectionChangedEventArgs e)
-        {
-            if (_switching || ConnectionsList.SelectedItem == null) return;
-            var next = (CommunicationConnectionConfiguration)ConnectionsList.SelectedItem;
-            if (!TryCaptureEditor()) { RefreshLists(); return; }
-            _selectedConnection = next;
-            _selectedTemplate = null;
-            RefreshLists();
-            ShowEditor();
-        }
-
-        private void Templates_SelectionChanged(object sender, SelectionChangedEventArgs e)
-        {
-            if (_switching || TemplatesList.SelectedItem == null) return;
-            var next = (CommunicationTemplateConfiguration)TemplatesList.SelectedItem;
-            if (!TryCaptureEditor()) { RefreshLists(); return; }
-            _selectedTemplate = next;
-            _selectedConnection = null;
-            RefreshLists();
-            ShowEditor();
-        }
-
         private void ShowEditor()
         {
             _loadingFields = true;
@@ -155,12 +121,18 @@ namespace MotionControl.EquipmentProjects.Wpf.Communications
                 EditorFields.Visibility = connection || template ? Visibility.Visible : Visibility.Collapsed;
                 ConnectionFields.Visibility = connection ? Visibility.Visible : Visibility.Collapsed;
                 TemplateFields.Visibility = template ? Visibility.Visible : Visibility.Collapsed;
+                TransportField.Visibility = connection ? Visibility.Visible : Visibility.Collapsed;
+                TemplateConnectionField.Visibility = template ? Visibility.Visible : Visibility.Collapsed;
+                ConnectionSectionHeading.Visibility = connection ? Visibility.Visible : Visibility.Collapsed;
+                TemplateSectionHeading.Visibility = template ? Visibility.Visible : Visibility.Collapsed;
                 DeleteButton.IsEnabled = connection || template;
                 if (connection)
                 {
                     var item = _selectedConnection;
-                    EditorHeading.Text = "连接 · " + item.Name;
-                    IdBox.Text = item.Id;
+                    EditorHeading.Text = item.Name;
+                    EditorSubtitleText.Text = TransportName(item.Transport);
+                    IdBox.Text = "ID: " + item.Id;
+                    DeleteButton.Content = "删除连接";
                     NameBox.Text = item.Name;
                     SelectTag(TransportBox, item.Transport);
                     HostBox.Text = item.Host ?? string.Empty;
@@ -176,12 +148,17 @@ namespace MotionControl.EquipmentProjects.Wpf.Communications
                     EndpointBox.Text = item.Endpoint ?? string.Empty;
                     DescriptionBox.Text = item.Description ?? string.Empty;
                     PopulatePeerChoices(item);
+                    ConnectionCapabilityText.Text = item.Transport == "modbus-tcp" || item.Transport == "modbus-rtu"
+                        ? "当前仅保存 Modbus 参数；点表、读写和联机尚未接入正式 Host。"
+                        : "连接参数已保存时也不会自动建立通讯；协议收发尚未接入正式 Host。";
                 }
                 if (template)
                 {
                     var item = _selectedTemplate;
-                    EditorHeading.Text = "报文模板 · " + item.Name;
-                    IdBox.Text = item.Id;
+                    EditorHeading.Text = item.Name;
+                    EditorSubtitleText.Text = "报文模板";
+                    IdBox.Text = "ID: " + item.Id;
+                    DeleteButton.Content = "删除模板";
                     NameBox.Text = item.Name;
                     PopulateTemplateConnections(item.ConnectionId);
                     RequestBox.Text = item.Request ?? string.Empty;
@@ -354,26 +331,32 @@ namespace MotionControl.EquipmentProjects.Wpf.Communications
         private void AddConnection_Click(object sender, RoutedEventArgs e)
         {
             if (!RequireEdit() || !TryCaptureEditor()) return;
+            string transport = (sender as Button)?.Tag as string ?? "tcp-client";
             var item = new CommunicationConnectionConfiguration
             {
                 Id = "Connection_" + Guid.NewGuid().ToString("N").Substring(0, 8),
-                Name = "新连接", Transport = "tcp-client"
+                Name = "新通讯连接", Transport = transport
             };
+            if (transport == "tcp-client" || transport == "tcp-server" || transport == "modbus-tcp")
+            { item.Host = "127.0.0.1"; item.Port = 9900; }
+            if (transport == "serial" || transport == "modbus-rtu")
+            { item.BaudRate = 9600; item.DataBits = 8; item.Parity = "none"; item.StopBits = 1; }
+            if (transport == "modbus-tcp" || transport == "modbus-rtu")
+            { item.Role = "client"; item.UnitId = 1; }
             _draft.Connections.Add(item);
             _selectedConnection = item;
             _selectedTemplate = null;
             _dirty = true;
             RefreshLists();
             ShowEditor();
-            StatusText.Text = "已新增连接草稿；请补充地址和端口后检查并保存。";
+            EditorScroll.ScrollToTop();
+            StatusText.Text = "已新增" + TransportName(transport) + "连接草稿；请补充所需参数后检查并保存。";
         }
 
         private void AddTemplate_Click(object sender, RoutedEventArgs e)
         {
             if (!RequireEdit() || !TryCaptureEditor()) return;
-            var owner = _selectedConnection != null && _selectedConnection.Transport != "modbus-tcp"
-                && _selectedConnection.Transport != "modbus-rtu" ? _selectedConnection
-                : _draft.Connections.FirstOrDefault(connection => connection.Transport != "modbus-tcp" && connection.Transport != "modbus-rtu");
+            var owner = GetSelectedTemplateOwner();
             if (owner == null) { ShowError("请先配置一个非 Modbus 连接，再添加文本报文模板。"); return; }
             var item = new CommunicationTemplateConfiguration
             {
@@ -386,6 +369,7 @@ namespace MotionControl.EquipmentProjects.Wpf.Communications
             _dirty = true;
             RefreshLists();
             ShowEditor();
+            EditorScroll.ScrollToTop();
             StatusText.Text = "已新增报文模板草稿；发送与回复内容由设备协议决定。";
         }
 
@@ -407,9 +391,11 @@ namespace MotionControl.EquipmentProjects.Wpf.Communications
                 _selectedTemplate = null;
             }
             else return;
+            _selectedConnection = _draft.Connections.FirstOrDefault();
             _dirty = true;
             RefreshLists();
             ShowEditor();
+            EditorScroll.ScrollToTop();
             StatusText.Text = "已从草稿移除，保存前不会修改设备工程。";
         }
 
@@ -427,17 +413,21 @@ namespace MotionControl.EquipmentProjects.Wpf.Communications
 
         private async void Save_Click(object sender, RoutedEventArgs e)
         {
-            if (_saving || !RequireEdit() || !TryCaptureEditor()) return;
+            if (_saving) return;
+            if (!_dirty) { StatusText.Text = "当前没有需要保存的通讯修改。"; return; }
+            if (!RequireEdit() || !TryCaptureEditor()) return;
             var issues = MachineCommunicationConfigurationValidator.Validate(_draft);
             if (issues.Count > 0) { ShowError(string.Join("\n", issues.Take(12))); return; }
             try
             {
                 _saving = true;
                 RefreshAccess();
+                string selectedConnectionId = _selectedConnection?.Id;
+                string selectedTemplateId = _selectedTemplate?.Id;
                 _draft = await _workspace.SaveAsync(_draft)
                     ?? throw new InvalidOperationException("保存入口没有返回当前配置。");
-                _selectedConnection = null;
-                _selectedTemplate = null;
+                _selectedConnection = _draft.Connections.FirstOrDefault(item => item.Id == selectedConnectionId);
+                _selectedTemplate = _draft.Templates.FirstOrDefault(item => item.Id == selectedTemplateId);
                 _dirty = false;
                 RefreshLists();
                 ShowEditor();
@@ -452,6 +442,7 @@ namespace MotionControl.EquipmentProjects.Wpf.Communications
         {
             if (_saving) return;
             ReadWorkspace();
+            if (_draft != null) StatusText.Text = "已放弃当前设备未保存的通讯修改。实际通讯未接入。";
         }
 
         private void ShowError(string message)

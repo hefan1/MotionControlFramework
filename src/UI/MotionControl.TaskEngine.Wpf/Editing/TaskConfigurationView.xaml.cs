@@ -80,6 +80,8 @@ namespace MotionControl.TaskEngine.Wpf.Editing
         private TaskResourceCatalog _catalog;
         /// <summary>正在编辑的任务视图。</summary>
         private TaskEditorView _editor;
+        /// <summary>保留文件应用返回的提醒，供重新进入的任务编辑页显示。</summary>
+        private string _lastApplyWarning;
         /// <summary>任务编辑器返回时恢复的侧栏区域。</summary>
         private TaskConfigurationArea _requestedConfigurationArea;
         /// <summary>编辑器对应的草稿条目。</summary>
@@ -376,6 +378,28 @@ namespace MotionControl.TaskEngine.Wpf.Editing
             string pendingError = null;
             try { pending = _store.HasPendingApply(_machineId); }
             catch (Exception error) { pending = true; pendingError = error.Message; }
+            if (_editor != null)
+            {
+                string machineName = string.IsNullOrWhiteSpace(_workspace?.Machine?.Name) ? _machineId : _workspace.Machine.Name;
+                string sessionState = sessionError != null ? T("任务会话信息读取失败")
+                    : metadata == null ? T(_getCurrentTaskSession == null ? "会话信息未提供" : "未确认")
+                    : string.Equals(metadata.MachineId, _machineId, StringComparison.OrdinalIgnoreCase)
+                        ? T("设备流程已读取") : T("任务会话设备不一致");
+                string sourceState = _sourceReadFailed ? T("任务来源读取失败")
+                    : _sourceChanged ? T("草稿基准待核查")
+                    : pending ? T("上次应用未完成") : string.Empty;
+                string[] assignedStations = _workspace.Machine.Stations
+                    .Where(station => string.Equals(station.TaskId, _editingEntry.Definition.TaskId, StringComparison.OrdinalIgnoreCase)
+                        || station.OperatorActions?.Any(action => string.Equals(action.TaskId, _editingEntry.Definition.TaskId, StringComparison.OrdinalIgnoreCase)) == true)
+                    .Select(station => station.Name).Where(name => !string.IsNullOrWhiteSpace(name)).ToArray();
+                bool initializationTask = string.Equals(_workspace.Machine.InitializationTaskId,
+                    _editingEntry.Definition.TaskId, StringComparison.OrdinalIgnoreCase);
+                string assignment = assignedStations.Length == 0 ? T(initializationTask ? "设备初始化任务" : "未关联工位")
+                    : T("工位") + (english ? ": " : "：") + string.Join(english ? ", " : "、", assignedStations)
+                        + (initializationTask ? " · " + T("设备初始化任务") : string.Empty);
+                _editor.SetWorkspaceContext(machineName + " · " + _machineId + " · " + assignment + " · " + sessionState
+                    + (sourceState.Length == 0 ? string.Empty : " · " + sourceState));
+            }
             if (_workspace == null) reason = T("任务配置尚未成功加载，请先处理上方错误提示");
             if (_editor != null) reason = T("请先保存并返回任务配置");
             if (_sourceChanged) reason = T(_sourceReadFailed ? "任务来源无法读取，请先恢复读取" : "来源文件已经变化，请先同步草稿或重新载入运行文件");
@@ -910,6 +934,8 @@ namespace MotionControl.TaskEngine.Wpf.Editing
                 editor.SetLanguage(_language); editor.DraftSaved += EditorSaved; editor.CheckAndUpdateRequested += EditorCheckAndUpdate;
                 editor.BackRequested += EditorBack; editor.ReferenceRequested += EditorReference;
                 editor.BackupExportRequested += EditorExportBackup;
+                editor.BackupRestoreRequested += EditorBackupRestore;
+                editor.ReadCurrentFlowRequested += EditorReadCurrentFlow;
                 editor.SetTaskNavigator(_workspace.Tasks, OpenTaskById);
                 // 构造失败时保留原编辑器和原任务身份，不能让后续保存写到另一个任务。
                 _catalog = catalog; _editingEntry = entry; _editor = editor;
@@ -935,6 +961,21 @@ namespace MotionControl.TaskEngine.Wpf.Editing
         {
             var editedTask = new TaskWorkspaceTask { FileName = _editingEntry.FileName, Definition = _editor.Definition };
             ExportWorkspaceBackup(editedTask);
+        }
+        /// <summary>导出保留当前编辑，恢复或重载前先走既有离开确认。</summary>
+        private void EditorBackupRestore(object sender, EventArgs e)
+        {
+            var dialog = new TaskBackupActionsWindow(_language) { Owner = Window.GetWindow(this) };
+            if (dialog.ShowDialog() != true) return;
+            if (dialog.SelectedAction == TaskBackupAction.Export) { EditorExportBackup(sender, e); return; }
+            if (!ReturnToConfiguration()) return;
+            if (dialog.SelectedAction == TaskBackupAction.Restore) RestoreWorkspaceBackup();
+            else if (dialog.SelectedAction == TaskBackupAction.LoadLatestDraft) LoadLatestDraft();
+            else if (dialog.SelectedAction == TaskBackupAction.ReloadRuntimeFiles) ReloadRuntimeFiles();
+        }
+        private void EditorReadCurrentFlow(object sender, EventArgs e)
+        {
+            CurrentFlowRequested?.Invoke(this, EventArgs.Empty);
         }
         /// <summary>返回任务库；没有保存任务修改时保留仍然有效的整机检查结果。</summary>
         private void EditorBack(object sender, EventArgs e)
@@ -1018,6 +1059,7 @@ namespace MotionControl.TaskEngine.Wpf.Editing
         private void CheckAndUpdate_Click(object sender, RoutedEventArgs e)
         {
             if (_workspace == null || !SaveDraft()) return;
+            string editedTaskId = _editor?.Definition.TaskId;
             if (_editor != null)
             {
                 // 工作区检查涵盖工位与其他任务；返回任务库后才能完整显示定位列表。
@@ -1037,7 +1079,14 @@ namespace MotionControl.TaskEngine.Wpf.Editing
                 SetActionStatusText(T("来源文件已经变化，请先同步草稿或重新载入运行文件"));
                 return;
             }
-            Apply_Click(this, new RoutedEventArgs());
+            if (!ApplyWorkspace() || editedTaskId == null) return;
+            var updated = _workspace.Tasks.FirstOrDefault(task =>
+                string.Equals(task.Definition.TaskId, editedTaskId, StringComparison.OrdinalIgnoreCase));
+            if (updated != null)
+            {
+                OpenEditor(updated);
+                _editor?.ShowUpdatedNotice(_lastApplyWarning);
+            }
         }
         /// <summary>打开低频维护操作，不把备份和草稿恢复按钮放在日常工具栏。</summary>
         private void BackupRestore_Click(object sender, RoutedEventArgs e)
@@ -1224,22 +1273,24 @@ namespace MotionControl.TaskEngine.Wpf.Editing
         }
 
         /// <summary>更新正式任务文件前后都核对会话状态；存储层复核能力、引用及来源签名。</summary>
-        private void Apply_Click(object sender, RoutedEventArgs e)
+        private void Apply_Click(object sender, RoutedEventArgs e) { ApplyWorkspace(); }
+        private bool ApplyWorkspace()
         {
-            if (_workspace == null || _editor != null || !ReadSettings()) return;
+            if (_workspace == null || _editor != null || !ReadSettings()) return false;
             try
             {
                 long identityVersion = OperatorPermissionCheck.Capture(OperatorIdentity, IdentityPermission.Configure);
                 string blocked = _getBlockedReason(); if (!string.IsNullOrEmpty(blocked)) throw new InvalidOperationException(blocked);
                 var issues = _store.Check(_workspace); ShowIssues(issues);
-                if (issues.Any(item => item.Severity == TaskIssueSeverity.Error)) { SetActionStatusText(T("存在错误，不能应用")); return; }
-                if (MessageBox.Show(T("确认更新以下任务文件") + "\n" + string.Join("\n", _workspace.Tasks.Select(item => item.Definition.Name)), T("更新任务文件"), MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+                if (issues.Any(item => item.Severity == TaskIssueSeverity.Error)) { SetActionStatusText(T("存在错误，不能应用")); return false; }
+                if (MessageBox.Show(T("确认更新以下任务文件") + "\n" + string.Join("\n", _workspace.Tasks.Select(item => item.Definition.Name)), T("更新任务文件"), MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return false;
                 OperatorPermissionCheck.Ensure(OperatorIdentity, identityVersion, IdentityPermission.Configure);
                 blocked = _getBlockedReason(); if (!string.IsNullOrEmpty(blocked)) throw new InvalidOperationException(blocked);
-                string warning; _workspace = _store.Apply(_workspace, out warning); _activeWorkspace = _store.Load(_machineId, false); _catalog = _store.LoadCatalog(_workspace); _dirty = false; _sourceChanged = false; _lastCheckIssues = null; Rebuild();
+                string warning; _workspace = _store.Apply(_workspace, out warning); _lastApplyWarning = warning; _activeWorkspace = _store.Load(_machineId, false); _catalog = _store.LoadCatalog(_workspace); _dirty = false; _sourceChanged = false; _lastCheckIssues = null; Rebuild();
                 SetActionStatusText(T("任务文件已更新") + (warning == null ? "" : "\n" + warning));
+                return true;
             }
-            catch (Exception error) { ShowError(error); }
+            catch (Exception error) { ShowError(error); return false; }
         }
         /// <summary>明确放弃草稿并重新读取运行任务文件，执行前保留当前页面内容。</summary>
         private void ReloadRuntimeFiles()

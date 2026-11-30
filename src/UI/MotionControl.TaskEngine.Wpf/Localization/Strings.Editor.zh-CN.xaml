@@ -32,6 +32,12 @@
  <sys:String x:Key="任务编辑.参与">参与</sys:String>
  <sys:String x:Key="任务编辑.任务数量格式">{0} 项任务</sys:String>
  <sys:String x:Key="任务编辑.设备流程已读取">设备流程已读取</sys:String>
+ <sys:String x:Key="任务编辑.任务会话信息读取失败">任务会话信息读取失败</sys:String>
+ <sys:String x:Key="任务编辑.任务会话设备不一致">任务会话属于其他设备</sys:String>
+ <sys:String x:Key="任务编辑.未关联工位">未关联工位</sys:String>
+ <sys:String x:Key="任务编辑.设备初始化任务">设备初始化任务</sys:String>
+ <sys:String x:Key="任务编辑.更新后读取提示">任务文件已更新；请核对是否需要重新读取设备流程。</sys:String>
+ <sys:String x:Key="任务编辑.去读取设备流程">去读取设备流程</sys:String>
  <sys:String x:Key="任务编辑.返回任务库">返回任务库</sys:String>
  <sys:String x:Key="任务编辑.任务活动时限格式">活动时限 {0} ms</sys:String>
  <sys:String x:Key="任务编辑.步骤数量格式">{0} 步</sys:String>
