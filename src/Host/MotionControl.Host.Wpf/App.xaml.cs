@@ -297,7 +297,8 @@ namespace MotionControl.Host.Wpf
                 _deviceVariableStore,
                 _configurationStore,
                 MachineId);
-            _mainWindow = new MainWindow();
+            // 本机开发默认以明确标识的临时管理员启动；部署时传 --require-login 使用个人账号。
+            _mainWindow = new MainWindow(startAsAdministrator: !e.Args.Contains("--require-login"));
             _axisMappingPage.OperatorIdentity = _mainWindow.IdentityService;
             _ioMappingPage.OperatorIdentity = _mainWindow.IdentityService;
             _safetyInterlockPage.OperatorIdentity = _mainWindow.IdentityService;

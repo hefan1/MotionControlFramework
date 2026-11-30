@@ -35,12 +35,14 @@ namespace MotionControl.Host.Wpf
         private int _identityRefreshVersion;
 
         /// <summary>初始化本机身份服务，账号损坏时保持未登录并提示。</summary>
-        private void InitializeIdentity()
+        private void InitializeIdentity(bool startAsAdministrator)
         {
             try
             {
                 IdentityService = new LocalIdentityService();
+                if (startAsAdministrator) IdentityService.BeginLocalAdministratorSession();
                 IdentityService.Changed += IdentityChanged;
+                _identitySession = IdentityService.CurrentSession;
                 _ = RefreshIdentitySnapshotAsync();
             }
             catch (Exception error) { _identityError = error.Message; }
@@ -239,6 +241,9 @@ namespace MotionControl.Host.Wpf
             var name = CreateTextInput(); var password = PasswordInput();
             if (!_identityInitialized)
             {
+                if (session != null && session.IsLocalAdministrator)
+                    login.Children.Add(new TextBlock { Text = "当前已具有管理员权限。仅在需要正式人员账号时创建下方账号。",
+                        TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 10) });
                 var confirm = PasswordInput(); var recovery = PasswordInput(); var recoveryConfirm = PasswordInput();
                 Field(login, "管理员用户名", name); Field(login, "管理员密码", password); Field(login, "确认管理员密码", confirm);
                 Field(login, "恢复码", recovery); Field(login, "确认恢复码", recoveryConfirm);
@@ -247,13 +252,17 @@ namespace MotionControl.Host.Wpf
                     if (p != c || r != rc) throw new InvalidOperationException("两次输入不一致。");
                     return () => IdentityService.Setup(n, p, r);
                 }, true));
+                if (session != null)
+                    login.Children.Add(ActionButton("退出登录", () => { var v = _identitySession.Version; return () => IdentityService.Logout(v); }, required: IdentityPermission.View));
             }
             else
             {
                 Field(login, "用户名", name); Field(login, "密码", password);
                 var actions = new StackPanel { Orientation = Orientation.Horizontal };
                 actions.Children.Add(ActionButton("登录", () => { var n = name.Text; var p = password.Password; return () => IdentityService.Login(n, p); }, true));
-                actions.Children.Add(ActionButton("退出登录", () => { var v = _identitySession.Version; return () => IdentityService.Logout(v); }, required: IdentityPermission.View)); login.Children.Add(actions);
+                if (session != null)
+                    actions.Children.Add(ActionButton("退出登录", () => { var v = _identitySession.Version; return () => IdentityService.Logout(v); }, required: IdentityPermission.View));
+                login.Children.Add(actions);
                 var recoveryPanel = new StackPanel(); var recoverName = CreateTextInput(); var recovery = PasswordInput(); var newPassword = PasswordInput();
                 Field(recoveryPanel, "用户名", recoverName); Field(recoveryPanel, "恢复码", recovery); Field(recoveryPanel, "新密码", newPassword);
                 recoveryPanel.Children.Add(ActionButton("恢复密码", () => { var n = recoverName.Text; var r = recovery.Password; var p = newPassword.Password; return () => IdentityService.Recover(n, r, p); }));
@@ -262,6 +271,8 @@ namespace MotionControl.Host.Wpf
             var loginCard = Card("用户登录", login); loginCard.Margin = new Thickness(0, 0, 6, 12); Grid.SetColumn(loginCard, 0); columns.Children.Add(loginCard);
             var change = new StackPanel { Margin = new Thickness(8, 0, 0, 0) };
             if (session == null) change.Children.Add(new TextBlock { Text = "登录后可修改当前账号密码。" });
+            else if (session.IsLocalAdministrator)
+                change.Children.Add(new TextBlock { Text = "本机调试管理员没有密码。需要修改密码时，请登录正式账号。", TextWrapping = TextWrapping.Wrap });
             else
             {
                 var old = PasswordInput(); var next = PasswordInput(); var confirm = PasswordInput();
@@ -270,7 +281,7 @@ namespace MotionControl.Host.Wpf
             }
             var changeCard = Card("密码修改", change); changeCard.Margin = new Thickness(6, 0, 0, 12); Grid.SetColumn(changeCard, 1); columns.Children.Add(changeCard);
             root.Children.Add(columns);
-            if (session != null && IdentityService.CanRole(session.Role, IdentityPermission.ManageUsers)) BuildUserManagement(root);
+            if (session != null && _identityInitialized && IdentityService.CanRole(session.Role, IdentityPermission.ManageUsers)) BuildUserManagement(root);
         }
 
         /// <summary>管理员创建、禁用、改角色及绑定卡片。</summary>

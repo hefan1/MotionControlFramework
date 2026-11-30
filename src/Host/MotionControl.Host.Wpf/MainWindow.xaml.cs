@@ -131,11 +131,14 @@ namespace MotionControl.Host.Wpf
         /// <summary>
         /// 初始化主窗口、默认导航、多语言界面、整机状态和顶部时钟。
         /// </summary>
-        public MainWindow()
+        public MainWindow() : this(false) { }
+
+        /// <summary>正式 Host 可为本机调试显式启用本进程管理员；其他创建入口仍使用常规登录。</summary>
+        public MainWindow(bool startAsAdministrator)
         {
             InitializeComponent();
 
-            InitializeIdentity();
+            InitializeIdentity(startAsAdministrator);
 
             CurrentLanguage = "zh-CN";
             CreateOperationPages();

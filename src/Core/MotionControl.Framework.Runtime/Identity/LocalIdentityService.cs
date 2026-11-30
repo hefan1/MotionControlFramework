@@ -22,6 +22,8 @@ namespace MotionControl.Framework.Runtime.Identity
         public IdentityRole Role { get; internal set; }
         /// <summary>本进程内单调递增的会话版本。</summary>
         public long Version { get; internal set; }
+        /// <summary>本次会话由 Host 为本机调试创建，没有对应的持久账号和密码。</summary>
+        public bool IsLocalAdministrator { get; internal set; }
     }
     /// <summary>不包含凭据的账号显示信息。</summary>
     public sealed class IdentityUser
@@ -49,9 +51,10 @@ namespace MotionControl.Framework.Runtime.Identity
         /// <summary>是否成功。</summary>
         public bool Success { get; set; }
     }
-    /// <summary>独立于设备工程保存本机账号；接口失败通过异常说明，绝不自动登录。</summary>
+    /// <summary>独立于设备工程保存本机账号；Host 可显式启用不写入账号库的本机调试管理员会话。</summary>
     public sealed partial class LocalIdentityService
     {
+        private const string LocalAdministratorId = "local-development-administrator";
         private sealed class Secret { public string Salt { get; set; } public string Hash { get; set; } }
         private sealed class UserRecord
         {
@@ -102,7 +105,21 @@ namespace MotionControl.Framework.Runtime.Identity
         /// <summary>账号已保存但备份未清理时的核查说明；不代表保存失败。</summary>
         public string PersistenceWarning { get { lock (gate) return persistenceWarning; } }
         /// <summary>返回当前会话快照；未登录时为空。</summary>
-        public IdentitySession CurrentSession { get { lock (sessionGate) return session == null ? null : new IdentitySession { Id = session.Id, Name = session.Name, Role = session.Role, Version = session.Version }; } }
+        public IdentitySession CurrentSession { get { lock (sessionGate) return session == null ? null : new IdentitySession { Id = session.Id, Name = session.Name, Role = session.Role, Version = session.Version, IsLocalAdministrator = session.IsLocalAdministrator }; } }
+        /// <summary>仅在当前进程建立调试身份；不创建账号、保存密码或接管已有会话。</summary>
+        public void BeginLocalAdministratorSession()
+        {
+            lock (gate)
+            {
+                lock (sessionGate)
+                {
+                    if (session != null) throw new InvalidOperationException("当前已有登录会话，不能启用本机调试管理员。");
+                    session = new IdentitySession { Id = LocalAdministratorId, Name = "本机调试管理员",
+                        Role = IdentityRole.Administrator, Version = ++version, IsLocalAdministrator = true };
+                }
+            }
+            Notify();
+        }
         /// <summary>返回不包含凭据的账号列表。</summary>
         public IReadOnlyList<IdentityUser> Users { get { lock (gate) return store.Users.Select(x => new IdentityUser { Id=x.Id, Name=x.Name, Role=x.Role, Enabled=x.Enabled, HasCard=x.Card != null }).ToList(); } }
         /// <summary>返回登录记录快照。</summary>
@@ -302,7 +319,11 @@ namespace MotionControl.Framework.Runtime.Identity
             }
         }
         private Store Copy() { return JsonConvert.DeserializeObject<Store>(JsonConvert.SerializeObject(store)); }
-        private void Manager() { if (!Can(IdentityPermission.ManageUsers)) throw new InvalidOperationException("当前账号没有账号管理权限。"); }
+        private void Manager()
+        {
+            if (!IsInitialized) throw new InvalidOperationException("请先创建正式管理员账号，再管理账号。");
+            if (!Can(IdentityPermission.ManageUsers)) throw new InvalidOperationException("当前账号没有账号管理权限。");
+        }
         /// <summary>在账号操作锁内核对提交时会话；等待期间更换账号时不使用新账号代替确认。</summary>
         private void RequireExpectedSession(long expectedVersion, IdentityPermission permission)
         { if (!IsCurrent(expectedVersion, permission)) throw new InvalidOperationException("操作身份或权限已变化，请重新确认后再操作。"); }
@@ -343,21 +364,21 @@ namespace MotionControl.Framework.Runtime.Identity
         { lock(gate) { if(IsInitialized) throw new InvalidOperationException("账号库已经初始化。"); Required(name,"用户名"); Required(password,"密码"); Required(recoveryCode,"恢复码"); var s=Copy(); s.Recovery=MakeSecret(recoveryCode); s.Users.Add(new UserRecord { Id=Guid.NewGuid().ToString("N"),Name=name.Trim(),Role=IdentityRole.Administrator,Enabled=true,Password=MakeSecret(password) }); Save(s); Notify(); } }
         /// <summary>密码登录成功才替换原会话。</summary>
         public void Login(string name, string password)
-        { lock(gate) { CheckLock(); var u=store.Users.FirstOrDefault(x => string.Equals(x.Name,name?.Trim(),StringComparison.OrdinalIgnoreCase)); if(u==null || !u.Enabled || !Verify(password,u.Password)) Failed(name,"密码登录"); SignedIn(u,"密码登录"); } }
+        { lock(gate) { if(!IsInitialized) throw new InvalidOperationException("请先创建正式管理员账号。"); CheckLock(); var u=store.Users.FirstOrDefault(x => string.Equals(x.Name,name?.Trim(),StringComparison.OrdinalIgnoreCase)); if(u==null || !u.Enabled || !Verify(password,u.Password)) Failed(name,"密码登录"); SignedIn(u,"密码登录"); } }
         /// <summary>退出当前身份。</summary>
-        public void Logout() { lock(gate) { if(session==null) return; var s=Copy(); Log(s,session.Name,"登出",true); Save(s); lock(sessionGate) { session=null; version++; } Notify(); } }
+        public void Logout() { lock(gate) { if(session==null) return; if(session.IsLocalAdministrator) { lock(sessionGate) { session=null; version++; } Notify(); return; } var s=Copy(); Log(s,session.Name,"登出",true); Save(s); lock(sessionGate) { session=null; version++; } Notify(); } }
         /// <summary>读取卡号并登录；无匹配时保留原会话。</summary>
         public void CardLogin(string card)
-        { lock(gate) { CheckLock(); var u=store.Users.FirstOrDefault(x => x.Enabled && x.Card != null && Verify(card,x.Card)); if(u==null) Failed("","刷卡登录"); SignedIn(u,"刷卡登录"); } }
+        { lock(gate) { if(!IsInitialized) throw new InvalidOperationException("请先创建正式管理员账号。"); CheckLock(); var u=store.Users.FirstOrDefault(x => x.Enabled && x.Card != null && Verify(card,x.Card)); if(u==null) Failed("","刷卡登录"); SignedIn(u,"刷卡登录"); } }
         /// <summary>当前账号绑定卡匹配时登出。</summary>
         public void CardLogout(string card)
-        { lock(gate) { CheckLock(); var u=session==null?null:store.Users.FirstOrDefault(x => x.Id==session.Id && x.Enabled); if(u==null || !Verify(card,u.Card)) Failed("","刷卡登出"); var s=Copy(); Log(s,u.Name,"刷卡登出",true); Save(s); lock(sessionGate) { session=null; version++; } Notify(); } }
+        { lock(gate) { if(!IsInitialized) throw new InvalidOperationException("请先创建正式管理员账号。"); CheckLock(); var u=session==null?null:store.Users.FirstOrDefault(x => x.Id==session.Id && x.Enabled); if(u==null || !Verify(card,u.Card)) Failed("","刷卡登出"); var s=Copy(); Log(s,u.Name,"刷卡登出",true); Save(s); lock(sessionGate) { session=null; version++; } Notify(); } }
         /// <summary>验证旧密码后修改自己的密码，并结束旧会话。</summary>
         public void ChangePassword(string currentPassword, string newPassword)
-        { lock(gate) { CheckLock(); if(session==null) throw new InvalidOperationException("请先登录。"); var u=Find(store,session.Id); if(!Verify(currentPassword,u.Password)) Failed(u.Name,"修改密码"); Required(newPassword,"新密码"); var s=Copy(); Find(s,u.Id).Password=MakeSecret(newPassword); Log(s,u.Name,"修改密码",true); Save(s); lock(sessionGate) { session=null; version++; } Notify(); } }
+        { lock(gate) { CheckLock(); if(session==null) throw new InvalidOperationException("请先登录。"); if(session.IsLocalAdministrator) throw new InvalidOperationException("本机调试管理员没有密码，请先登录正式账号再修改密码。"); var u=Find(store,session.Id); if(!Verify(currentPassword,u.Password)) Failed(u.Name,"修改密码"); Required(newPassword,"新密码"); var s=Copy(); Find(s,u.Id).Password=MakeSecret(newPassword); Log(s,u.Name,"修改密码",true); Save(s); lock(sessionGate) { session=null; version++; } Notify(); } }
         /// <summary>以恢复码重设管理员密码，并使当前会话失效。</summary>
         public void Recover(string name, string recoveryCode, string newPassword)
-        { lock(gate) { CheckLock(); var u=store.Users.FirstOrDefault(x=>x.Enabled && x.Role==IdentityRole.Administrator && string.Equals(x.Name,name?.Trim(),StringComparison.OrdinalIgnoreCase)); if(u==null || !Verify(recoveryCode,store.Recovery)) Failed(name,"管理员恢复"); Required(newPassword,"新密码"); var s=Copy(); Find(s,u.Id).Password=MakeSecret(newPassword); s.FailedAttempts=0; s.LockedUntilUtc=DateTime.MinValue; Log(s,u.Name,"管理员恢复",true); Save(s); lock(sessionGate) { session=null; version++; } Notify(); } }
+        { lock(gate) { if(!IsInitialized) throw new InvalidOperationException("请先创建正式管理员账号。"); CheckLock(); var u=store.Users.FirstOrDefault(x=>x.Enabled && x.Role==IdentityRole.Administrator && string.Equals(x.Name,name?.Trim(),StringComparison.OrdinalIgnoreCase)); if(u==null || !Verify(recoveryCode,store.Recovery)) Failed(name,"管理员恢复"); Required(newPassword,"新密码"); var s=Copy(); Find(s,u.Id).Password=MakeSecret(newPassword); s.FailedAttempts=0; s.LockedUntilUtc=DateTime.MinValue; Log(s,u.Name,"管理员恢复",true); Save(s); lock(sessionGate) { session=null; version++; } Notify(); } }
         /// <summary>管理员创建独立账号。</summary>
         public void CreateUser(string name,string password,IdentityRole role)
         { lock(gate) { Manager(); Required(name,"用户名"); Required(password,"密码"); if(!Enum.IsDefined(typeof(IdentityRole),role)) throw new InvalidOperationException("角色无效。"); if(store.Users.Any(x=>string.Equals(x.Name,name.Trim(),StringComparison.OrdinalIgnoreCase))) throw new InvalidOperationException("用户名已存在。"); var s=Copy(); s.Users.Add(new UserRecord { Id=Guid.NewGuid().ToString("N"),Name=name.Trim(),Role=role,Enabled=true,Password=MakeSecret(password) }); Save(s); Notify(); } }
