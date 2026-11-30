@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
 using System.Threading.Tasks;
@@ -15,6 +16,8 @@ namespace MotionControl.Framework.Wpf.Materials
         private readonly IMaterialPositionWorkspace _workspace;
         private readonly ObservableCollection<MaterialPositionDefinition> _positions =
             new ObservableCollection<MaterialPositionDefinition>();
+        private readonly ObservableCollection<MaterialPositionDisplayRow> _rows =
+            new ObservableCollection<MaterialPositionDisplayRow>();
         private MaterialPositionCatalog _catalog;
         private bool _loaded;
         private bool _editing;
@@ -25,7 +28,7 @@ namespace MotionControl.Framework.Wpf.Materials
         {
             _workspace = workspace ?? throw new ArgumentNullException(nameof(workspace));
             InitializeComponent();
-            PositionsGrid.ItemsSource = _positions;
+            PositionsGrid.ItemsSource = _rows;
             UpdateButtons();
         }
 
@@ -68,8 +71,13 @@ namespace MotionControl.Framework.Wpf.Materials
                 _catalog = catalog;
                 _revision = configuration.Revision;
                 _positions.Clear();
+                _rows.Clear();
                 foreach (MaterialPositionDefinition position in configuration.Positions)
-                    _positions.Add(Copy(position));
+                {
+                    var saved = Copy(position);
+                    _positions.Add(saved);
+                    _rows.Add(new MaterialPositionDisplayRow(saved, catalog.StationNames));
+                }
                 _loaded = true;
                 StatusText.Foreground = Brushes.SlateGray;
                 StatusText.Text = _positions.Count == 0 ? "当前设备尚未配置占料位置。" : "已读取当前设备的位置配置。";
@@ -98,7 +106,7 @@ namespace MotionControl.Framework.Wpf.Materials
         private void Edit_Click(object sender, RoutedEventArgs e)
         {
             if (!CanEdit()) return;
-            MaterialPositionDefinition selected = (sender as Button)?.Tag as MaterialPositionDefinition;
+            MaterialPositionDefinition selected = ((sender as Button)?.Tag as MaterialPositionDisplayRow)?.Definition;
             if (selected == null || !_positions.Contains(selected))
             {
                 StatusText.Text = "位置已变化，请重新读取后选择。";
@@ -195,6 +203,23 @@ namespace MotionControl.Framework.Wpf.Materials
         }
 
         private bool CanEdit() => _workspace.CanConfigure && _loaded && !_saving && !_editing;
+
+        private sealed class MaterialPositionDisplayRow
+        {
+            public MaterialPositionDisplayRow(MaterialPositionDefinition definition,
+                IReadOnlyDictionary<string, string> stationNames)
+            {
+                Definition = definition;
+                StationName = definition.StationId != null && stationNames != null
+                    && stationNames.TryGetValue(definition.StationId, out string name)
+                    ? name : definition.StationId;
+            }
+
+            public MaterialPositionDefinition Definition { get; }
+            public string Name => Definition.Name;
+            public string StationName { get; }
+            public string OccupiedVariableName => Definition.OccupiedVariableName;
+        }
 
         private void UpdateButtons()
         {

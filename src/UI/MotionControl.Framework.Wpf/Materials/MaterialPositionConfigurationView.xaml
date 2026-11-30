@@ -22,10 +22,28 @@
                     <DataGrid x:Name="PositionsGrid" AutoGenerateColumns="False" IsReadOnly="True"
                               CanUserAddRows="False" CanUserDeleteRows="False" SelectionMode="Single"
                               HeadersVisibility="Column" GridLinesVisibility="Horizontal" RowHeight="46"
-                              BorderThickness="0" Background="White" AlternatingRowBackground="White">
+                              HorizontalGridLinesBrush="#E2E8F0" BorderThickness="0" Background="White"
+                              AlternatingRowBackground="White">
+                        <DataGrid.ColumnHeaderStyle>
+                            <Style TargetType="DataGridColumnHeader">
+                                <Setter Property="Background" Value="#EAF1F8"/>
+                                <Setter Property="Foreground" Value="#40536A"/>
+                                <Setter Property="FontWeight" Value="SemiBold"/>
+                                <Setter Property="Height" Value="38"/>
+                                <Setter Property="Padding" Value="8,0"/>
+                                <Setter Property="BorderThickness" Value="0"/>
+                            </Style>
+                        </DataGrid.ColumnHeaderStyle>
+                        <DataGrid.CellStyle>
+                            <Style TargetType="DataGridCell">
+                                <Setter Property="Padding" Value="8,0"/>
+                                <Setter Property="VerticalContentAlignment" Value="Center"/>
+                                <Setter Property="BorderThickness" Value="0"/>
+                            </Style>
+                        </DataGrid.CellStyle>
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="位置" Binding="{Binding Name}" Width="1.4*"/>
-                            <DataGridTextColumn Header="所属工位" Binding="{Binding StationId}" Width="1*"/>
+                            <DataGridTextColumn Header="所属工位" Binding="{Binding StationName}" Width="1*"/>
                             <DataGridTextColumn Header="占料变量" Binding="{Binding OccupiedVariableName}" Width="1.2*"/>
                             <DataGridTemplateColumn Header="操作" Width="110">
                                 <DataGridTemplateColumn.CellTemplate>

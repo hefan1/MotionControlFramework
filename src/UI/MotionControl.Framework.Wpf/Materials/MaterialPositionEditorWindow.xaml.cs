@@ -35,7 +35,7 @@ namespace MotionControl.Framework.Wpf.Materials
             InitializeComponent();
             Title = isNew ? "新增物料位置" : "编辑物料位置";
             NameBox.Text = position.Name ?? string.Empty;
-            SetChoices(StationBox, catalog?.StationIds, position.StationId);
+            SetStationChoices(StationBox, catalog, position.StationId);
             SetChoices(OccupiedBox, catalog?.Variables?
                 .Where(item => item != null && string.Equals(item.DataType, "Boolean", StringComparison.OrdinalIgnoreCase))
                 .Select(item => item.Name), position.OccupiedVariableName);
@@ -58,6 +58,23 @@ namespace MotionControl.Framework.Wpf.Materials
             box.SelectedItem = values.FirstOrDefault(item => string.Equals(item, selected ?? "", StringComparison.OrdinalIgnoreCase)) ?? "";
         }
 
+        private static void SetStationChoices(ComboBox box, MaterialPositionCatalog catalog, string selected)
+        {
+            var ids = (catalog?.StationIds ?? Array.Empty<string>())
+                .Where(id => !string.IsNullOrWhiteSpace(id))
+                .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            if (!string.IsNullOrWhiteSpace(selected) && !ids.Contains(selected, StringComparer.OrdinalIgnoreCase))
+                ids.Add(selected);
+            var choices = new[] { new KeyValuePair<string, string>("", "请选择工位") }
+                .Concat(ids.Select(id => new KeyValuePair<string, string>(id,
+                    catalog?.StationNames != null && catalog.StationNames.TryGetValue(id, out string name)
+                        ? name + " [" + id + "]" : id))).ToArray();
+            box.DisplayMemberPath = "Value";
+            box.SelectedValuePath = "Key";
+            box.ItemsSource = choices;
+            box.SelectedValue = selected ?? "";
+        }
+
         private void EmptyInput_Changed(object sender, SelectionChangedEventArgs e)
         {
             if (EmptyExpectedBox == null) return;
@@ -74,7 +91,7 @@ namespace MotionControl.Framework.Wpf.Materials
             {
                 Id = _original.Id,
                 Name = NameBox.Text,
-                StationId = StationBox.SelectedItem as string,
+                StationId = StationBox.SelectedValue as string,
                 OccupiedVariableName = OccupiedBox.SelectedItem as string,
                 EmptyInputName = string.IsNullOrWhiteSpace(input) ? null : input,
                 EmptyInputExpected = string.IsNullOrWhiteSpace(input) ? (bool?)null

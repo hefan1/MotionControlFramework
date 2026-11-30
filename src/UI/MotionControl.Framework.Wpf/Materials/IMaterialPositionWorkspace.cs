@@ -22,15 +22,19 @@ namespace MotionControl.Framework.Wpf.Materials
     public sealed class MaterialPositionCatalog
     {
         public MaterialPositionCatalog(IReadOnlyList<string> stationIds,
-            IReadOnlyList<DeviceVariableDefinition> variables, IReadOnlyList<string> digitalInputNames)
+            IReadOnlyList<DeviceVariableDefinition> variables, IReadOnlyList<string> digitalInputNames,
+            IReadOnlyDictionary<string, string> stationNames = null)
         {
             StationIds = stationIds;
             Variables = variables;
             DigitalInputNames = digitalInputNames;
+            StationNames = stationNames ?? new Dictionary<string, string>();
         }
 
         public IReadOnlyList<string> StationIds { get; }
         public IReadOnlyList<DeviceVariableDefinition> Variables { get; }
         public IReadOnlyList<string> DigitalInputNames { get; }
+        /// <summary>仅供页面显示工位名称；保存和引用仍使用稳定的 StationId。</summary>
+        public IReadOnlyDictionary<string, string> StationNames { get; }
     }
 }

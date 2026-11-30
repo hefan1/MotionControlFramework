@@ -42,10 +42,15 @@ namespace MotionControl.Host.Wpf
             string variableFile = Path.Combine(machineDirectory, "Parameters", "DeviceVariables.json");
             string ioFile = Path.Combine(machineDirectory, "HardwareConfig", "IoMapping.json");
             var stations = File.Exists(taskFile)
-                ? (_configurationStore.LoadJson<TaskMachineConfiguration>(MachineId, "Parameters/TaskMachine.json")
-                    ?.Stations ?? throw new InvalidDataException("设备任务清单无效，无法读取物料位置的所属工位。"))
-                    .Select(item => item.StationId).ToList()
+                ? _configurationStore.LoadJson<TaskMachineConfiguration>(MachineId, "Parameters/TaskMachine.json")
+                    ?.Stations ?? throw new InvalidDataException("设备任务清单无效，无法读取物料位置的所属工位。")
                 : null;
+            var stationIds = stations?.Select(item => item.StationId).ToList();
+            var stationNames = stations?.Where(item => !string.IsNullOrWhiteSpace(item.StationId))
+                .GroupBy(item => item.StationId, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(group => group.Key,
+                    group => string.IsNullOrWhiteSpace(group.First().Name) ? group.Key : group.First().Name,
+                    StringComparer.OrdinalIgnoreCase);
             var variables = File.Exists(variableFile)
                 ? _configurationStore.LoadJson<DeviceVariableConfigurationDocument>(MachineId, "Parameters/DeviceVariables.json")
                     ?? throw new InvalidDataException("设备变量配置无效，无法读取物料位置的占料变量。")
@@ -58,9 +63,9 @@ namespace MotionControl.Host.Wpf
                 : null;
             if (File.Exists(ioFile) && inputs == null)
                 throw new InvalidDataException("IO 映射配置无效，无法读取物料位置的无料输入。");
-            return new MaterialPositionCatalog(stations ?? new System.Collections.Generic.List<string>(),
+            return new MaterialPositionCatalog(stationIds ?? new System.Collections.Generic.List<string>(),
                 variables?.Variables ?? new System.Collections.Generic.List<MotionControl.Framework.Contracts.Variables.DeviceVariableDefinition>(),
-                inputs ?? new System.Collections.Generic.List<string>());
+                inputs ?? new System.Collections.Generic.List<string>(), stationNames);
         }
 
         private string GetAuxiliaryConfigurationBlockReason()
