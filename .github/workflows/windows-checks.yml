@@ -28,7 +28,7 @@ jobs:
       - name: 取得独立验证工具
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: 7d779f39970072b6479da6a30956d762feca8c7c # codex/motion-validation-tools-20261129
+          ref: f42742b5a615322b4a7eeda07366c592e85af6a7 # codex/motion-validation-tools-20261129
           path: MotionControlFramework-验证工具
           persist-credentials: false
       - name: 安装构建 SDK

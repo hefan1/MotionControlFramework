@@ -6,11 +6,14 @@
     <RootNamespace>MotionControl.Host.Wpf</RootNamespace>
     <PlatformTarget Condition="'$(PlatformTarget)' == '' or '$(PlatformTarget)' == 'AnyCPU'">x64</PlatformTarget>
     <Prefer32Bit>false</Prefer32Bit>
+    <!-- 解决方案构建时，项目外的软件控制器也沿用 Host 的 Debug/Release 配置。 -->
+    <ShouldUnsetParentConfigurationAndPlatform>false</ShouldUnsetParentConfigurationAndPlatform>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\MotionControl.EquipmentProjects\MotionControl.EquipmentProjects.csproj" />
     <ProjectReference Include="..\MotionControl.TaskEngine.Wpf\MotionControl.TaskEngine.Wpf.csproj" />
-    <ProjectReference Include="..\MotionControl.Equipment.Demo\MotionControl.Equipment.Demo.csproj" />
+    <ProjectReference Include="$(MotionControlValidationRoot)\tools\OfflineSupport\Equipment.Demo\MotionControl.Equipment.Demo.csproj"
+                      Condition="'$(MotionControlIncludeOfflineSupport)' == 'true'" />
     <ProjectReference Include="..\MotionControl.Framework.Contracts\MotionControl.Framework.Contracts.csproj" />
     <ProjectReference Include="..\MotionControl.Framework.Runtime\MotionControl.Framework.Runtime.csproj" />
     <ProjectReference Include="..\MotionControl.Framework.Wpf\MotionControl.Framework.Wpf.csproj" />
@@ -20,17 +23,22 @@
     <ProjectReference Include="..\Adapters\MotionCards\ZMotion\Adapter\MotionControl.Adapter.MotionCard.ZMotion.csproj" />
     <ProjectReference Include="..\Adapters\MotionCards\Virtual\Adapter\MotionControl.Adapter.MotionCard.Virtual.csproj" />
     <ProjectReference Include="$(MotionControlValidationRoot)\tools\MotionControl.VirtualController\MotionControl.VirtualController.csproj"
-                      ReferenceOutputAssembly="false" Condition="'$(MotionControlIncludeOfflineSupport)' == 'true'" />
+                      ReferenceOutputAssembly="false" Condition="'$(MotionControlIncludeVirtualController)' == 'true'" />
   </ItemGroup>
-  <ItemGroup Condition="'$(MotionControlIncludeOfflineSupport)' == 'true'">
-    <Compile Include="$(MotionControlValidationRoot)\tools\OfflineSupport\Host.Wpf\Operation\FourWorkspacesPreviewWindow.cs"
-             Link="OfflineSupport\FourWorkspacesPreviewWindow.cs" />
-  </ItemGroup>
-  <Target Name="CopyDefaultSimulationController" AfterTargets="Build" Condition="'$(MotionControlIncludeOfflineSupport)' == 'true'">
+  <!-- 软件控制器可以单独附带，不要求启用离线测试代码。 -->
+  <Target Name="CopyDefaultSimulationController" AfterTargets="Build" Condition="'$(MotionControlIncludeVirtualController)' == 'true'">
+    <MSBuild Projects="$(MotionControlValidationRoot)\tools\MotionControl.VirtualController\MotionControl.VirtualController.csproj"
+             Targets="GetTargetPath" BuildInParallel="false" Properties="Configuration=$(Configuration)">
+      <Output TaskParameter="TargetOutputs" ItemName="_DefaultSimulationExecutable" />
+    </MSBuild>
     <ItemGroup>
-      <_DefaultSimulationFiles Include="$(MotionControlValidationRoot)\tools\MotionControl.VirtualController\bin\$(Configuration)\$(TargetFramework)\MotionControl.VirtualController.exe" />
-      <_DefaultSimulationFiles Include="$(MotionControlValidationRoot)\tools\MotionControl.VirtualController\bin\$(Configuration)\$(TargetFramework)\MotionControl.VirtualController.exe.config" />
+      <_DefaultSimulationFiles Include="@(_DefaultSimulationExecutable)" />
+      <_DefaultSimulationFiles Include="@(_DefaultSimulationExecutable->'%(FullPath).config')" />
     </ItemGroup>
     <Copy SourceFiles="@(_DefaultSimulationFiles)" DestinationFolder="$(TargetDir)" SkipUnchangedFiles="true" />
+  </Target>
+  <Target Name="WarnAboutExistingSoftwareController" BeforeTargets="Build"
+          Condition="'$(MotionControlIncludeVirtualController)' != 'true' and Exists('$(TargetDir)MotionControl.VirtualController.exe')">
+    <Warning Text="本次未构建软件控制器，但输出目录已有控制器文件并已保留；如需不携带，请使用新的空输出目录。" />
   </Target>
 </Project>

@@ -41,13 +41,9 @@
 
 正式操作页只显示传统 Runtime 状态，不再提供 TaskEngine 内存会话的入口；顶部启停按钮语义不变。TaskEngine 的执行工作台仍可用于开发检查，但尚未接入设备运行。
 
-## 独立四页预览
+## 历史预览
 
-```powershell
-& './src/MotionControl.Host.Wpf/bin/Debug/net48/MotionControl.Host.Wpf.exe' --ui-workspace-preview
-```
-
-预览窗口有四个页面按钮和中英文切换；标明“离线页面示例”。配置存放在 `%LOCALAPPDATA%/MotionControlFramework/FourWorkspacesPreview/TaskEditorPreview`，首次创建示例后不覆盖已有文件。任务页仍使用真实编辑器、草稿存储与校验器；不创建控制卡、传统 Runtime 或现场恢复服务。总览和报警只是独立示例快照，其产量 128、周期 12.4 等不能视为生产数据。预览里的关联按钮只在底栏显示目标。
+旧独立四页预览入口已停用；示例源码和相关检查保留在同级验证工具目录，页面调试使用正式 Host。
 
 ## 文件定位
 
@@ -55,7 +51,7 @@
 - `CurrentAlarmsView`：查询、选择、处理说明、只读导航。
 - `OperationSnapshot`：从当前 Runtime 复制软件状态，不携带任何控制入口。
 - `OperationUi` / `Localization`：明确的语言与状态颜色。
-- `FourWorkspacesPreviewWindow`：独立示例和四页入口。
+- 验证目录 `FourWorkspacesPreviewWindow`：供检查复用的历史页面示例。
 - `MainWindow.OperationPages.cs`：正常 Host 的组合、关联导航和返回。
 - `TaskEngine.Wpf/Editing/TaskLibraryRow`：任务库只读版本行。
 - `TaskEditorView.Motion.cs`：多轴目标表与每轴参数。

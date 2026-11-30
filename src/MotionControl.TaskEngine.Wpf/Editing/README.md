@@ -3,7 +3,7 @@
 ## 如何打开
 
 - 正常 Host 从顶部「运控」进入，选择左侧「任务配置」。可从工位安排行内打开对应任务，也可从任务库打开任意草稿。
-- 独立预览：`MotionControl.Host.Wpf.exe --task-editing-preview`。窗口使用 `%LOCALAPPDATA%/MotionControlFramework/TaskEditingPreview/TaskEditorPreview` 的独立示例配置，不创建正常 Host 的控制卡、IO 或设备恢复服务。
+- 日常调试使用正式 Host 和当前选择的设备工程；旧的独立编辑预览入口已停用。
 
 工位安排、任务库和共享资源各有入口。工位选择请求触发后显示请求与完成变量，以及交接复归后的间隔。切入任务编辑后，左栏用于查找和选择步骤，右栏显示所选步骤参数和编辑动作。
 

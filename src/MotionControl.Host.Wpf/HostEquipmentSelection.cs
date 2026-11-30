@@ -1,7 +1,7 @@
 using System;
 using System.IO;
-using MotionControl.Equipment.Demo;
 #if MOTIONCONTROL_OFFLINE_SUPPORT
+using MotionControl.Equipment.Demo;
 using MotionControl.Equipment.Demo.WeldingExample;
 using MotionControl.Equipment.Demo.RotaryWelding;
 #endif
@@ -29,14 +29,14 @@ namespace MotionControl.Host.Wpf
 #if MOTIONCONTROL_OFFLINE_SUPPORT
         internal static readonly string[] SupportedDefinitions = { DemoDefinition, WeldingDefinition, RotaryDefinition, RotaryMotionDefinition, ConfiguredTaskDefinition };
 #else
-        internal static readonly string[] SupportedDefinitions = { DemoDefinition, ConfiguredTaskDefinition };
+        internal static readonly string[] SupportedDefinitions = { ConfiguredTaskDefinition };
 #endif
 
-        /// <summary>已安装设备项目的专用参数文件，启动恢复前可直接读取此清单。</summary>
+        /// <summary>保留旧示例参数路径，供中断的工程导入恢复识别原有文件。</summary>
         internal static readonly string[] EquipmentProjectParameterPaths =
         {
-            DemoEquipmentDefinition.StationSetPath,
-            DemoEquipmentDefinition.LegacyStationPath
+            "Parameters/DemoStations.json",
+            "Parameters/DemoStation.json"
         };
 
         /// <summary>设备定义与执行入口在设备配置目录内使用的相对路径。</summary>
@@ -51,7 +51,7 @@ namespace MotionControl.Host.Wpf
                 : settings.Definition.Trim();
             if (name.Length == 0)
             {
-                name = DemoDefinition;
+                throw new InvalidOperationException("设备定义配置 '" + EquipmentSelectionPath + "' 缺少 Definition，请选择已登记的设备定义。");
             }
 
             if (string.Equals(name, ConfiguredTaskDefinition, StringComparison.OrdinalIgnoreCase))
@@ -59,12 +59,12 @@ namespace MotionControl.Host.Wpf
                 return new ConfiguredTaskEquipmentDefinition();
             }
 
+#if MOTIONCONTROL_OFFLINE_SUPPORT
             if (string.Equals(name, DemoDefinition, StringComparison.OrdinalIgnoreCase))
             {
                 return new DemoEquipmentDefinition();
             }
 
-#if MOTIONCONTROL_OFFLINE_SUPPORT
             if (string.Equals(name, WeldingDefinition, StringComparison.OrdinalIgnoreCase))
             {
                 return new WeldingExampleEquipmentDefinition();
@@ -80,7 +80,8 @@ namespace MotionControl.Host.Wpf
                 return new RotaryWeldingEquipmentDefinition(false);
             }
 #else
-            if (string.Equals(name, WeldingDefinition, StringComparison.OrdinalIgnoreCase)
+            if (string.Equals(name, DemoDefinition, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(name, WeldingDefinition, StringComparison.OrdinalIgnoreCase)
                 || string.Equals(name, RotaryDefinition, StringComparison.OrdinalIgnoreCase)
                 || string.Equals(name, RotaryMotionDefinition, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException("该设备定义属于外部离线验证示例。请准备验证工具并重新构建，或选择当前设备项目。");
@@ -91,11 +92,11 @@ namespace MotionControl.Host.Wpf
                 + "。当前版本支持：" + string.Join("、", SupportedDefinitions) + "。");
         }
 
-        /// <summary>区分新建通用任务工程与兼容的历史工程，决定是否允许自动补入旧模板和启动连接。</summary>
+        /// <summary>区分通用任务工程与其他已登记设备工程，决定启动连接方式。</summary>
         internal static bool IsConfiguredTaskMachine(MachineConfigurationStore store, string machineId)
         {
             EquipmentSelectionSettings settings = LoadEquipmentSelection(store, machineId);
-            return string.Equals(settings.Definition?.Trim(), ConfiguredTaskDefinition, StringComparison.OrdinalIgnoreCase);
+            return string.Equals(settings?.Definition?.Trim(), ConfiguredTaskDefinition, StringComparison.OrdinalIgnoreCase);
         }
 
         /// <summary>解析 C# 工位、任务列表或手动入口；留空交由 Runtime 按工位配置判断。</summary>
@@ -130,7 +131,7 @@ namespace MotionControl.Host.Wpf
                 + "。可填写 StationFlows、TaskEngine 或 None，留空表示按工位流程自动判断。");
         }
 
-        /// <summary>读取设备选择文件；缺少文件时写入与现有 Host 一致的默认配置。</summary>
+        /// <summary>读取设备选择文件；缺少文件时拒绝启动并保留原配置。</summary>
         private static EquipmentSelectionSettings LoadEquipmentSelection(MachineConfigurationStore store, string machineId)
         {
             RequireStandaloneProjectIdentity(store, machineId);
@@ -139,7 +140,7 @@ namespace MotionControl.Host.Wpf
                 EquipmentSelectionPath.Replace('/', Path.DirectorySeparatorChar));
             if (!File.Exists(fullPath))
             {
-                store.SaveJson(machineId, EquipmentSelectionPath, new EquipmentSelectionSettings());
+                throw new InvalidOperationException("缺少设备定义配置：" + fullPath + "。请选择已登记的设备工程。");
             }
 
             return store.LoadJson<EquipmentSelectionSettings>(machineId, EquipmentSelectionPath);

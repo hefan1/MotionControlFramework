@@ -6,17 +6,16 @@ namespace MotionControl.Host.Wpf
     /// </summary>
     internal sealed class EquipmentSelectionSettings
     {
-        /// <summary>创建默认选择示例设备的配置；首次运行的设备目录会写入该默认值。</summary>
+        /// <summary>创建设备选择配置，设备定义必须由工程明确指定。</summary>
         internal EquipmentSelectionSettings()
         {
             SchemaVersion = 1;
-            Definition = "Demo";
         }
 
         /// <summary>配置格式版本，当前只接受 1。</summary>
         public int SchemaVersion { get; set; }
 
-        /// <summary>设备定义名称，必须在 Host 已登记的定义中选择；例如 "Demo"。</summary>
+        /// <summary>设备定义名称，必须在 Host 已登记的定义中选择；例如 "ConfiguredTaskMachine"。</summary>
         public string Definition { get; set; }
 
         /// <summary>设备工程标识，与固定的 Machine01 运行目录分离；旧工程可省略并显示运行实例标识。</summary>

@@ -1,13 +1,11 @@
 # 任务运行监控页
 
-此项目提供 WPF 任务配置、编辑和运行监控，也提供独立内存示例。它引用 `MotionControl.TaskEngine`，不直接引用运动卡 SDK；正式 Host 负责装配设备任务会话。
+此项目提供 WPF 任务配置、编辑和运行监控。它引用 `MotionControl.TaskEngine`，不直接引用运动卡 SDK；正式 Host 负责装配设备任务会话。内存示例源码和检查放在项目外的验证目录。
 
 ## 页面入口
 
 - Host 导航：`监控 → 任务接入状态`可读取已应用任务并创建任务会话，通过独立按钮复位、启动、暂停和停止。加载不会自动启动；设备任务的端到端运行仍需验证。
-- 内存示例供开发验证，包括轴组定位、顺序/并行、条件分支、子任务、共享资源、DI 等待、DO 写入和设备变量赋值。
-- 独立启动：Host 启动参数 `--task-simulation` 只打开内置内存示例，不初始化正常 Host 的卡连接服务。
-- 内存示例默认不启动任务。先按窗口上的“复位”，再按“启动”。示例默认连续供料，并让夹紧到位 DI 在夹紧输出变化后延时反馈；底部“自动工艺信号”可关闭以手动检查等待条件。示例输入、输出和变量属于独立的 `InMemoryTaskDevice`。
+- 项目外的内存示例供自动检查使用，正式 Host 不再提供旧的独立示例启动参数。
 
 ## 步骤详情与现有页面
 
@@ -33,7 +31,7 @@
 | --- | --- |
 | `Monitoring/TaskStationRow.cs` | 工位表格行及整机状态文字 |
 | `Monitoring/TaskStepTree.cs` | 任务定义与本轮执行调用的关联 |
-| `Monitoring/TaskMonitorSession.cs` | 加载任务与工位配置并建立会话；可接收正式设备，也可创建独立内存设备 |
+| `Monitoring/TaskMonitorSession.cs` | 加载任务与工位配置并建立会话；正式装载由调用方提供设备端口和报警服务 |
 | `验证目录 tools/OfflineSupport/TaskEngine.Wpf/Simulation/TaskMonitorExample.cs` | 纯内存演示任务和工位 |
 | `Views/TaskMonitorView.xaml` | 工位表、步骤树和详情页面布局 |
 | `Views/TaskMonitorView.*Details.cs` | 按动作类型展示参数、采样和页面关联 |

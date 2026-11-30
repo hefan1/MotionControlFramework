@@ -148,6 +148,13 @@ namespace MotionControl.Host.Wpf
                 System.Windows.Media.RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.SoftwareOnly;
             base.OnStartup(e);
 
+            if (e.Args.Contains("--ui-workspace-preview") || e.Args.Contains("--task-editing-preview") || e.Args.Contains("--task-simulation"))
+            {
+                MessageBox.Show("旧版预览参数已停用，请移除该参数后启动正式上位机。", "启动参数错误", MessageBoxButton.OK, MessageBoxImage.Error);
+                Shutdown(1);
+                return;
+            }
+
             string productionRoot = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                 "MotionControlFramework", "Configurations");
@@ -164,38 +171,6 @@ namespace MotionControl.Host.Wpf
                 Shutdown();
                 return;
             }
-
-#if MOTIONCONTROL_OFFLINE_SUPPORT
-            // 四页离线预览先于控制卡、现场配置和恢复服务创建。
-            if (e.Args.Contains("--ui-workspace-preview"))
-            {
-                MainWindow = new Operation.FourWorkspacesPreviewWindow();
-                MainWindow.Show(); return;
-            }
-
-            // 独立编辑预览使用单独数据目录，不创建正常 Host 的控制卡服务。
-            if (e.Args.Contains("--task-editing-preview"))
-            {
-                MainWindow = new MotionControl.TaskEngine.Wpf.Simulation.TaskEditingPreviewWindow();
-                MainWindow.Show(); return;
-            }
-
-            // 独立任务仿真入口在任何控制卡服务和现场恢复服务创建前返回。
-            if (e.Args.Contains("--task-simulation"))
-            {
-                MainWindow = new MotionControl.TaskEngine.Wpf.Views.TaskSimulationWindow(
-                    MotionControl.TaskEngine.Wpf.Simulation.TaskMonitorExample.Create());
-                MainWindow.Show();
-                return;
-            }
-#else
-            if (e.Args.Contains("--ui-workspace-preview") || e.Args.Contains("--task-editing-preview") || e.Args.Contains("--task-simulation"))
-            {
-                MessageBox.Show("当前构建未包含外部离线验证工具，请先准备验证工具并重新构建。", "离线预览不可用", MessageBoxButton.OK, MessageBoxImage.Information);
-                Shutdown();
-                return;
-            }
-#endif
 
             _singleInstanceMutex = new Mutex(true, SingleInstanceMutexName, out _ownsSingleInstanceMutex);
             if (!_ownsSingleInstanceMutex)
@@ -451,17 +426,9 @@ namespace MotionControl.Host.Wpf
                 : HostMotionCardBackendSelection.Create(_configurationStore, MachineId);
         }
 
-        /// <summary>加载设备自己的变量；仅历史工程继续复制首次部署模板，通用任务工程缺文件时明确拒绝。</summary>
+        /// <summary>加载设备自己的变量配置；缺文件时明确拒绝，不自动补入示例模板。</summary>
         private DeviceVariableStore CreateDeviceVariableStore()
         {
-            if (!HostEquipmentSelection.IsConfiguredTaskMachine(_configurationStore, MachineId))
-            {
-                string templateDirectory = Path.Combine(
-                    AppDomain.CurrentDomain.BaseDirectory,
-                    "EquipmentTemplates");
-                _configurationStore.CopyMissingJsonFilesFromTemplate(MachineId, templateDirectory);
-            }
-
             DeviceVariableConfigurationDocument document = _configurationStore.LoadJson<DeviceVariableConfigurationDocument>(
                 MachineId,
                 "Parameters/DeviceVariables.json");

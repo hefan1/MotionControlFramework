@@ -4,8 +4,15 @@
     <LangVersion>7.3</LangVersion>
     <Deterministic>true</Deterministic>
     <MotionControlValidationRoot Condition="'$(MotionControlValidationRoot)' == ''">$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\MotionControlFramework-验证工具'))</MotionControlValidationRoot>
-    <MotionControlIncludeOfflineSupport Condition="'$(MotionControlIncludeOfflineSupport)' == '' and Exists('$(MotionControlValidationRoot)\tools\OfflineSupport\TaskEngine\InMemory\InMemoryTaskDevice.cs')">true</MotionControlIncludeOfflineSupport>
     <MotionControlIncludeOfflineSupport Condition="'$(MotionControlIncludeOfflineSupport)' == ''">false</MotionControlIncludeOfflineSupport>
+    <MotionControlIncludeVirtualController Condition="'$(MotionControlIncludeVirtualController)' == '' and Exists('$(MotionControlValidationRoot)\tools\MotionControl.VirtualController\MotionControl.VirtualController.csproj')">true</MotionControlIncludeVirtualController>
+    <MotionControlIncludeVirtualController Condition="'$(MotionControlIncludeVirtualController)' == ''">false</MotionControlIncludeVirtualController>
     <DefineConstants Condition="'$(MotionControlIncludeOfflineSupport)' == 'true'">$(DefineConstants);MOTIONCONTROL_OFFLINE_SUPPORT</DefineConstants>
+  </PropertyGroup>
+  <!-- 验证构建与正式构建的中间文件和输出隔离，避免同名程序集交叉污染。 -->
+  <PropertyGroup Condition="'$(MotionControlIncludeOfflineSupport)' == 'true'">
+    <BaseIntermediateOutputPath>$(MotionControlValidationRoot)\artifacts\build\obj\$(MSBuildProjectName)\</BaseIntermediateOutputPath>
+    <BaseOutputPath>$(MotionControlValidationRoot)\artifacts\build\bin\$(MSBuildProjectName)\</BaseOutputPath>
+    <DefaultItemExcludes>$(DefaultItemExcludes);$(MSBuildProjectDirectory)\bin\**;$(MSBuildProjectDirectory)\obj\**</DefaultItemExcludes>
   </PropertyGroup>
 </Project>

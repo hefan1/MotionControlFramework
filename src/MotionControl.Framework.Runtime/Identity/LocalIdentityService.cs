@@ -50,7 +50,7 @@ namespace MotionControl.Framework.Runtime.Identity
         public bool Success { get; set; }
     }
     /// <summary>独立于设备工程保存本机账号；接口失败通过异常说明，绝不自动登录。</summary>
-    public sealed class LocalIdentityService
+    public sealed partial class LocalIdentityService
     {
         private sealed class Secret { public string Salt { get; set; } public string Hash { get; set; } }
         private sealed class UserRecord
@@ -73,10 +73,6 @@ namespace MotionControl.Framework.Runtime.Identity
         private readonly string file;
         /// <summary>替换时由系统保留的原账号文件；有残留时必须先人工核查。</summary>
         private readonly string backupFile;
-        /// <summary>原子替换入口；单独保存以便离线测试模拟系统替换失败。</summary>
-        private Action<string, string, string> replaceFile = (temporary, target, backup) => File.Replace(temporary, target, backup);
-        /// <summary>候选清理入口；允许离线检查注入提交后的文件状态故障。</summary>
-        private Action<string, Exception> cleanupTemporaryFile = CleanupTemporaryFile;
         private Store store;
         private IdentitySession session;
         private long version;
@@ -180,7 +176,12 @@ namespace MotionControl.Framework.Runtime.Identity
                     }
                     stream.Flush(true);
                 }
-                if (PathExistsStrict(file, false)) ReplaceWithSharingRetry(() => replaceFile(temporary, file, backupFile));
+                if (PathExistsStrict(file, false))
+#if MOTIONCONTROL_OFFLINE_SUPPORT
+                    ReplaceWithSharingRetry(() => replaceFile(temporary, file, backupFile));
+#else
+                    ReplaceWithSharingRetry(() => File.Replace(temporary, file, backupFile));
+#endif
                 else File.Move(temporary, file);
                 store=next;
                 committed = true;
@@ -199,7 +200,13 @@ namespace MotionControl.Framework.Runtime.Identity
             {
                 if (committed)
                 {
-                    try { cleanupTemporaryFile(temporary, null); }
+                    try {
+#if MOTIONCONTROL_OFFLINE_SUPPORT
+                        cleanupTemporaryFile(temporary, null);
+#else
+                        CleanupTemporaryFile(temporary, null);
+#endif
+                    }
                     catch (Exception cleanupError)
                     { AppendPersistenceWarning("账号已保存，但候选文件清理失败或状态未确认；请核查文件：" + temporary + "。原因：" + cleanupError.Message); }
                 }
@@ -213,7 +220,12 @@ namespace MotionControl.Framework.Runtime.Identity
                     System.Diagnostics.Trace.TraceError("身份保存中断，候选路径 {0}（状态：{1}），备份路径 {2}。",
                         temporary, failure.Data["IdentityTemporaryRetained"] ?? "未确认", backupFile);
                 }
-                else cleanupTemporaryFile(temporary, failure);
+                else
+#if MOTIONCONTROL_OFFLINE_SUPPORT
+                    cleanupTemporaryFile(temporary, failure);
+#else
+                    CleanupTemporaryFile(temporary, failure);
+#endif
             }
         }
         /// <summary>合并已提交操作的文件清理提示，避免把成功保存错误报告为失败。</summary>

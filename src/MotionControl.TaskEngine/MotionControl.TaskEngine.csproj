@@ -11,5 +11,7 @@
   <ItemGroup Condition="'$(MotionControlIncludeOfflineSupport)' == 'true'">
     <Compile Include="$(MotionControlValidationRoot)\tools\OfflineSupport\TaskEngine\InMemory\*.cs"
              Link="OfflineSupport\InMemory\%(Filename)%(Extension)" />
+    <Compile Include="$(MotionControlValidationRoot)\tools\OfflineSupport\TaskEngine\Preparation\TaskStationPreparationStore.Editing.TestSupport.cs"
+             Link="OfflineSupport\Preparation\TaskStationPreparationStore.Editing.TestSupport.cs" />
   </ItemGroup>
 </Project>

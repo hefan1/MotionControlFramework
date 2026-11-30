@@ -13,9 +13,6 @@ using MotionControl.TaskEngine.Definitions;
 using MotionControl.TaskEngine.Machine;
 using MotionControl.TaskEngine.Device;
 using MotionControl.Framework.Contracts.Alarms;
-#if MOTIONCONTROL_OFFLINE_SUPPORT
-using MotionControl.TaskEngine.Device.InMemory;
-#endif
 
 namespace MotionControl.TaskEngine.Wpf.Simulation
 {
@@ -28,10 +25,6 @@ namespace MotionControl.TaskEngine.Wpf.Simulation
         public TaskProjectProjection Projection { get; }
         /// <summary>只读投影构建错误，不改变原控制器校验与加载结果。</summary>
         public Exception ProjectionError { get; }
-#if MOTIONCONTROL_OFFLINE_SUPPORT
-        /// <summary>仅供独立内存工作台修改输入和变量；设备会话中为空。</summary>
-        public InMemoryTaskDevice Device { get; }
-#endif
         /// <summary>本会话监控和执行使用的设备端口。</summary>
         public ITaskDevice TaskDevice { get; }
         /// <summary>整机启停入口，页面不直接控制单个 TaskRun。</summary>
@@ -51,36 +44,17 @@ namespace MotionControl.TaskEngine.Wpf.Simulation
         /// <summary>执行器构造时使用的设备任务清单修订。</summary>
         private readonly int _executionMachineRevision;
 
-#if MOTIONCONTROL_OFFLINE_SUPPORT
-        /// <summary>冻结显示库并建立控制器；不会启动或连接任何运动卡。</summary>
-        public TaskMonitorSession(TaskMachineConfiguration configuration, IEnumerable<TaskDefinition> definitions,
-            InMemoryTaskDevice device, string source, bool isExample,
-            SafetyInterlockConfigurationDocument controlInputConfiguration = null)
-            : this(configuration, definitions, (ITaskDevice)device, source, isExample, null, controlInputConfiguration)
-        {
-        }
-#endif
-
         /// <summary>冻结任务定义并连接指定设备与报警服务；构造不启动任务或运动。</summary>
         public TaskMonitorSession(TaskMachineConfiguration configuration, IEnumerable<TaskDefinition> definitions,
             ITaskDevice device, string source, bool isExample, IMachineAlarmService alarmService,
             SafetyInterlockConfigurationDocument controlInputConfiguration = null)
-            : this(configuration, definitions, device, source, isExample, alarmService, controlInputConfiguration, null)
-        {
-        }
-
-        /// <summary>内部构造支持只读投影故障注入；生产调用保持原公开签名。</summary>
-        internal TaskMonitorSession(TaskMachineConfiguration configuration, IEnumerable<TaskDefinition> definitions,
-            ITaskDevice device, string source, bool isExample, IMachineAlarmService alarmService,
-            SafetyInterlockConfigurationDocument controlInputConfiguration, Action projectionProbe)
         {
             var frozen = definitions.Select(item => TaskDefinitionJson.Deserialize(TaskDefinitionJson.Serialize(item)))
                 .ToDictionary(item => item.TaskId, StringComparer.OrdinalIgnoreCase);
             TaskDevice = device ?? throw new ArgumentNullException(nameof(device));
             var frozenConfiguration = JsonConvert.DeserializeObject<TaskMachineConfiguration>(JsonConvert.SerializeObject(configuration));
             // 投影先完成，任何投影异常均发生在控制器取得控制权之前。
-            try { projectionProbe?.Invoke();
-                Projection = TaskProjectProjection.FromSession(frozenConfiguration, frozen.Values, device.Catalog);
+            try { Projection = TaskProjectProjection.FromSession(frozenConfiguration, frozen.Values, device.Catalog);
                 if (Projection == null) throw new InvalidOperationException("会话引用投影未返回结果。"); }
             catch (Exception projectionError) { ProjectionError = projectionError; }
             // 执行器会再次复制这些定义；在同一构造阶段冻结修订，避免显示库被修改后改变会话身份。
@@ -89,9 +63,6 @@ namespace MotionControl.TaskEngine.Wpf.Simulation
             Machine = new TaskMachineController(frozenConfiguration, frozen.Values, device, alarmService);
             _executionMachineRevision = frozenConfiguration.Revision;
             Library = new ReadOnlyDictionary<string, TaskDefinition>(frozen);
-#if MOTIONCONTROL_OFFLINE_SUPPORT
-            Device = device as InMemoryTaskDevice;
-#endif
             Source = source; IsExample = isExample;
             ControlInputConfiguration = controlInputConfiguration ?? new SafetyInterlockConfigurationDocument();
         }

@@ -1,6 +1,6 @@
 # 仿真优先的框架验证实施计划
 
-> 执行说明：按本计划逐项实现，并在每项后检查变更范围（自动化工具细节见 `docs/ai/tooling-notes.md`）。
+> 执行说明：按本计划逐项实现，并在每项后检查变更范围（自动化工具细节见 [自动化工具过程记录](../../../MotionControlFramework-验证工具/docs/ai/tooling-notes.md)）。
 
 **目标：** 让 ZDevelop 离线仿真器通过正运动适配器与单机 Runtime 完成可重复的连接、轴/IO 和启停流程验证。
 

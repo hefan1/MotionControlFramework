@@ -254,7 +254,7 @@
 
 - 关闭原正式 Host（PID 55988，标题“运动控制上位机”，路径为 `src/MotionControl.Host.Wpf/bin/Release/net48/MotionControl.Host.Wpf.exe`）时被其自身保护拒绝，提示“设备流程仍在运行、暂停处理中或报警处理中。请先让流程安全停止并完成复位，再关闭软件。”。屏幕上的整机状态为报警 1 条（急停输入已触发或无法读取，SDK 错误码 20009），执行“整机复位”后仍为报警。按项目规则不再围绕 20009 排查；在已确认窗口标题与完整路径、正常关闭被拒且复位无法完成的前提下结束该已确认进程。
 - 旧进程窗口内容确认为旧版：流程状态页仍显示“报警停留步骤”，底栏仍显示“控制卡 已连接”。当前源码中这两处已分别改为“报警时工位步骤”和“控制卡 会话已建立”，可据此排除把旧窗口当作本轮验收对象。
-- 发现配置根目录差异：同一台机器在不同启动上下文下，`LocalApplicationData` 解析的配置根可能不同；普通用户会话应以 `%LOCALAPPDATA%\MotionControlFramework\Configurations` 为准。过程细节见 `docs/ai/tooling-notes.md`。
+- 发现配置根目录差异：同一台机器在不同启动上下文下，`LocalApplicationData` 解析的配置根可能不同；普通用户会话应以 `%LOCALAPPDATA%\MotionControlFramework\Configurations` 为准。过程细节见 [自动化工具过程记录](../../../../MotionControlFramework-验证工具/docs/ai/tooling-notes.md)。
 - 已将包缓存中的 13 个非备份配置文件复制到普通用户配置目录并保留原文件：`Drafts/TaskWorkspace.json`、`HardwareConfig` 的 `AxisParameters.json`、`IoMapping.json`、`MotionCards.json`、`SafetyInterlock.json`、`ZDevelopSimulation.json`、`Parameters` 的 `AlarmCatalog.json`、`DemoStation.json`、`DemoStations.json`、`DeviceVariables.json` 及 3 个任务备份。未复制 275 个 `*.bak.*` 历史备份、`TaskWorkspace.lock` 和包缓存内的 `Runtime/RecoverySnapshot.json`；目标目录的该快照由新进程自行生成。
 - 释放占用后从当前源码重新构建 `MotionControl.Host.Wpf` Release：0 警告、0 错误，`MotionControl.Host.Wpf.exe` 时间戳 13:41:35。启动后按窗口标题“运动控制上位机”和完整路径确认对象，PID 53876。
 - 启动后未自动连卡，在轴映射配置页点击“连接运动控制卡”成功：`已连接：VPLC5xx-Simu，版本 20180521`；底栏显示新文案“控制卡 会话已建立”，设备状态由报警转为“等待复位”。轴映射显示“已命名 12 / 64 个轴通道”，Axis0–Axis11 分别为 Unload_X、Load_X、Press_Z、Transfer_Y、Camera_X、Camera_Z、Feeder_X、Feeder_Z 等，单位 mm、软限位 -100/100，与原配置一致。

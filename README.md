@@ -9,8 +9,8 @@
 - 流程方式：支持设备项目编写 C# 工位流程，也提供任务列表配置和执行入口；同一时刻只允许一个入口持有设备控制权。
 - 任务模块：提供任务定义、配置引用、保存读取、校验、步骤执行和设备级工位调度。正式 Host 已装配设备任务入口；`MoveAxisGroup` 多轴分别定位、有进入/退出条件的资源范围、`CoordinatedMove` 插补尚未接入正式任务设备，必须在前序动作及控制权接管前拒绝。普通并行单轴与多轴分别定位、插补分别判断。
 - 任务运行监控：按工位显示步骤与详情；正式 Host 可加载已应用的任务，关联设备运行时、轴、IO、变量和报警。当前端到端设备循环及任务暂停停轴仍需验证。
-- 任务配置与编辑初版：设置 → 任务配置，支持工位安排、任务库、分类步骤编辑、设备草稿、检查与带回滚的运行文件应用。独立预览参数为 `--task-editing-preview`，不创建控制卡服务。操作和文件说明见 [`Editing/README.md`](src/MotionControl.TaskEngine.Wpf/Editing/README.md)。
-- 设备总览、任务配置、列表编辑和当前报警页面已接入；使用 `--ui-workspace-preview` 查看独立四页示例，说明见 [`Operation/README.md`](src/MotionControl.Host.Wpf/Operation/README.md)。
+- 任务配置与编辑初版：设置 → 任务配置，支持工位安排、任务库、分类步骤编辑、设备草稿、检查与带回滚的运行文件应用。操作和文件说明见 [`Editing/README.md`](src/MotionControl.TaskEngine.Wpf/Editing/README.md)。
+- 设备总览、任务配置、列表编辑和当前报警页面已接入正式 Host，说明见 [`Operation/README.md`](src/MotionControl.Host.Wpf/Operation/README.md)。
 - 设备模块：由 Host 显式引用并组合；本骨架中的 Equipment.Template 仅作新设备项目的结构参考，Host 不引用它。
 - 扩展模块：运动卡、通讯、存储和 MES 适配器按独立模块接入；雷赛、正运动和 ADLINK 原生 API 已拆成独立项目，正运动另有仅供 ZDevelop 仿真器使用的首版适配器。
 - 通用手动调试：已提供逻辑轴、DI/DO 手动页；设备专属动作留在设备项目。
@@ -40,7 +40,7 @@
 | `MotionControl.EquipmentProjects` | 整机工程包导出、导入预检、应用与中断恢复，复用任务配置校验 |
 | `MotionControl.TaskEngine` | 任务定义、配置目录、校验、执行、资源协调及多工位调度，通过设备接口访问轴、IO 和变量 |
 | `MotionControl.TaskEngine.MachineDevice` | 将任务设备接口接到当前运动卡组、逻辑 IO、变量和设备运行时；不支持的操作明确报错 |
-| `MotionControl.TaskEngine.Wpf` | 任务运行监控、分类详情、列表编辑、工位配置、对象导航与独立预览；复用已有 WPF 滚动条资源 |
+| `MotionControl.TaskEngine.Wpf` | 任务运行监控、分类详情、列表编辑、工位配置与对象导航；复用已有 WPF 滚动条资源 |
 | `MotionControl.Host.Wpf` | WPF 应用入口、主窗口和模块组合根 |
 | `MotionControl.Equipment.Template` | 新设备项目的目录模板；不自动接入 Host |
 | `MotionControl.VendorApi.*` | 各厂商的低层原生 API 声明；不被框架核心直接引用 |
@@ -48,7 +48,7 @@
 
 开发时遵循根目录的 [`AGENTS.md`](AGENTS.md) 项目规则，尤其是“直白优先，默认不抽象”。详细依赖和模块边界见 [`docs/architecture.md`](docs/architecture.md)；厂商 API 来源及部署依赖见 [`docs/vendor-motion-card-apis.md`](docs/vendor-motion-card-apis.md)。
 
-> 日常维护请打开 `MotionControlFramework.sln`。检查程序、厂商诊断、离线预览和样例已移至同级目录 [`MotionControlFramework-验证工具`](../MotionControlFramework-验证工具/README.md)，其 `MotionControlFramework.Development.sln` 包含全部验证项目。软件控制器也在外部验证目录，开发构建会自动引用。`MotionControlFramework.Production.slnf` 提供精简的生产项目筛选视图。
+> 日常维护请打开 `MotionControlFramework.sln`。检查程序、厂商诊断、离线预览和样例在同级目录 [`MotionControlFramework-验证工具`](../MotionControlFramework-验证工具/README.md)，其 `MotionControlFramework.Development.sln` 包含验证项目。软件控制器是一项长期维护的调试能力，单独构建；正式 Host 不依赖测试源码。`MotionControlFramework.Production.slnf` 提供精简的生产项目筛选视图。
 
 目录说明：`src` 存放正式设备及框架源码；同级验证目录存放测试工具与离线样例；历史验证产物与会话资料存放在同级 [`框架历史资料`](../框架历史资料/) 的 `tmp` 和 `session-state`。历史文档中的旧 `tools/` 路径对应同级验证目录下的 `tools/`，旧 `tmp/` 和 `session-state/` 路径对应历史资料中的同名目录；不应按旧记录删除现场配置或恢复资料。
 
@@ -64,7 +64,7 @@
 
 | 要做的事情 | 从哪里开始 |
 | --- | --- |
-| 用 C# 增加工位流程 | 先看 [`DemoStationFlow.cs`](src/MotionControl.Equipment.Demo/DemoStationFlow.cs) 和 [`DemoEquipmentDefinition.cs`](src/MotionControl.Equipment.Demo/DemoEquipmentDefinition.cs)；设备项目负责工艺步骤和设备专属配置，Host 在 [`HostEquipmentSelection.cs`](src/MotionControl.Host.Wpf/HostEquipmentSelection.cs) 显式登记设备定义 |
+| 用 C# 增加工位流程 | 参考验证目录中的 [`DemoStationFlow.cs`](../MotionControlFramework-验证工具/tools/OfflineSupport/Equipment.Demo/DemoStationFlow.cs) 和 [`DemoEquipmentDefinition.cs`](../MotionControlFramework-验证工具/tools/OfflineSupport/Equipment.Demo/DemoEquipmentDefinition.cs)；设备项目负责工艺步骤和设备专属配置，Host 在 [`HostEquipmentSelection.cs`](src/MotionControl.Host.Wpf/HostEquipmentSelection.cs) 显式登记设备定义 |
 | 用任务列表配置流程 | 在 Host 的任务配置页安排工位和编辑任务；先保存草稿、检查，再更新任务文件。运行入口读取已应用的任务和工位配置；当前控制卡会话连接时不允许更新任务文件 |
 | 理解任务如何调用设备 | 从 [`TaskMonitorLauncher.cs`](src/MotionControl.Host.Wpf/Tasks/TaskMonitorLauncher.cs) 看加载与启停；[`HostTaskSessionLoader.cs`](src/MotionControl.Host.Wpf/Tasks/HostTaskSessionLoader.cs) 负责装配设备任务会话，再看 [`ITaskDevice`](src/MotionControl.TaskEngine/Device/ITaskDevice.cs) 和 [`MachineTaskDevice`](src/MotionControl.TaskEngine.MachineDevice/MachineTaskDevice.cs) |
 | 修改整机工程包 | 从 [工程包服务](src/MotionControl.EquipmentProjects/MachineProjectPackageService.cs) 看文件范围和导入校验；Host 负责检查控制器已断开及运行状态允许应用 |
@@ -84,8 +84,8 @@
 
 ### 路径一：C# 手写工位
 
-1. 打开 [`DemoStationFlow.cs`](src/MotionControl.Equipment.Demo/DemoStationFlow.cs)，从 `ExecuteCurrentStepAsync` 的步骤分派开始，顺着步骤 10、20、30、40 看定位、等待输入、输出脉冲和等待信号复位。关注每步完成后在哪里设置下一步，以及取消时输出怎样收尾。
-2. 看 [`DemoEquipmentDefinition.cs`](src/MotionControl.Equipment.Demo/DemoEquipmentDefinition.cs)，了解工位怎样根据设备配置创建、取得逻辑轴和 IO，以及检查引用。样例配置在 [`DemoStations.json`](../MotionControlFramework-验证工具/tools/Samples/EquipmentDemo/DemoStations.json)。
+1. 打开验证目录中的 [`DemoStationFlow.cs`](../MotionControlFramework-验证工具/tools/OfflineSupport/Equipment.Demo/DemoStationFlow.cs)，从 `ExecuteCurrentStepAsync` 的步骤分派开始，顺着步骤 10、20、30、40 看定位、等待输入、输出脉冲和等待信号复位。关注每步完成后在哪里设置下一步，以及取消时输出怎样收尾。
+2. 看 [`DemoEquipmentDefinition.cs`](../MotionControlFramework-验证工具/tools/OfflineSupport/Equipment.Demo/DemoEquipmentDefinition.cs)，了解工位怎样根据设备配置创建、取得逻辑轴和 IO，以及检查引用。样例配置在 [`DemoStations.json`](../MotionControlFramework-验证工具/tools/Samples/EquipmentDemo/DemoStations.json)。
 3. 需要修改工艺时，在对应设备项目中修改工位及其设备参数；确认动作的超时、报警、暂停后重试和输出收尾。不要把具体设备的轴号或厂商 API 写进通用 Runtime。
 4. 查设备何时创建工位：从 [`App.xaml.cs`](src/MotionControl.Host.Wpf/App.xaml.cs) 的 `CreateEquipmentStationFlows` 跟到设备定义，再查 [`IStationFlow`](src/MotionControl.Framework.Contracts/Flow/IStationFlow.cs) 和 Runtime 的工位调度。`Equipment.Template` 是参考模板，不会自动成为当前设备。
 
@@ -114,7 +114,7 @@ Host 为 .NET Framework 4.8、WPF 项目，默认目标为 x64。Windows 开发�
 dotnet build src/MotionControl.Host.Wpf/MotionControl.Host.Wpf.csproj -c Release
 ```
 
-同级验证目录存在时，构建会包含软件控制器和兼容的离线预览。需要独立的设备发布构建时，使用 `-p:MotionControlIncludeOfflineSupport=false`，并使用干净输出目录。此模式不包含软件控制器和焊接/转盘测试示例：软件工程需要另行提供软件控制器；旧示例设备配置需要带验证工具的开发构建，否则在连接控制器前明确拒绝。
+默认构建不包含内存测试设备、旧示例或独立预览。软件控制器可在没有实物控制卡时供同一正式 Host 调试；同级验证目录中有其源码时，构建默认将控制器附带到 Host 输出。指定 `-p:MotionControlIncludeVirtualController=false` 会跳过控制器构建和复制；已有输出文件会保留，如需完全不携带，使用新的空输出目录。不提供控制器源码时 Host 仍能构建，使用软件控制器须另外提供组件。旧示例工程仅由验证构建支持，否则在连接控制器前明确拒绝。三个旧预览启动参数已停用，正式 Host 会直接提示并退出。
 
 在 Windows 上统一构建正式 Host 并运行本次涉及的独立检查：
 

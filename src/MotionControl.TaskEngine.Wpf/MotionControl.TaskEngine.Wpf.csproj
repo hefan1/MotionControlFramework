@@ -2,13 +2,7 @@
   <PropertyGroup><UseWPF>true</UseWPF><AssemblyName>MotionControl.TaskEngine.Wpf</AssemblyName></PropertyGroup>
   <ItemGroup><ProjectReference Include="..\MotionControl.TaskEngine\MotionControl.TaskEngine.csproj" /><ProjectReference Include="..\MotionControl.Framework.Wpf\MotionControl.Framework.Wpf.csproj" /></ItemGroup>
   <ItemGroup Condition="'$(MotionControlIncludeOfflineSupport)' == 'true'">
-    <Compile Include="$(MotionControlValidationRoot)\tools\OfflineSupport\TaskEngine.Wpf\Simulation\*.cs"
-             Link="OfflineSupport\Simulation\%(Filename)%(Extension)" />
-    <Page Include="$(MotionControlValidationRoot)\tools\OfflineSupport\TaskEngine.Wpf\Views\TaskSimulationWindow.xaml"
-          Link="Views\TaskSimulationWindow.xaml" />
-    <Compile Include="$(MotionControlValidationRoot)\tools\OfflineSupport\TaskEngine.Wpf\Views\TaskSimulationWindow.xaml.cs"
-             Link="Views\TaskSimulationWindow.xaml.cs">
-      <DependentUpon>TaskSimulationWindow.xaml</DependentUpon>
-    </Compile>
+    <Compile Include="$(MotionControlValidationRoot)\tools\OfflineSupport\TaskEngine.Wpf\Views\TaskMonitorView.OfflineMotionDetails.cs"
+             Link="OfflineSupport\TaskMonitorView.OfflineMotionDetails.cs" />
   </ItemGroup>
 </Project>

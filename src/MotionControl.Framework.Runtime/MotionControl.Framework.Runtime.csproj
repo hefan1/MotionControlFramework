@@ -7,4 +7,8 @@
     <ProjectReference Include="..\MotionControl.Framework.Contracts\MotionControl.Framework.Contracts.csproj" />
     <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
   </ItemGroup>
+  <ItemGroup Condition="'$(MotionControlIncludeOfflineSupport)' == 'true'">
+    <Compile Include="$(MotionControlValidationRoot)\tools\OfflineSupport\Framework.Runtime\Identity\LocalIdentityService.TestSupport.cs"
+             Link="OfflineSupport\Identity\LocalIdentityService.TestSupport.cs" />
+  </ItemGroup>
 </Project>
