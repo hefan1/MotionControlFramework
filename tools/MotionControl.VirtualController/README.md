@@ -1,6 +1,10 @@
 # 本机虚拟控制器
 
-## 13 轴双夹位测试准备
+## 当前 v2 工程入口
+
+正式 Host 的自动工艺只使用任务列表。创建、检查和运行独立 v2 工程时，按 [正式 Host 任务工程冒烟夹具](../MotionControl.TaskOnlyHostSmoke/README.md) 操作；Host Release 程序位于生产仓库的 `src/Host/MotionControl.Host.Wpf/bin/Release/net48`。以下旧 13 轴与上料脚本属于 v1 历史验证资料，其中 `StationFlows` 入口已移除，不能作为当前工程的启动步骤。
+
+## 历史 v1：13 轴双夹位测试准备
 
 `NewRotaryTestConfiguration.ps1` 只创建不存在的隔离根目录，从源 Machine01 复制硬件配置、参数和任务，不复制或修改源草稿、备份和恢复记录；写入 13 轴专用原点、限位、扫码及工位测试映射，并安装双夹位任务。可以分别创建两种入口：
 
@@ -40,8 +44,8 @@ $command = '.\tools\MotionControl.VirtualController\ControllerCommand.ps1'
 验证工具与正式框架目录默认并列。在验证工具目录执行以下命令，构建并启动正式 Host；存在同级软件控制器源码时，Host 构建会默认携带该控制器：
 
 ```powershell
-dotnet build ..\MotionControlFramework\src\MotionControl.Host.Wpf\MotionControl.Host.Wpf.csproj -c Release
-Start-Process -FilePath ..\MotionControlFramework\src\MotionControl.Host.Wpf\bin\Release\net48\MotionControl.Host.Wpf.exe
+dotnet build ..\MotionControlFramework\src\Host\MotionControl.Host.Wpf\MotionControl.Host.Wpf.csproj -c Release
+Start-Process -FilePath ..\MotionControlFramework\src\Host\MotionControl.Host.Wpf\bin\Release\net48\MotionControl.Host.Wpf.exe
 ```
 
 无参数启动会优先使用已保存的本机默认软件工程；没有默认工程且现场配置未选择后端时，会创建或复用本机软件工程。已明确选择其他后端的既有工程不自动改为软件控制器。自行准备工程时，在其 `Machine01/Parameters/ControllerBackend.json` 中明确选择软件控制器：
@@ -53,17 +57,17 @@ Start-Process -FilePath ..\MotionControlFramework\src\MotionControl.Host.Wpf\bin
 }
 ```
 
-缺少后端选择文件的既有工程保持离线，不会默认选择正运动；其他配置格式错误也不会自动切换后端。这个文件只选择后端，不替代轴、IO 和安全配置。默认软件工程由 Host 启动或复用并核对本机控制器及项目会话；其他显式配置入口的连接方式详见 [Host 配置说明](../../../MotionControlFramework/src/MotionControl.Host.Wpf/README.md)。TCP 测试脚本使用的端口必须与工程配置一致，并核对控制器身份；端口被占用时不自动切换设备。不同版本的控制器和适配器需要重新构建并使用相同协议版本。
+缺少后端选择文件的既有工程保持离线，不会默认选择正运动；其他配置格式错误也不会自动切换后端。这个文件只选择后端，不替代轴、IO 和安全配置。默认软件工程由 Host 启动或复用并核对本机控制器及项目会话；其他显式配置入口的连接方式详见 [Host 配置说明](../../../MotionControlFramework/src/Host/MotionControl.Host.Wpf/README.md)。TCP 测试脚本使用的端口必须与工程配置一致，并核对控制器身份；端口被占用时不自动切换设备。不同版本的控制器和适配器需要重新构建并使用相同协议版本。
 
 测试结束先通过 Host 停止流程，确认各轴停稳，并按设备和物料状态核对、处理输出；需要保持夹紧或吸附时不能一律关闭。确认安全后再关闭本轮 Host 和控制器进程。关闭控制器会断开连接，不会把 Machine01 测试配置恢复为默认配置。
 
-## 上料定位循环
+## 历史 v1：上料定位循环
 
 上料示例使用独立于现场配置的样例工程。先在该工程的 `Machine01` 中准备 `Demo` 设备定义、设备变量、Virtual 后端、轴和 IO 映射及所需工位配置；Host 不会自动补充示例变量。然后在验证工具目录构建控制器和显式启用旧示例的 Host：
 
 ```powershell
 dotnet build .\tools\MotionControl.VirtualController\MotionControl.VirtualController.csproj -c Release
-dotnet build ..\MotionControlFramework\src\MotionControl.Host.Wpf\MotionControl.Host.Wpf.csproj -c Release -p:MotionControlIncludeOfflineSupport=true
+dotnet build ..\MotionControlFramework\src\Host\MotionControl.Host.Wpf\MotionControl.Host.Wpf.csproj -c Release -p:MotionControlIncludeOfflineSupport=true
 ```
 
 在验证工具目录指定隔离工程的绝对路径，一键准备上料场景并打开验证构建的上位机：

@@ -5,6 +5,6 @@
     <RootNamespace>MotionControl.TaskPreparation.Checks</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="$(MotionControlProductionRoot)\src\MotionControl.TaskEngine.MachineDevice\MotionControl.TaskEngine.MachineDevice.csproj" />
+    <ProjectReference Include="$(MotionControlProductionRoot)\src\Application\MotionControl.TaskEngine.MachineDevice\MotionControl.TaskEngine.MachineDevice.csproj" />
   </ItemGroup>
 </Project>

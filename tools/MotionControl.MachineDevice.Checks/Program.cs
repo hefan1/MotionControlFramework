@@ -48,6 +48,21 @@ namespace MotionControl.MachineDevice.Checks
                 Run("任务运行许可发布前停止不得启动工位", StopBeforeTaskStartPermit, ref failures);
                 return failures == 0 ? 0 : 1;
             }
+            if (args.Length == 1 && args[0] == "--task-only-runtime")
+            {
+                Run("任务持权后启动提示核对真实轴反馈", TaskStartReadinessUsesTaskOwner, ref failures);
+                return failures == 0 ? 0 : 1;
+            }
+            if (args.Length == 1 && args[0] == "--clearance-completion")
+            {
+                Run("成功清料经资源、现场核查后结算", () => MachineClearanceLifecycleScenarioAsync("完成").GetAwaiter().GetResult(), ref failures);
+                return failures == 0 ? 0 : 1;
+            }
+            if (args.Length == 1 && args[0] == "--clearance-lifecycle")
+            {
+                Run("清料成功、停止及故障路径回归", MachineClearanceLifecycleChecks, ref failures);
+                return failures == 0 ? 0 : 1;
+            }
             Run("移动到位由轴反馈决定", MotionCompletesFromFeedback, ref failures);
             Run("取消时让轴受控停止并确认停稳", CancelStopsAxis, ref failures);
             Run("未使能、未回零和越行程拒绝动作", MotionPreconditionsAreRejected, ref failures);
@@ -62,7 +77,7 @@ namespace MotionControl.MachineDevice.Checks
             Run("变量按目录类型写入", VariablesAreWrittenByType, ref failures);
             Run("真实设备握手保持完成直到请求复归", HandshakeWaitsForRequestClear, ref failures);
             Run("握手条件更新在并发下只成功一次", HandshakeTransitionIsAtomic, ref failures);
-            Run("工位流程空闲时接管并在归还后恢复入口", ClaimTakesOverWhenStationFlowsAreIdle, ref failures);
+            Run("任务接管归还后恢复未持权状态", ClaimAndReleaseRestoresUnclaimedState, ref failures);
             Run("正式任务设备绑定连接与实际控制权", () => CheckBoundTaskDeviceAsync().GetAwaiter().GetResult(), ref failures);
             Run("任务复位拦截未回零的定位轴", TaskResetRequiresPositioningAxesHomed, ref failures);
             Run("任务回零诊断按设备反馈区分等待和完成", TaskHomeDiagnosticsFollowDeviceCompletion, ref failures);
@@ -85,6 +100,7 @@ namespace MotionControl.MachineDevice.Checks
             Run("动作接收失败或空凭证立即隔离", BeginFailureIsIsolated, ref failures);
             Run("整机停止通过真实任务设备暂停并保留核查门禁", ProductionStopUsesTaskOwner, ref failures);
             Run("任务运行许可发布前停止不得启动工位", StopBeforeTaskStartPermit, ref failures);
+            Run("任务持权后启动提示核对真实轴反馈", TaskStartReadinessUsesTaskOwner, ref failures);
             Run("任务轴停止失败时整机保持报警和核查门禁", ProductionStopFailureIsNotConfirmed, ref failures);
             Run("停止失败隔离临时轴与父范围", EndFailureIsIsolated, ref failures);
             Run("收尾回调重复及迟到不会停止新动作", LateStopDoesNotTouchNextMove, ref failures);
@@ -111,6 +127,7 @@ namespace MotionControl.MachineDevice.Checks
         /// <summary>确定性覆盖完成采样与暂停取消交错及停止屏障的成功、失败和无效反馈。</summary>
         private static void RunPauseCancellationChecks(ref int failures)
         {
+            Run("暂停标记先于停轴回调时直接停轴仍能按原目标继续", () => PauseRequestMarkerPrecedesStopCallbackAsync().GetAwaiter().GetResult(), ref failures);
             Run("暂停取消与单轴完成采样交错后仍可按原目标继续", () => PauseCancellationRaceAsync().GetAwaiter().GetResult(), ref failures);
             Run("完成采样取消时仍须等停止命令返回", () => PauseCancellationWaitsForStopAsync(false, false).GetAwaiter().GetResult(), ref failures);
             Run("完成采样取消时停止失败仍须隔离", () => PauseCancellationWaitsForStopAsync(true, false).GetAwaiter().GetResult(), ref failures);
@@ -488,12 +505,12 @@ namespace MotionControl.MachineDevice.Checks
             }
         }
 
-        /// <summary>确认工位流程空闲时任务入口可以接管，归还后执行入口回到工位流程。</summary>
-        private static void ClaimTakesOverWhenStationFlowsAreIdle()
+        /// <summary>任务接管必须排他；归还后恢复原先的未持权状态。</summary>
+        private static void ClaimAndReleaseRestoresUnclaimedState()
         {
             var axis = new FakeAxis("X");
             MachineTaskDevice device = CreateDevice(
-                axis, new FakeLogicalIo(), out _, out MachineRuntime runtime, withStationFlow: true);
+                axis, new FakeLogicalIo(), out _, out MachineRuntime runtime);
 
             ExpectMessage(() => device.RegisterRun("independent", null), "先取得整机控制权");
             device.ClaimMachine(null);
@@ -505,7 +522,7 @@ namespace MotionControl.MachineDevice.Checks
             ExpectMessage(() => device.ReleaseMachine(null), "未收尾");
             device.UnregisterRun("active");
             device.ReleaseMachine(null);
-            Ensure(runtime.ControlOwner == MachineControlOwner.StationFlows, "归还后执行入口没有回到工位流程。");
+            Ensure(runtime.ControlOwner == MachineControlOwner.None, "归还后执行入口没有回到未持权状态。");
         }
 
         /// <summary>确认正式设备任务不会在定位轴未使能或未回零时进入就绪状态。</summary>
@@ -650,13 +667,13 @@ namespace MotionControl.MachineDevice.Checks
             throw new InvalidOperationException("等待回零节点状态超时。");
         }
 
-        /// <summary>创建一套最小设备环境；可选加入一个工位流程用于验证互斥。</summary>
+        /// <summary>创建一套最小任务设备环境。</summary>
         private static MachineTaskDevice CreateDevice(
             FakeAxis axis,
             FakeLogicalIo io,
             out DeviceVariableStore variables,
             out MachineRuntime runtime,
-            bool withStationFlow = false, TaskResourceJournal journal = null, FakeSafetyStatus safety = null,
+            TaskResourceJournal journal = null, FakeSafetyStatus safety = null,
             TimeSpan? pauseTimeout = null, IEnumerable<string> namedResources = null, bool outputPreserved = false,
             Exception disconnectError = null)
         {
@@ -685,10 +702,7 @@ namespace MotionControl.MachineDevice.Checks
 
             var card = new FakeMotionCard("CardA", axis) { PreservesDigitalOutputsOnDisconnect = outputPreserved, DisconnectError = disconnectError };
             var group = new MotionCardGroup(new IMotionCard[] { card });
-            var flows = withStationFlow
-                ? new IStationFlow[] { new WaitingStationFlow() }
-                : new IStationFlow[0];
-            runtime = new MachineRuntime(group, flows, new MachineAlarmService(), safety ?? new FakeSafetyStatus(),
+            runtime = new MachineRuntime(group, new MachineAlarmService(), safety ?? new FakeSafetyStatus(),
                 pauseTimeout: pauseTimeout, safetyPollInterval: TimeSpan.FromMilliseconds(10), controlInputIo: io);
             return new MachineTaskDevice(catalog, group, io, variables, runtime, journal);
         }
@@ -799,6 +813,9 @@ namespace MotionControl.MachineDevice.Checks
             /// <summary>非空时延迟显式停止调用返回。</summary>
             internal TaskCompletionSource<bool> StopGate { get; set; }
 
+            /// <summary>记录停轴命令到达时的整机状态，用于校验顶栏停止先冻结任务。</summary>
+            internal Action BeforeStop { get; set; }
+
             /// <summary>为真机任务检查保持回零进行中，直到检查显式完成或取消。</summary>
             internal bool DeferHomeCompletion { get; set; }
 
@@ -905,6 +922,7 @@ namespace MotionControl.MachineDevice.Checks
             public async Task StopAsync(AxisStopMode stopMode, CancellationToken cancellationToken)
             {
                 StopCalls++;
+                BeforeStop?.Invoke();
                 if (StopGate != null) await StopGate.Task.ConfigureAwait(false);
                 if (StopError != null) throw StopError;
                 Moving = false;
@@ -1057,32 +1075,5 @@ namespace MotionControl.MachineDevice.Checks
             }
         }
 
-        /// <summary>永远等待输入的工位流程，用于制造"设备已配置自动流程"的状态。</summary>
-        private sealed class WaitingStationFlow : IStationFlow
-        {
-            /// <summary>工位名称。</summary>
-            public string StationName
-            {
-                get { return "检查工位"; }
-            }
-
-            /// <summary>当前步骤名称。</summary>
-            public string CurrentStepName
-            {
-                get { return "等待输入"; }
-            }
-
-            /// <summary>一直等待，直到运行被取消。</summary>
-            public Task ExecuteCurrentStepAsync(CancellationToken cancellationToken)
-            {
-                return Task.Delay(Timeout.Infinite, cancellationToken);
-            }
-
-            /// <summary>清除可复位报警，不改变步骤。</summary>
-            public Task ResetAsync(CancellationToken cancellationToken)
-            {
-                return Task.CompletedTask;
-            }
-        }
     }
 }

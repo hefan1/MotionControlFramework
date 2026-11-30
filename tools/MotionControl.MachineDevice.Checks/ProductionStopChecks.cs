@@ -78,7 +78,14 @@ namespace MotionControl.MachineDevice.Checks
             machine.Start();
             runtime.ConfirmTaskEngineProductionStarted();
             await WaitForAsync(() => axis.Moving, "任务轴未开始运动。");
+            int stoppedBeforeTaskPause = 0;
+            axis.BeforeStop = () =>
+            {
+                if (machine.GetSnapshot().State == TaskMachineState.Running)
+                    Interlocked.Exchange(ref stoppedBeforeTaskPause, 1);
+            };
             await runtime.StopPanelAsync(CancellationToken.None);
+            Ensure(Volatile.Read(ref stoppedBeforeTaskPause) == 0, "顶栏停止在冻结任务前直接停轴，导致正常取消可能误报工位故障。");
             Ensure(runtime.State == MachineRunState.Stopped && runtime.ProductionStopReviewRequired,
                 "任务停止没有进入待核查状态。");
             Ensure(machine.GetSnapshot().State == TaskMachineState.Paused && !axis.Moving && axis.StopCalls > 0,

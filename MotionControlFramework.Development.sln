@@ -3,15 +3,15 @@ Microsoft Visual Studio Solution File, Format Version 12.00
 # Visual Studio Version 16
 VisualStudioVersion = 16.0.31911.196
 MinimumVisualStudioVersion = 10.0.40219.1
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MotionControl.Framework.Contracts", "..\MotionControlFramework\src\MotionControl.Framework.Contracts\MotionControl.Framework.Contracts.csproj", "{E7D5E2CC-7E8A-4EB0-8676-6D82A8469411}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MotionControl.Framework.Contracts", "..\MotionControlFramework\src\Core\MotionControl.Framework.Contracts\MotionControl.Framework.Contracts.csproj", "{E7D5E2CC-7E8A-4EB0-8676-6D82A8469411}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MotionControl.Framework.Runtime", "..\MotionControlFramework\src\MotionControl.Framework.Runtime\MotionControl.Framework.Runtime.csproj", "{5BB7757D-6C85-4E5B-A94B-6E7D376C8D2A}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MotionControl.Framework.Runtime", "..\MotionControlFramework\src\Core\MotionControl.Framework.Runtime\MotionControl.Framework.Runtime.csproj", "{5BB7757D-6C85-4E5B-A94B-6E7D376C8D2A}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MotionControl.Framework.Wpf", "..\MotionControlFramework\src\MotionControl.Framework.Wpf\MotionControl.Framework.Wpf.csproj", "{5B217AE2-3A7E-43E1-B2AB-F2B71746DDE0}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MotionControl.Framework.Wpf", "..\MotionControlFramework\src\UI\MotionControl.Framework.Wpf\MotionControl.Framework.Wpf.csproj", "{5B217AE2-3A7E-43E1-B2AB-F2B71746DDE0}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MotionControl.Host.Wpf", "..\MotionControlFramework\src\MotionControl.Host.Wpf\MotionControl.Host.Wpf.csproj", "{FA66C53D-7E7E-4A31-85D5-49F46E2A03F4}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MotionControl.Host.Wpf", "..\MotionControlFramework\src\Host\MotionControl.Host.Wpf\MotionControl.Host.Wpf.csproj", "{FA66C53D-7E7E-4A31-85D5-49F46E2A03F4}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MotionControl.Equipment.Template", "..\MotionControlFramework\src\MotionControl.Equipment.Template\MotionControl.Equipment.Template.csproj", "{12757131-3CE6-415C-A357-E86559CFF31C}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MotionControl.Equipment.Template", "..\MotionControlFramework\src\Engineering\MotionControl.Equipment.Template\MotionControl.Equipment.Template.csproj", "{12757131-3CE6-415C-A357-E86559CFF31C}"
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{827E0CD3-B72D-47B6-A68D-7590B98EB39B}"
 EndProject
@@ -43,11 +43,11 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MotionControl.ZMotionSimula
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MotionControl.Equipment.Demo", "tools\OfflineSupport\Equipment.Demo\MotionControl.Equipment.Demo.csproj", "{224EFDC7-3119-4C95-BC6C-A5718F6ED908}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MotionControl.TaskEngine", "..\MotionControlFramework\src\MotionControl.TaskEngine\MotionControl.TaskEngine.csproj", "{8376852C-9822-498F-B2C1-0D620EB2EA08}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MotionControl.TaskEngine", "..\MotionControlFramework\src\Tasks\MotionControl.TaskEngine\MotionControl.TaskEngine.csproj", "{8376852C-9822-498F-B2C1-0D620EB2EA08}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MotionControl.TaskEngine.Checks", "tools\MotionControl.TaskEngine.Checks\MotionControl.TaskEngine.Checks.csproj", "{BE7E1F39-8011-42B3-B97D-2C72501EF9E1}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MotionControl.TaskEngine.Wpf", "..\MotionControlFramework\src\MotionControl.TaskEngine.Wpf\MotionControl.TaskEngine.Wpf.csproj", "{E013E8CA-FB73-4E89-B822-CFBCD0DE8AA4}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MotionControl.TaskEngine.Wpf", "..\MotionControlFramework\src\UI\MotionControl.TaskEngine.Wpf\MotionControl.TaskEngine.Wpf.csproj", "{E013E8CA-FB73-4E89-B822-CFBCD0DE8AA4}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MotionControl.TaskMonitor.Checks", "tools\MotionControl.TaskMonitor.Checks\MotionControl.TaskMonitor.Checks.csproj", "{12FC1421-4E6F-475B-B93A-AADDC84B77ED}"
 EndProject
@@ -55,7 +55,7 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MotionControl.TaskEditing.C
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MotionControl.OperatorPages.Checks", "tools\MotionControl.OperatorPages.Checks\MotionControl.OperatorPages.Checks.csproj", "{0B6460CA-47B9-4538-A7AA-47C3AAE3585B}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MotionControl.TaskEngine.MachineDevice", "..\MotionControlFramework\src\MotionControl.TaskEngine.MachineDevice\MotionControl.TaskEngine.MachineDevice.csproj", "{B2E784DF-C5A6-45B2-B649-8BBF9B2C2939}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MotionControl.TaskEngine.MachineDevice", "..\MotionControlFramework\src\Application\MotionControl.TaskEngine.MachineDevice\MotionControl.TaskEngine.MachineDevice.csproj", "{B2E784DF-C5A6-45B2-B649-8BBF9B2C2939}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MotionControl.MachineDevice.Checks", "tools\MotionControl.MachineDevice.Checks\MotionControl.MachineDevice.Checks.csproj", "{4C540ADD-D216-4C93-86BD-71CB51CE9D6F}"
 EndProject
@@ -69,7 +69,7 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MotionControl.VirtualContro
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MotionControl.VirtualAdapter.Checks", "tools\MotionControl.VirtualAdapter.Checks\MotionControl.VirtualAdapter.Checks.csproj", "{DC0A2D60-C823-4AD2-B6DA-45FFDF6806DD}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MotionControl.EquipmentProjects", "..\MotionControlFramework\src\MotionControl.EquipmentProjects\MotionControl.EquipmentProjects.csproj", "{43ADEF08-E815-49B3-A317-2D507E82DC37}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MotionControl.EquipmentProjects", "..\MotionControlFramework\src\Engineering\MotionControl.EquipmentProjects\MotionControl.EquipmentProjects.csproj", "{43ADEF08-E815-49B3-A317-2D507E82DC37}"
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Googol", "Googol", "{5489649D-483C-EAB8-2D2B-9EF7D19CD087}"
 EndProject

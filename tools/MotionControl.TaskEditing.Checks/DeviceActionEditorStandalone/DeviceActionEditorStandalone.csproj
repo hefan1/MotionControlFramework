@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk.WindowsDesktop">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <UseWPF>true</UseWPF>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <AssemblyName>DeviceActionEditorStandalone</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="DeviceActionEditorStandalone.cs.txt" />
+    <ProjectReference Include="$(MotionControlProductionRoot)\src\UI\MotionControl.TaskEngine.Wpf\MotionControl.TaskEngine.Wpf.csproj" />
+  </ItemGroup>
+</Project>

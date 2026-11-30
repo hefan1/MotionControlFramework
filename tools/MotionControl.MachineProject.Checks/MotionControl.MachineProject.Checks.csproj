@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup><OutputType>Exe</OutputType><AssemblyName>MotionControl.MachineProject.Checks</AssemblyName></PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="$(MotionControlProductionRoot)/src/MotionControl.EquipmentProjects/MotionControl.EquipmentProjects.csproj" />
-    <ProjectReference Include="$(MotionControlProductionRoot)\src\MotionControl.TaskEngine\MotionControl.TaskEngine.csproj" />
+    <ProjectReference Include="$(MotionControlProductionRoot)/src/Engineering/MotionControl.EquipmentProjects/MotionControl.EquipmentProjects.csproj" />
+    <ProjectReference Include="$(MotionControlProductionRoot)\src\Tasks\MotionControl.TaskEngine\MotionControl.TaskEngine.csproj" />
   </ItemGroup>
 </Project>

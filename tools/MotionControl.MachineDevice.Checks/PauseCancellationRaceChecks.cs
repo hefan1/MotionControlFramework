@@ -10,6 +10,68 @@ namespace MotionControl.MachineDevice.Checks
 {
     internal static partial class Program
     {
+        /// <summary>顶栏直接停轴可以先于排队的任务停轴回调；同步暂停标记必须覆盖这个交错。</summary>
+        private static async Task PauseRequestMarkerPrecedesStopCallbackAsync()
+        {
+            var axis = new FakeAxis("X");
+            var device = new FaultingDevice(CreateDevice(axis, new FakeLogicalIo(), out _, out _));
+            var pollEntered = new ManualResetEventSlim(false);
+            var releasePoll = new ManualResetEventSlim(false);
+            int firstPoll = 0;
+            device.BeforeIsMoveComplete = () =>
+            {
+                if (Interlocked.Exchange(ref firstPoll, 1) != 0) return;
+                pollEntered.Set();
+                if (!releasePoll.Wait(TimeSpan.FromSeconds(5))) throw new TimeoutException("未释放完成采样。");
+            };
+            device.ClaimMachine(null);
+            TaskRun run = new TaskExecutionEngine().Start(MoveTask(false), device);
+            var callbackEntered = new ManualResetEventSlim(false);
+            var releaseCallback = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            try
+            {
+                await WaitForAsync(() => pollEntered.IsSet, "运动未进入完成采样。");
+                const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+                object sync = typeof(TaskRun).GetField("_sync", flags).GetValue(run);
+                lock (sync)
+                {
+                    var actions = (System.Collections.Generic.List<Func<Task>>)typeof(TaskRun).GetField("_pauseStopActions", flags).GetValue(run);
+                    Func<Task> original = actions.Single();
+                    actions[0] = async () =>
+                    {
+                        callbackEntered.Set();
+                        await releaseCallback.Task.ConfigureAwait(false);
+                        await original().ConfigureAwait(false);
+                    };
+                }
+                Task pause = run.PauseAndWaitAsync();
+                await WaitForAsync(() => callbackEntered.IsSet, "测试停轴回调未进入等待门。");
+                await axis.StopAsync(MotionControl.Framework.Contracts.Motion.AxisStopMode.Controlled, CancellationToken.None);
+                releasePoll.Set();
+                await WaitForAsync(() => axis.StopCalls >= 2, "取消没有先于任务停轴回调进入节点收尾。");
+                releaseCallback.SetResult(true);
+                Ensure(await Task.WhenAny(pause, Task.Delay(2000)) == pause, "直接停轴后任务暂停未结算。");
+                await pause;
+                Ensure(run.GetSnapshot().PauseStatus == TaskPauseStatus.Confirmed && !run.Completion.IsCompleted,
+                    "直接停轴发生在任务回调前时，任务错误地报告故障或完成。");
+                int beforeResume = axis.MoveCalls;
+                Ensure(run.Resume(), "已确认停止却不能继续原目标。");
+                await WaitForAsync(() => axis.MoveCalls > beforeResume && axis.Moving, "继续后未重新接受原目标。");
+                axis.Complete();
+                await WaitForAsync(() => run.Completion.IsCompleted, "继续后原目标没有完成。");
+                Ensure(run.GetSnapshot().State == TaskRunState.Completed && axis.Position == 10, "恢复后未到达原目标。");
+            }
+            finally
+            {
+                releasePoll.Set();
+                releaseCallback.TrySetResult(true);
+                if (!run.Completion.IsCompleted) run.Cancel();
+                await WaitForAsync(() => run.Completion.IsCompleted, "交错测试收尾没有结束任务。");
+                Ensure(!axis.Moving, "交错测试退出时轴仍在运动。");
+                device.ReleaseMachine(null);
+            }
+        }
+
         /// <summary>取消恰在本轮完成采样内到达时，暂停仍须结束，继续仍须走完原目标。</summary>
         private static async Task PauseCancellationRaceAsync()
         {

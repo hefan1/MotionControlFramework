@@ -5,7 +5,7 @@
     <RootNamespace>MotionControl.MachineDevice.Checks</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="$(MotionControlProductionRoot)\src\MotionControl.TaskEngine.MachineDevice\MotionControl.TaskEngine.MachineDevice.csproj" />
-    <ProjectReference Include="$(MotionControlProductionRoot)\src\MotionControl.Framework.Runtime\MotionControl.Framework.Runtime.csproj" />
+    <ProjectReference Include="$(MotionControlProductionRoot)\src\Application\MotionControl.TaskEngine.MachineDevice\MotionControl.TaskEngine.MachineDevice.csproj" />
+    <ProjectReference Include="$(MotionControlProductionRoot)\src\Core\MotionControl.Framework.Runtime\MotionControl.Framework.Runtime.csproj" />
   </ItemGroup>
 </Project>

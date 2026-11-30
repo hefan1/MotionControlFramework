@@ -20,7 +20,6 @@ namespace MotionControl.MachineDevice.Checks
             foreach (string scenario in new[] { "完成", "状态订阅异常", "恢复订阅异常", "停止", "急停", "记录时停止", "记录时报警", "核查写入失败", "核查后变化", "取消重入", "取消回调失败" })
                 MachineClearanceLifecycleScenarioAsync(scenario).GetAwaiter().GetResult();
             ClearanceIsolationErrorIsNotHiddenAsync().GetAwaiter().GetResult();
-            StationFlowClearanceKeepsRecoveryBlockedAsync().GetAwaiter().GetResult();
             PendingClearanceCannotRecoverAsync().GetAwaiter().GetResult();
             ClearanceRecordFailureBlocksStartAsync().GetAwaiter().GetResult();
             ClearanceMonitorStartupFailureCanBeInspectedAsync().GetAwaiter().GetResult();
@@ -335,29 +334,6 @@ namespace MotionControl.MachineDevice.Checks
             finally { stopGate.TrySetResult(true); Directory.Delete(root, true); }
         }
 
-        /// <summary>C# 工位暂停并结算后共用清料状态，清料后不能续跑原工步。</summary>
-        private static async Task StationFlowClearanceKeepsRecoveryBlockedAsync()
-        {
-            var axis = new FakeAxis("X");
-            CreateDevice(axis, new FakeLogicalIo { InputValue = true }, out _, out MachineRuntime runtime, withStationFlow: true);
-            int before = 0, observed = 0;
-            runtime.SetClearanceRecordCallbacks(() => before++, () => observed++);
-            runtime.ConfigureControlledClearanceProfiles(new[] { TestClearanceProfile() });
-            await runtime.ConnectAsync(CancellationToken.None);
-            await runtime.ResetAsync(CancellationToken.None);
-            await runtime.StartAsync(CancellationToken.None);
-            await runtime.PauseAsync(CancellationToken.None);
-            Ensure(runtime.State == MachineRunState.Paused, "C# 工位未进入暂停，不能测试清料。");
-            await runtime.StartControlledClearanceAsync("test", CancellationToken.None);
-            Ensure(SpinWait.SpinUntil(() => axis.Moving, 5000), "C# 工位暂停后未开始清料动作。");
-            axis.Complete();
-            await runtime.ClearanceCompletion;
-            Ensure(before == 1 && observed == 1 && runtime.State == MachineRunState.ResetRequired,
-                "C# 清料未写证据或错误标记为就绪。");
-            await runtime.ResetAsync(CancellationToken.None);
-            ExpectMessage(() => runtime.StartAsync(CancellationToken.None).GetAwaiter().GetResult(), "恢复信息未确认");
-        }
-
         /// <summary>持久记录和隔离锁存同时失败时，两者都必须向调用方报告。</summary>
         private static async Task ClearanceIsolationErrorIsNotHiddenAsync()
         {
@@ -411,6 +387,7 @@ namespace MotionControl.MachineDevice.Checks
                 bool failInspection = scenario == "核查写入失败";
                 bool changeDuringInspection = scenario == "核查后变化";
                 var inspections = new List<string>();
+                int settledClearances = 0;
                 bool reentrantCallbackFinished = false;
                 var recordEntered = new ManualResetEventSlim(false);
                 var finishRecord = new ManualResetEventSlim(false);
@@ -425,7 +402,7 @@ namespace MotionControl.MachineDevice.Checks
                     if (failInspection) throw new IOException("核查记录写入失败");
                     inspections.Add(value);
                     if (changeDuringInspection) { changeDuringInspection = false; io.InputValue = false; }
-                });
+                }, () => settledClearances++);
                 runtime.ConfigureControlledClearanceProfiles(new[] { TestClearanceProfile(true, scenario.StartsWith("记录时")) });
                 await runtime.ConnectAsync(CancellationToken.None);
                 await runtime.ResetAsync(CancellationToken.None);
@@ -437,7 +414,8 @@ namespace MotionControl.MachineDevice.Checks
                     runtime.StatusChanged += (sender, args) => Interlocked.Increment(ref receivedStatus);
                     runtime.PreparationChanged += (sender, args) => throw new InvalidOperationException("模拟准备订阅者异常");
                 }
-                device.ClaimMachine(new object());
+                var machineOwner = new object();
+                device.ClaimMachine(machineOwner);
                 var blocked = device.Resources.Enqueue("old", "T", "工位", "n", "动作", "e", new[] { "Axis:X" });
                 Ensure(SpinWait.SpinUntil(() => device.Resources.TryAcquire(blocked, out _), 5000), "资源记录未完成。");
                 device.Resources.Block(blocked, "待确认");
@@ -487,6 +465,27 @@ namespace MotionControl.MachineDevice.Checks
                         "成功清料没有正确结算，或错误标记为可生产。");
                     Ensure(!string.IsNullOrWhiteSpace(runtime.RecoveryBlockReason) && device.ReadResources().Count == 1,
                         "清料完成错误放开现场恢复或原隔离。");
+                    if (scenario == "完成")
+                    {
+                        ExpectMessage(() => runtime.ConfirmCompletedControlledClearanceAsync("现场已核实", CancellationToken.None)
+                            .GetAwaiter().GetResult(), "任务资源");
+                        Ensure(settledClearances == 0 && device.ReadResources().Count == 1,
+                            "隔离资源未核查却结算清料。");
+                        Ensure(device.TryRecoverResources(blocked.Id, "已核查原区域", out string recoveryReason),
+                            "原资源未能按设备反馈恢复：" + recoveryReason);
+                        await device.CompleteResourceJournalAsync();
+                        device.ReleaseMachine(machineOwner);
+                        await io.WriteOutputAsync("Vacuum", false, CancellationToken.None);
+                        io.InputValue = false;
+                        ExpectMessage(() => runtime.ConfirmCompletedControlledClearanceAsync("现场已核实", CancellationToken.None)
+                            .GetAwaiter().GetResult(), "恢复输入不满足");
+                        Ensure(settledClearances == 0, "现场反馈错误却结算清料。");
+                        io.InputValue = true;
+                        await runtime.ConfirmCompletedControlledClearanceAsync("现场已核实", CancellationToken.None);
+                        Ensure(settledClearances == 1 && inspections.Count == 1
+                            && string.IsNullOrWhiteSpace(runtime.RecoveryBlockReason),
+                            "资源及现场已核查后仍无法完成清料结算。");
+                    }
                 }
                 else
                 {

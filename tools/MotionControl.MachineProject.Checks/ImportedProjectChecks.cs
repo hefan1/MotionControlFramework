@@ -15,14 +15,13 @@ namespace MotionControl.MachineProject.Checks
             CreateFixture(sourceMachine, "Source01", "ImportedAxis", "TaskEngine");
             Write(sourceMachine, "Parameters/Equipment.json", "{\"schemaVersion\":1,\"definition\":\"ConfiguredTaskMachine\",\"equipmentId\":\"Imported01\",\"name\":\"导入设备\",\"executionOwner\":\"TaskEngine\"}");
             var source = new MachineProjectPackageService(new MachineConfigurationStore(sourceRoot), "Source01",
-                new[] { "ConfiguredTaskMachine" }, new[] { "ZMotion", "Virtual" }, validateCard: CheckCard);
+                new[] { "ZMotion", "Virtual" }, validateCard: CheckCard);
             string package = Path.Combine(temporary, "ImportSource.mcpkg.json");
             source.Export(package);
             string parent = Path.Combine(temporary, "ImportedProjects");
             Directory.CreateDirectory(parent);
             Func<MachineConfigurationStore, MachineProjectPackageService> factory = store =>
-                new MachineProjectPackageService(store, "Machine01", new[] { "ConfiguredTaskMachine" },
-                    new[] { "ZMotion", "Virtual" }, validateCard: CheckCard);
+                new MachineProjectPackageService(store, "Machine01", new[] { "ZMotion", "Virtual" }, validateCard: CheckCard);
             var creation = new MachineProjectCreationService();
             MachineProjectCreationResult result = creation.Import(package, parent, factory, path => { });
             Require(MachineProjectCreationService.ReadProjectRoot(result.ProjectFilePath) == Path.Combine(parent, "Imported01"), "导入工程路径不正确。");
@@ -37,8 +36,7 @@ namespace MotionControl.MachineProject.Checks
             ExpectAnyFailure(() => creation.Import(damaged, emptyParent, factory, path => { }));
             Require(!Directory.Exists(Path.Combine(emptyParent, "Imported01")), "损坏工程被发布。");
             Func<MachineConfigurationStore, MachineProjectPackageService> unsupportedFactory = store =>
-                new MachineProjectPackageService(store, "Machine01", new[] { "ConfiguredTaskMachine" },
-                    new[] { "Virtual" }, validateCard: CheckCard);
+                new MachineProjectPackageService(store, "Machine01", new[] { "Virtual" }, validateCard: CheckCard);
             ExpectAnyFailure(() => creation.Import(package, emptyParent, unsupportedFactory, path => { }));
             Require(!Directory.Exists(Path.Combine(emptyParent, "Imported01")), "不支持的控制器被发布。");
             string racedParent = Path.Combine(temporary, "ImportedRace");

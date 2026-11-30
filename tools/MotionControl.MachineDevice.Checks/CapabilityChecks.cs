@@ -33,7 +33,7 @@ namespace MotionControl.MachineDevice.Checks
                 new Dictionary<string, DeviceVariableType>(), new TaskTeachPoint[0]);
             // 预检必须在访问任何轴之前结束；只提供 X 轴，使漏过预检的错误也可被发现。
             var cards = new MotionCardGroup(new IMotionCard[] { new FakeMotionCard("CardA", axis) });
-            var runtime = new MachineRuntime(cards, new IStationFlow[0], new MachineAlarmService(), new FakeSafetyStatus());
+            var runtime = new MachineRuntime(cards, new MachineAlarmService(), new FakeSafetyStatus());
             var device = new MachineTaskDevice(catalog, cards, io, new DeviceVariableStore(new DeviceVariableDefinition[0]), runtime);
             var task = CapabilityTask("main", new SetOutputNode { Id = "first-output", Name = "前序输出", OutputName = "Vacuum", Value = true },
                 CapabilityGroup("blocked-group"));

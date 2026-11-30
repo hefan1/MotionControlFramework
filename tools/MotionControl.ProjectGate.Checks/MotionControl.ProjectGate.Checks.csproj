@@ -2,7 +2,7 @@
   <PropertyGroup><OutputType>Exe</OutputType><AssemblyName>MotionControl.ProjectGate.Checks</AssemblyName></PropertyGroup>
   <ItemGroup>
     <Reference Include="WindowsBase" />
-    <ProjectReference Include="$(MotionControlProductionRoot)\src\MotionControl.Framework.Runtime\MotionControl.Framework.Runtime.csproj" />
-    <Compile Include="$(MotionControlProductionRoot)\src\MotionControl.Host.Wpf\HostProjectOperationGate.cs" Link="HostProjectOperationGate.cs" />
+    <ProjectReference Include="$(MotionControlProductionRoot)\src\Core\MotionControl.Framework.Runtime\MotionControl.Framework.Runtime.csproj" />
+    <Compile Include="$(MotionControlProductionRoot)\src\Host\MotionControl.Host.Wpf\HostProjectOperationGate.cs" Link="HostProjectOperationGate.cs" />
   </ItemGroup>
 </Project>

@@ -1,41 +1,31 @@
 # 运动控制框架验证工具
 
-本目录与 `MotionControlFramework` 正式代码目录并列保存，包含检查程序、厂商诊断、软件控制器和离线样例。正式设备项目、运行时、WPF 页面和运动卡适配器位于同级 `MotionControlFramework/src`。
+本仓库保存正式上位机旁边的检查程序、独立软件控制器、厂商诊断和历史离线样例。生产代码在同级 `MotionControlFramework`；正式自动工艺现为任务列表单路径，工程根文件为 v2 `EquipmentProject.json`。
 
-| 位置 | 用途 |
+## 当前版本的验证入口
+
+| 目标 | 工具 |
 | --- | --- |
-| `MotionControlFramework.Development.sln` | 打开全部验证项目及其引用的正式项目 |
-| `tools/MotionControl.*.Checks` | 任务、设备、界面和适配器的独立回归检查 |
-| `tools/MotionControl.*Diagnostics` | 厂商 SDK 诊断工具，运行前核对控制器和会话 |
-| `tools/MotionControl.VirtualController` | 可长期维护的软件控制器；无实物控制器时供正式 Host 调试轴、IO 和设备流程 |
-| `tools/OfflineSupport` | 内存设备、旧离线预览和焊接/转盘验证示例的源码 |
-| `tools/Samples` | 任务、设备及控制器的离线验证样例 |
-| `artifacts` | 本机检查输出，不属于源代码 |
+| 任务定义、设备动作、暂停与资源 | `tools/MotionControl.TaskEngine.Checks`、`tools/MotionControl.MachineDevice.Checks` |
+| 工程创建、导入、清料配置 | `tools/MotionControl.MachineProject.Checks` |
+| 准备、报警、整机门禁 | `tools/MotionControl.Preparation.Checks` |
+| Host 隔离工程与旧恢复证据 | `tools/MotionControl.HostIsolation.Checks` |
+| 任务编辑器 | `tools/MotionControl.TaskEditing.Checks` |
+| 正式 Virtual 适配器、任务运行与 Release Host 启动 | [任务单路径烟测](tools/MotionControl.TaskOnlyHostSmoke/README.md) |
 
-[迁移清单](迁移清单.tsv)列出从正式项目迁出的原路径、新路径和迁移前 SHA-256。项目引用及脚本路径已在迁移后调整，因此部分文件当前摘要会不同。
-
-正式构建默认不编译 `OfflineSupport` 中的内存设备和设备示例，也不提供旧预览启动参数。软件控制器与这些检查代码独立：同级目录包含控制器源码时，正式 Host 默认构建并携带它；指定 `-p:MotionControlIncludeVirtualController=false` 会跳过构建和复制，已有输出文件不会删除，如需完全不携带请使用新的空输出目录。没有控制器源码时 Host 仍能构建，但使用软件控制器需要另行提供组件。旧 Demo、焊接和转盘示例仅在显式验证构建中使用。
-
-两个目录默认并列放置。正式项目改名或移到其他位置时，设置环境变量 `MOTIONCONTROL_FRAMEWORK_ROOT` 指向正式项目，同时设置环境变量或 MSBuild 全局属性 `MotionControlValidationRoot` 指向本验证目录；两个路径都需要传递，正式项目才能找到离线源码。也可通过 MSBuild 全局属性 `MotionControlProductionRoot` 指定正式项目路径。
-
-在本目录构建和运行相关检查：
+在普通并列目录，生产根目录默认为 `..\MotionControlFramework`；在独立 worktree，先设置 `MOTIONCONTROL_FRAMEWORK_ROOT`。本机如果并发恢复图无文本报错，使用 `-m:1`。例：
 
 ```powershell
-dotnet build .\MotionControlFramework.Development.sln -c Release -p:MotionControlIncludeOfflineSupport=true
-.\tools\Verify-ProtectedUi.ps1
-.\tools\Verify-V18.ps1
-.\tools\Verify-ControllerApi.ps1
+$production = if ($env:MOTIONCONTROL_FRAMEWORK_ROOT) { $env:MOTIONCONTROL_FRAMEWORK_ROOT } else { (Resolve-Path '..\MotionControlFramework').Path }
+$env:DOTNET_CLI_DO_NOT_USE_MSBUILD_SERVER = '1'
+dotnet restore .\tools\MotionControl.TaskOnlyHostSmoke\MotionControl.TaskOnlyHostSmoke.csproj -m:1 -p:MotionControlProductionRoot=$production -p:NuGetAudit=false --disable-build-servers
+dotnet build .\tools\MotionControl.TaskOnlyHostSmoke\MotionControl.TaskOnlyHostSmoke.csproj -c Release -m:1 -p:MotionControlProductionRoot=$production --no-restore --disable-build-servers
 ```
 
-界面实际屏幕验收按正式项目规则优先在 Windows Sandbox 执行。运行厂商诊断、安装样例或改变虚拟 IO 前，先确认目标会话和配置；离线测试结果不能代替实际设备验收。
+正式代码在 `src/Core / Tasks / Application / Engineering / UI / Host / Adapters`；各检查通过 `MotionControlProductionRoot` 引用这些类库。软件控制器是长期维护的独立组件，不依赖 ZDevelop 点击操作。正式 Host 与控制器的测试使用隔离工程；软件反馈只能证明框架动作及状态处理，不能替代实物机械、电气和安全回路验收。
 
-`Verify-V18.ps1` 包含会创建 WPF 窗口的检查；需要避免干扰主机桌面时，请在 Windows Sandbox 内执行这部分检查。它也不能代替正式 Host 的屏幕走查。
+## 历史检查
 
-## 已发现、待处理
+`MotionControlFramework.Development.sln`、`Verify-V18.ps1`、`tools/OfflineSupport/Equipment.Demo` 与部分厂商旧检查仍保存原 C# 工位流程的历史用例，不能作为当前任务单路径版本的全量通过门槛，也不能重新接入生产项目。需要重用某项历史验证时，先按当前公共契约改写该项并单独验收，不为通过旧检查恢复已删除的 C# 工位调度器。
 
-- 任务轴运动与暂停交错时，停轴已完成但任务可能仍等待在途操作；原有 `MotionControl.MachineDevice.Checks` 的整机停止检查偶发失败。确定性复现保留在该检查程序的 `--pause-cancellation-race` 参数中，目前预期失败，不应绕过停轴或资源隔离。不同适配器的取消返回语义不同，修复须逐一验证。
-- 全新默认软件工程能够连接软件控制器，但当前会因缺少可信报警交接记录而显示恢复未确认；不能靠补写或删除既有记录解除。新工程首次载入、软件会话与切换实物控制器的边界需要一起处理。
-
-验证项目直接构建时同样传入全局属性 `-p:MotionControlIncludeOfflineSupport=true`，确保所有被引用的正式项目使用一致的验证构建；验证输出位于本目录 `artifacts/build`，与正式输出隔离。需要在 Visual Studio 中打开验证解决方案时，可从设置了环境变量 `MotionControlIncludeOfflineSupport=true` 的终端启动 Visual Studio；普通正式开发不要设置该变量。
-
-本目录独立使用 `codex/motion-validation-tools-20261129` 分支。远端 CI 使用的验证工具提交必须先按用户授权发布，然后再发布引用它的正式代码；本机可直接使用两个并列目录。
+本地 `artifacts/` 只保存测试输出，不随源码提交。旧恢复记录、配置和草稿不能通过删除来冒充安全收尾。

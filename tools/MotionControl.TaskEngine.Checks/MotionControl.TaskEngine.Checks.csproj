@@ -4,7 +4,7 @@
     <AssemblyName>MotionControl.TaskEngine.Checks</AssemblyName>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="$(MotionControlProductionRoot)\src\MotionControl.TaskEngine\MotionControl.TaskEngine.csproj" />
+    <ProjectReference Include="$(MotionControlProductionRoot)\src\Tasks\MotionControl.TaskEngine\MotionControl.TaskEngine.csproj" />
   </ItemGroup>
   <ItemGroup>
     <None Include="..\Samples\TaskEngine\TransferCycle.json" Link="Samples\TransferCycle.json" CopyToOutputDirectory="PreserveNewest" />

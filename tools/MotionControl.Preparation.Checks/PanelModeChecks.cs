@@ -35,14 +35,16 @@ namespace MotionControl.Preparation.Checks
             Ensure(fixture.Runtime.PanelMode == PanelMode.Unknown, "运动中不得修改模式");
             fixture.Axis.Moving = false;
             await fixture.Runtime.SelectPanelModeAsync(PanelMode.Manual, version, CancellationToken.None);
-            Ensure(fixture.Runtime.PanelMode == PanelMode.Manual && fixture.Flow.Executions == 0, "选择手动不得启动流程");
+            Ensure(fixture.Runtime.PanelMode == PanelMode.Manual && fixture.Runtime.State != MachineRunState.Running, "选择手动不得启动流程");
             Ensure(fixture.Runtime.GetPanelStartModeIssue(true) != null, "手动模式禁止屏幕启动");
             Ensure(fixture.Runtime.GetPanelDebugModeIssue() == null, "手动模式允许继续核对调试条件");
             Ensure(fixture.Runtime.GetPanelPreparationModeIssue() == null, "手动模式允许继续核对准备条件");
             await fixture.Runtime.ResetAsync(CancellationToken.None);
-            try { await fixture.Runtime.StartAsync(version, CancellationToken.None); throw new Exception("手动模式启动未拒绝"); }
+            var taskOwner = new PauseOwner();
+            await fixture.Runtime.AcquireTaskEngineControlAsync(taskOwner, CancellationToken.None);
+            try { await fixture.Runtime.BeginTaskEngineRunAsync(CancellationToken.None); throw new Exception("手动模式启动未拒绝"); }
             catch (InvalidOperationException) { }
-            Ensure(fixture.Flow.Executions == 0, "被拒绝启动不得运行流程");
+            Ensure(fixture.Runtime.State != MachineRunState.Running, "被拒绝启动不得运行流程");
             await fixture.Runtime.SelectPanelModeAsync(PanelMode.Auto, version, CancellationToken.None);
             Ensure(fixture.Runtime.GetPanelStartModeIssue(true) == null, "自动模式可进行后续启动准入");
             Ensure(fixture.Runtime.GetPanelPreparationModeIssue() == null, "自动模式允许继续核对准备条件");
@@ -53,6 +55,7 @@ namespace MotionControl.Preparation.Checks
             fixture.Runtime.UpdateControlInputNames(null, null, null);
             Ensure(fixture.Runtime.GetPanelStartModeIssue(false).Contains("配置"), "仅机台启动必须绑定输入");
             fixture.Runtime.UpdateControlInputNames("Start", null, null);
+            fixture.Runtime.SetTaskStartHandler(_ => Task.CompletedTask);
             Ensure(fixture.Runtime.GetPanelStartModeIssue(true).Contains("机台"), "仅机台启动时屏幕须解释来源");
             Ensure(fixture.Runtime.GetPanelStartModeIssue(false) == null, "机台来源按其余条件准入");
             var pendingRead = new TaskCompletionSource<bool>();
@@ -71,6 +74,7 @@ namespace MotionControl.Preparation.Checks
             catch (InvalidOperationException) { }
             fixture.Runtime.ConfigurePanelMode("screen", "both");
             await fixture.Runtime.SelectPanelModeAsync(PanelMode.Manual, version, CancellationToken.None);
+            fixture.Runtime.ReleaseTaskEngineControl(taskOwner);
             await fixture.Runtime.DisconnectAsync(CancellationToken.None);
             Ensure(fixture.Runtime.PanelMode == PanelMode.Unknown, "断开后不得显示旧模式为实时反馈");
             await fixture.ConnectAsync();

@@ -3,12 +3,10 @@
     <OutputType>Exe</OutputType>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="$(MotionControlProductionRoot)\src\MotionControl.Host.Wpf\SimulationConfigurationRoot.cs" Link="SimulationConfigurationRoot.cs" />
-    <Compile Include="$(MotionControlProductionRoot)\src\MotionControl.Host.Wpf\EquipmentSelectionSettings.cs" Link="EquipmentSelectionSettings.cs" />
-    <Compile Include="$(MotionControlProductionRoot)\src\MotionControl.Host.Wpf\HostEquipmentSelection.cs" Link="HostEquipmentSelection.cs" />
-    <Compile Include="$(MotionControlProductionRoot)\src\MotionControl.Host.Wpf\ConfiguredTaskEquipmentDefinition.cs" Link="ConfiguredTaskEquipmentDefinition.cs" />
-    <ProjectReference Include="$(MotionControlProductionRoot)\src\MotionControl.EquipmentProjects\MotionControl.EquipmentProjects.csproj" />
-    <ProjectReference Include="..\OfflineSupport\Equipment.Demo\MotionControl.Equipment.Demo.csproj" Condition="'$(MotionControlIncludeOfflineSupport)' != 'false'" />
-    <ProjectReference Include="$(MotionControlProductionRoot)\src\MotionControl.Framework.Runtime\MotionControl.Framework.Runtime.csproj" />
+    <Compile Include="$(MotionControlProductionRoot)\src\Host\MotionControl.Host.Wpf\SimulationConfigurationRoot.cs" Link="SimulationConfigurationRoot.cs" />
+    <Compile Include="$(MotionControlProductionRoot)\src\Host\MotionControl.Host.Wpf\Recovery\MachineRecoveryDocument.cs" Link="MachineRecoveryDocument.cs" />
+    <Compile Include="$(MotionControlProductionRoot)\src\Host\MotionControl.Host.Wpf\Recovery\MachineRecoveryStore.cs" Link="MachineRecoveryStore.cs" />
+    <ProjectReference Include="$(MotionControlProductionRoot)\src\Engineering\MotionControl.EquipmentProjects\MotionControl.EquipmentProjects.csproj" />
+    <ProjectReference Include="$(MotionControlProductionRoot)\src\Core\MotionControl.Framework.Runtime\MotionControl.Framework.Runtime.csproj" />
   </ItemGroup>
 </Project>

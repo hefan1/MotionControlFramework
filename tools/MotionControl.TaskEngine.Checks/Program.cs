@@ -10,6 +10,7 @@ namespace MotionControl.TaskEngine.Checks
         /// <summary>执行定义与内存运行检查，或只读查看指定设备配置能提供的目录数量。</summary>
         private static int Main(string[] args)
         {
+            if (args.Length == 1 && args[0] == "--device-action-checks") return DeviceActionChecks.RunAll();
             if (args.Length == 1 && args[0] == "--record-checks") return ExecutionChecks.RunRecordCheck();
             if (args.Length == 1 && args[0] == "--production-demo") return MachineChecks.RunProductionDemo();
             if (args.Length == 1 && args[0] == "--machine-checks") return MachineChecks.RunAll() == 0 ? 0 : 1;
@@ -64,6 +65,7 @@ namespace MotionControl.TaskEngine.Checks
             failures += ExecutionChecks.RunAll();
             failures += MachineChecks.RunAll();
             Run("执行后仍无 WPF、Host 或厂商依赖", JsonChecks.AssemblyBoundaries, ref failures);
+            failures += DeviceActionChecks.RunAll();
             return failures == 0 ? 0 : 1;
         }
 

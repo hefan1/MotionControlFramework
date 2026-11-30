@@ -123,7 +123,7 @@ namespace MotionControl.TaskEngine.Checks
             var run = (TaskRun)station.GetType().GetProperty("CurrentRun", flags).GetValue(station);
             var stopped = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             var registration = (IDisposable)typeof(TaskRun).GetMethod("RegisterPauseStopAction", flags)
-                .Invoke(run, new object[] { new Func<Task>(() => stopped.Task) });
+                .Invoke(run, new object[] { new Func<Task>(() => stopped.Task), null });
             try
             {
                 Task pause = machine.PauseAsync();
@@ -141,7 +141,7 @@ namespace MotionControl.TaskEngine.Checks
                 machine.Start();
                 var closeStop = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
                 var closeRegistration = (IDisposable)typeof(TaskRun).GetMethod("RegisterPauseStopAction", flags)
-                    .Invoke(run, new object[] { new Func<Task>(() => closeStop.Task) });
+                    .Invoke(run, new object[] { new Func<Task>(() => closeStop.Task), null });
                 try
                 {
                     Task secondPause = machine.PauseAsync();

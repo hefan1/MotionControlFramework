@@ -116,7 +116,7 @@ namespace MotionControl.MachineProject.Checks
                 && !Directory.Exists(Path.Combine(root, "PressLine_02-A")), "显示设备标识改变了运行时目录。");
             Require(new TaskWorkspaceStore(store).Load("Machine01").Machine.MachineId == "Machine01", "显示设备标识改变了任务运行实例。");
             string packagePath = Path.Combine(temporary, "NamedEquipment.mcpkg.json");
-            new MachineProjectPackageService(store, "Machine01", new[] { "ConfiguredTaskMachine" }, new[] { "Virtual" }).Export(packagePath);
+            new MachineProjectPackageService(store, "Machine01", new[] { "Virtual" }).Export(packagePath);
             JObject package = JObject.Parse(File.ReadAllText(packagePath));
             Require((string)JObject.Parse((string)package["files"]["Parameters/Equipment.json"])["equipmentId"] == "PressLine_02-A"
                 && (string)package["sourceMachineId"] == "Machine01", "导出工程未保留设备标识或混淆了运行实例。");

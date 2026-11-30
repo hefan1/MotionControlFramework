@@ -6,6 +6,6 @@
     <LangVersion>7.3</LangVersion>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="$(MotionControlProductionRoot)/src/MotionControl.Host.Wpf/MotionControl.Host.Wpf.csproj" />
+    <ProjectReference Include="$(MotionControlProductionRoot)/src/Host/MotionControl.Host.Wpf/MotionControl.Host.Wpf.csproj" />
   </ItemGroup>
 </Project>

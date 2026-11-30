@@ -27,7 +27,7 @@ namespace MotionControl.Preparation.Checks
             f.Safety.Active = false;
             await f.Runtime.ClearEmergencyStopAlarmAsync(identity.CurrentSession.Version, CancellationToken.None);
             Ensure(f.Runtime.AlarmService.Alarms.Count == 1 && f.Runtime.AlarmService.Alarms.Single().Definition.Code == "OTHER", "只清除已核实恢复的急停报警。");
-            Ensure(f.Axis.ResetCount == 0 && f.Flow.ResetCount == 0, "清警不得复位轴或工位。");
+            Ensure(f.Axis.ResetCount == 0, "清警不得复位轴。");
             await RejectAsync(() => f.Runtime.ClearEmergencyStopAlarmAsync(identity.CurrentSession.Version, CancellationToken.None), "没有急停报警时不得报告清除成功。");
             f.Runtime.AlarmService.ReportCondition(emergency, "整机急停输入", true, "急停");
             var pending = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously); f.Safety.NextRead = pending;

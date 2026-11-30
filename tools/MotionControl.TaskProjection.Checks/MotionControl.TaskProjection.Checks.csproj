@@ -3,6 +3,6 @@
     <OutputType>Exe</OutputType>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="$(MotionControlProductionRoot)/src/MotionControl.TaskEngine/MotionControl.TaskEngine.csproj" />
+    <ProjectReference Include="$(MotionControlProductionRoot)/src/Tasks/MotionControl.TaskEngine/MotionControl.TaskEngine.csproj" />
   </ItemGroup>
 </Project>

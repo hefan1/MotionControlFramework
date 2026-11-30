@@ -1,0 +1,114 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using MotionControl.Framework.Contracts.Variables;
+using MotionControl.Framework.Runtime.Configuration;
+using MotionControl.TaskEngine.Catalog;
+using MotionControl.TaskEngine.Configuration;
+using MotionControl.TaskEngine.Definitions;
+using MotionControl.TaskEngine.Device.Actions;
+using MotionControl.TaskEngine.Editing;
+using MotionControl.TaskEngine.Wpf.Editing;
+
+internal static class DeviceActionEditorStandalone
+{
+    [STAThread]
+    private static int Main()
+    {
+        try
+        {
+            new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+            var catalog = new TaskResourceCatalog(new TaskAxisInfo[0], new string[0], new string[0],
+                new Dictionary<string, DeviceVariableType>(), new TaskTeachPoint[0], new string[0]);
+            var registry = new DeviceActionRegistry(new[] { "Vacuum" });
+            registry.Register(new DeviceActionDescriptor("tool.pick", "取料",
+                new[] { new DeviceActionParameterDescriptor("force", "力度", DeviceActionParameterType.Number) },
+                new string[0], new[] { "Vacuum" }),
+                (context, token) => Task.FromResult(DeviceActionResult.Confirmed));
+            registry.Register(new DeviceActionDescriptor("tool.place", "放料",
+                new[] { new DeviceActionParameterDescriptor("position", "位置", DeviceActionParameterType.String) },
+                new string[0], new[] { "Vacuum" }),
+                (context, token) => Task.FromResult(DeviceActionResult.Confirmed));
+            var task = new TaskDefinition { TaskId = "ActionEdit", Name = "动作编辑",
+                Root = new SequenceNode { Id = "root", Name = "顺序", Children = new List<TaskNode> {
+                    new DeviceActionNode { Id = "pick", Name = "取料", ActionId = "tool.pick",
+                        Parameters = new Dictionary<string, string> { { "force", "12" } } } } } };
+            var editor = new TaskEditorView(task, catalog, () => catalog, new TaskDefinition[0], registry);
+            var fields = (Dictionary<string, FrameworkElement>)typeof(TaskEditorView)
+                .GetField("_fields", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(editor);
+            Assert(fields.ContainsKey("Action") && fields.ContainsKey("Param:force"), "没有登记动作或参数表单。");
+            ((TextBox)fields["Param:force"]).Text = "18";
+            var tryRead = typeof(TaskEditorView).GetMethod("TryRead", BindingFlags.NonPublic | BindingFlags.Instance);
+            Assert((bool)tryRead.Invoke(editor, null), "参数不能读回。");
+            var copy = TaskDefinitionJson.Deserialize(TaskDefinitionJson.Serialize(editor.Definition));
+            var saved = (DeviceActionNode)((SequenceNode)copy.Root).Children.Single();
+            Assert(saved.ActionId == "tool.pick" && saved.Parameters["force"] == "18", "动作参数保存结果错误。");
+
+            ((ComboBox)fields["Action"]).SelectedValue = "tool.place";
+            fields = (Dictionary<string, FrameworkElement>)typeof(TaskEditorView)
+                .GetField("_fields", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(editor);
+            Assert(fields.ContainsKey("Param:position") && !fields.ContainsKey("Param:force"), "切换动作未显示新描述符的参数。");
+            ((TextBox)fields["Param:position"]).Text = "StationB";
+            Assert((bool)tryRead.Invoke(editor, null), "切换后的参数不能读回。");
+            copy = TaskDefinitionJson.Deserialize(TaskDefinitionJson.Serialize(editor.Definition));
+            saved = (DeviceActionNode)((SequenceNode)copy.Root).Children.Single();
+            Assert(saved.ActionId == "tool.place" && saved.Parameters["position"] == "StationB", "切换后仍保存旧动作或旧参数。");
+
+            string root = Path.Combine(Path.GetTempPath(), "DeviceActionDraft-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                var configurationStore = new MachineConfigurationStore(root);
+                configurationStore.SaveJson("ActionMachine", "HardwareConfig/AxisParameters.json",
+                    new { schemaVersion = 1, axes = new object[0] });
+                configurationStore.SaveJson("ActionMachine", "HardwareConfig/IoMapping.json",
+                    new { schemaVersion = 1, digitalInputs = new object[0], digitalOutputs = new object[0] });
+                var workspaceStore = new TaskWorkspaceStore(configurationStore, actions: registry);
+                var draft = workspaceStore.Load("ActionMachine", false);
+                draft.Tasks.Add(new TaskWorkspaceTask { FileName = "ActionEdit.json", Definition = copy });
+                workspaceStore.SaveDraft(draft);
+                saved.ActionId = "tool.unknown";
+                Assert(Throws(() => workspaceStore.SaveDraft(draft)), "未知动作 ID 仍被保存到草稿。");
+                saved.ActionId = "tool.place";
+                saved.Parameters["position"] = string.Empty;
+                Assert(Throws(() => workspaceStore.SaveDraft(draft)), "缺失参数仍被保存到草稿。");
+            }
+            finally
+            {
+                string basePath = Path.GetFullPath(Path.GetTempPath());
+                string fullPath = Path.GetFullPath(root);
+                if (!fullPath.StartsWith(basePath, StringComparison.OrdinalIgnoreCase)
+                    || !Path.GetFileName(fullPath).StartsWith("DeviceActionDraft-", StringComparison.Ordinal))
+                    throw new InvalidOperationException("拒绝清理非本轮测试目录：" + fullPath);
+                if (Directory.Exists(fullPath)) Directory.Delete(fullPath, true);
+            }
+
+            var dialogType = typeof(TaskEditorView).Assembly.GetType("MotionControl.TaskEngine.Wpf.Editing.TaskStepTypeDialog", true);
+            var dialog = (Window)Activator.CreateInstance(dialogType, BindingFlags.Instance | BindingFlags.NonPublic,
+                null, new object[] { "zh-CN", "插入", registry }, null);
+            var category = (ComboBox)dialog.FindName("CategoryBox");
+            category.SelectedValue = "全部";
+            var types = (ListBox)dialog.FindName("StepTypes");
+            Assert(types.Items.Cast<ListBoxItem>().Any(item => (string)item.Tag == "DeviceAction"), "目录没有具名动作入口。");
+            dialog.Close();
+            Console.WriteLine("[通过] WPF 具名动作目录、参数表单及任务 JSON 保存。");
+            return 0;
+        }
+        catch (Exception error) { Console.Error.WriteLine(error); return 1; }
+    }
+
+    private static void Assert(bool condition, string message)
+    {
+        if (!condition) throw new InvalidOperationException(message);
+    }
+
+    private static bool Throws(Action action)
+    {
+        try { action(); return false; }
+        catch (InvalidOperationException) { return true; }
+    }
+}

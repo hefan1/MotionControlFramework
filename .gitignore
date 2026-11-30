@@ -3,6 +3,8 @@
 **/tmp/
 /.migration/
 /artifacts/
+/.dotnet/
+/.v2-*/
 *.user
 *.suo
 *.log

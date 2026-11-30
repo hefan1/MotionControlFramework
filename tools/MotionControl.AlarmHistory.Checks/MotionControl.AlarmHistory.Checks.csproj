@@ -1,4 +1,4 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup><OutputType>Exe</OutputType><AssemblyName>MotionControl.AlarmHistory.Checks</AssemblyName></PropertyGroup>
-  <ItemGroup><ProjectReference Include="$(MotionControlProductionRoot)\src\MotionControl.Framework.Runtime\MotionControl.Framework.Runtime.csproj" /></ItemGroup>
+  <ItemGroup><ProjectReference Include="$(MotionControlProductionRoot)\src\Core\MotionControl.Framework.Runtime\MotionControl.Framework.Runtime.csproj" /></ItemGroup>
 </Project>

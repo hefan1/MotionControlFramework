@@ -39,14 +39,11 @@ namespace MotionControl.Preparation.Checks
             await StopFailureRemainsExclusiveAsync();
             await CompletionCancellationAndLateProgressAsync();
             await UntrustedRecoveryBlocksAutomationAsync();
-            await RunMarkerFailureBlocksBothOwnersAsync();
+            await RunMarkerFailureBlocksTaskStartAsync();
             await PreparationMarkerLifecycleAsync();
             await StopAlarmCannotBeOverwrittenByTaskPauseAsync();
             await PreparationAlarmGateAsync();
-            await StationFlowStartAlarmGateAsync();
-            await StationFlowSettlementAndConnectionAsync();
             await FailedDisconnectInvalidatesPreparationAsync();
-            await OldAlarmTimeoutDoesNotAffectNewRunAsync();
             await OldPreparationStopDoesNotAffectNewRunAsync();
             await PreparationPreflightMarkerAsync();
             await StopBeforeStartPermitAsync();
@@ -113,21 +110,6 @@ namespace MotionControl.Preparation.Checks
             await directStop;
             Ensure(directPreparation.Log.Count == 0 && !directPreparation.Runtime.IsPreparing, "准备页停止后仍发放准备许可。");
 
-            var running = new Fixture();
-            await running.ConnectAsync();
-            await running.Runtime.ResetAsync(CancellationToken.None);
-            Task stop = null;
-            int submitted = 0;
-            running.Runtime.StatusChanged += (sender, args) =>
-            {
-                if (running.Runtime.State == MachineRunState.Running && Interlocked.Exchange(ref submitted, 1) == 0)
-                    stop = running.Runtime.StopAutomaticProductionAsync(CancellationToken.None);
-            };
-            await RejectAsync(() => running.Runtime.StartAsync(CancellationToken.None), "启动许可前停止仍执行工位。");
-            if (stop == null) throw new InvalidOperationException("测试未登记生产停止。");
-            try { await stop; }
-            catch (Exception error) { Console.WriteLine("工位停止未确认：" + error.Message); }
-            Ensure(running.Flow.Executions == 0, "停止已登记却发放了 C# 工位许可。");
         }
 
         /// <summary>只读前提拒绝不能创建运行标记；标记后的条件变化仍保留保护。</summary>
@@ -222,97 +204,6 @@ namespace MotionControl.Preparation.Checks
             }
         }
 
-        /// <summary>旧一轮报警的超时任务不能把下一轮正在受控暂停的生产误报为超时。</summary>
-        private static async Task OldAlarmTimeoutDoesNotAffectNewRunAsync()
-        {
-            var flow = new DelayedSecondStopFlow();
-            var runtime = new MachineRuntime(new MotionCardGroup(new[] { new Card(new Axis()) }), new IStationFlow[] { flow },
-                new MachineAlarmService(), new Safety(), pauseTimeout: TimeSpan.FromMilliseconds(1000), safetyPollInterval: TimeSpan.FromMilliseconds(10));
-            await runtime.ConnectAsync(CancellationToken.None);
-            await runtime.ResetAsync(CancellationToken.None);
-            await runtime.StartAsync(CancellationToken.None);
-            await WaitAsync(() => flow.Executions == 1);
-            var alarm = new MachineAlarmDefinition("OLD_TIMER", "第一轮停机", MachineAlarmKind.StopMachine);
-            runtime.AlarmService.ReportCondition(alarm, "测试", true, "第一轮报警");
-            runtime.AlarmService.ReportCondition(alarm, "测试", false, "条件恢复");
-            await WaitAsync(() => runtime.State == MachineRunState.Alarmed);
-            await Task.Delay(700);
-            await runtime.ResetAsync(CancellationToken.None);
-            await runtime.StartAsync(CancellationToken.None);
-            await WaitAsync(() => flow.Executions == 2);
-            Task pause = runtime.PauseAsync(CancellationToken.None);
-            try
-            {
-                await flow.SecondStopEntered.Task;
-                await Task.Delay(450);
-                Ensure(runtime.State == MachineRunState.Pausing, "旧一轮报警超时错误影响了新一轮暂停。");
-            }
-            finally { flow.ReleaseSecondStop.TrySetResult(true); }
-            await pause;
-        }
-
-        /// <summary>仅同次控制器连接且工位、观察器及报警交接均已正常结束时可确认 C# 流程收尾。</summary>
-        private static async Task StationFlowSettlementAndConnectionAsync()
-        {
-            var fixture = new Fixture();
-            await fixture.ConnectAsync();
-            Guid? firstConnection = fixture.Runtime.ConnectionSessionId;
-            Ensure(firstConnection.HasValue, "控制器连接后未生成连接周期标识。");
-            await fixture.Runtime.ResetAsync(CancellationToken.None);
-            Ensure(fixture.Runtime.IsStationFlowSettlementConfirmed, "首次运行前工位应处于正常空闲状态。");
-            await fixture.Runtime.StartAsync(CancellationToken.None);
-            await WaitAsync(() => fixture.Flow.Executions > 0);
-            Ensure(!fixture.Runtime.IsStationFlowSettlementConfirmed, "生产运行中不能确认已收尾。");
-            var alarm = new MachineAlarmDefinition("FLOW_SETTLE", "检查停机", MachineAlarmKind.StopMachine);
-            fixture.Runtime.AlarmService.ReportCondition(alarm, "测试", true, "暂停流程");
-            fixture.Runtime.AlarmService.ReportCondition(alarm, "测试", false, "条件恢复");
-            await WaitAsync(() => fixture.Runtime.State == MachineRunState.Alarmed);
-            await fixture.Runtime.ResetAsync(CancellationToken.None);
-            await WaitAsync(() => fixture.Runtime.IsStationFlowSettlementConfirmed);
-            Ensure(fixture.Runtime.ConnectionSessionId == firstConnection, "同次连接的暂停恢复改变了连接标识。");
-            await fixture.Runtime.DisconnectAsync(CancellationToken.None);
-            Ensure(fixture.Runtime.ConnectionSessionId == null && !fixture.Runtime.IsStationFlowSettlementConfirmed,
-                "断开连接后不能沿用旧工位收尾凭据。");
-            await fixture.ConnectAsync();
-            Ensure(fixture.Runtime.ConnectionSessionId.HasValue && fixture.Runtime.ConnectionSessionId != firstConnection,
-                "控制器重连后没有生成新的连接周期标识。");
-
-            var disconnected = new Fixture();
-            await disconnected.ConnectAsync();
-            await disconnected.Runtime.ResetAsync(CancellationToken.None);
-            disconnected.Card.ForceOffline();
-            Ensure(disconnected.Runtime.ConnectionSessionId.HasValue && !disconnected.Runtime.IsStationFlowSettlementConfirmed,
-                "底层控制卡意外断线时不能沿用 C# 流程收尾凭据。");
-
-            var alarms = new MachineAlarmService();
-            var notificationEntered = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-            var releaseNotification = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-            alarms.StopAlarmRaised += (sender, args) => { notificationEntered.TrySetResult(true); releaseNotification.Task.GetAwaiter().GetResult(); };
-            var other = new MachineRuntime(new MotionCardGroup(new[] { new Card(new Axis()) }), new[] { new Flow() }, alarms, new Safety());
-            await other.ConnectAsync(CancellationToken.None);
-            await other.ResetAsync(CancellationToken.None);
-            Task report = Task.Run(() => alarms.ReportCondition(new MachineAlarmDefinition("PENDING_NOTIFY", "通知未交接", MachineAlarmKind.StopMachine), "测试", true, "测试"));
-            try
-            {
-                await notificationEntered.Task;
-                Ensure(other.State == MachineRunState.Ready && !other.IsStationFlowSettlementConfirmed,
-                    "报警已锁存但回调尚未交接时错误确认工位收尾。");
-            }
-            finally { releaseNotification.TrySetResult(true); await report; }
-
-            var failedFlow = new ThrowingStopFlow();
-            var failed = new MachineRuntime(new MotionCardGroup(new[] { new Card(new Axis()) }), new IStationFlow[] { failedFlow },
-                new MachineAlarmService(), new Safety());
-            await failed.ConnectAsync(CancellationToken.None);
-            await failed.ResetAsync(CancellationToken.None);
-            await failed.StartAsync(CancellationToken.None);
-            await failedFlow.Entered.Task;
-            await RejectAsync(() => failed.PauseAsync(CancellationToken.None), "停止回调抛错却允许确认安全暂停");
-            Ensure(failedFlow.StopCallbackCount == 1, "检查未实际触发预期的失败停止回调。");
-            await failed.ResetAsync(CancellationToken.None);
-            Ensure(!failed.IsStationFlowSettlementConfirmed, "停止回调失败但后台任务退出后错误确认收尾。");
-        }
-
         /// <summary>断卡失败但卡仍连接、复位回到 Ready 时拒绝设备准备；真实重连后重新执行。</summary>
         private static async Task FailedDisconnectInvalidatesPreparationAsync()
         {
@@ -320,7 +211,7 @@ namespace MotionControl.Preparation.Checks
             await CheckQueuedSessionCommandsAsync();
             await CheckAxisAlarmResetDisconnectAsync();
             await CheckConnectionLossDuringCallbacksAsync();
-            foreach (var owner in new[] { MachineControlOwner.StationFlows, MachineControlOwner.TaskEngine })
+            foreach (var owner in new[] { MachineControlOwner.TaskEngine })
             {
                 var buttons = new MemoryButtons();
                 var fixture = new Fixture(owner, buttons);
@@ -384,11 +275,11 @@ namespace MotionControl.Preparation.Checks
                     && ReferenceEquals(observedErrors[0], disconnectError), "失败状态被订阅异常覆盖，或后续状态订阅者没有收到原始故障。");
                 int readsAfterFailure = Volatile.Read(ref buttons.Reads);
                 await WaitAsync(() => Volatile.Read(ref buttons.Reads) > readsAfterFailure);
-                int previousAxisResets = fixture.Axis.ResetCount, previousFlowResets = fixture.Flow.ResetCount;
+                int previousAxisResets = fixture.Axis.ResetCount;
                 await RejectAsync(() => fixture.Runtime.ResetAsync(CancellationToken.None), "失效会话仍允许复位。");
                 Ensure(fixture.Runtime.State == MachineRunState.Alarmed && ReferenceEquals(fixture.Runtime.LastError, disconnectError)
-                    && fixture.Axis.ResetCount == previousAxisResets && fixture.Flow.ResetCount == previousFlowResets,
-                    "失效会话复位清掉了原断卡故障或执行了轴/工位复位。");
+                    && fixture.Axis.ResetCount == previousAxisResets,
+                    "失效会话复位清掉了原断卡故障或执行了轴复位。");
                 int manualCalls = 0;
                 // 代理只计数，不执行任何设备动作。
                 Task CountManual() { manualCalls++; return Task.CompletedTask; }
@@ -465,18 +356,17 @@ namespace MotionControl.Preparation.Checks
                     && fixture.Log.Count == (phase == "完成核查" ? 1 : 0), "掉线后续动作或标记错误：" + phase);
                 await fixture.Runtime.DisconnectAsync(token);
             }
-            foreach (bool dropDuringAxis in new[] { true, false })
+            foreach (bool dropDuringAxis in new[] { true })
             {
                 var fixture = new Fixture();
-                if (dropDuringAxis) fixture.Axis.OnReset = fixture.Card.ForceOffline;
-                else fixture.Flow.OnReset = fixture.Card.ForceOffline;
+                fixture.Axis.OnReset = fixture.Card.ForceOffline;
                 await fixture.ConnectAsync();
                 await RejectAsync(() => fixture.Runtime.ResetAsync(token), "复位回调掉线后仍报告 Ready。");
-                Ensure(fixture.Axis.ResetCount == 1 && fixture.Flow.ResetCount == (dropDuringAxis ? 0 : 1)
-                    && fixture.Runtime.State == MachineRunState.Alarmed, "掉线复位后执行了后续回调或发布就绪。");
+                Ensure(fixture.Axis.ResetCount == 1 && fixture.Runtime.State == MachineRunState.Alarmed,
+                    "掉线复位后发布就绪。");
                 await fixture.Runtime.DisconnectAsync(token);
             }
-            foreach (bool task in new[] { false, true })
+            foreach (bool task in new[] { true })
             {
                 var fixture = new Fixture();
                 int markers = 0;
@@ -484,12 +374,12 @@ namespace MotionControl.Preparation.Checks
                 await fixture.ConnectAsync();
                 await fixture.Runtime.ResetAsync(token);
                 var owner = new PauseOwner();
-                if (task) await fixture.Runtime.AcquireTaskEngineControlAsync(owner, token);
-                await RejectAsync(() => task ? fixture.Runtime.BeginTaskEngineRunAsync(token) : fixture.Runtime.StartAsync(token),
+                await fixture.Runtime.AcquireTaskEngineControlAsync(owner, token);
+                await RejectAsync(() => fixture.Runtime.BeginTaskEngineRunAsync(token),
                     "生产标记回调期间掉线后仍放行。");
-                Ensure(markers == 1 && fixture.Flow.Executions == 0 && fixture.Runtime.State != MachineRunState.Running,
+                Ensure(markers == 1 && fixture.Runtime.State != MachineRunState.Running,
                     "生产标记后的掉线未阻止运行许可。");
-                if (task) fixture.Runtime.ReleaseTaskEngineControl(owner);
+                fixture.Runtime.ReleaseTaskEngineControl(owner);
                 await fixture.Runtime.DisconnectAsync(token);
             }
             foreach (bool probeFails in new[] { false, true })
@@ -577,9 +467,9 @@ namespace MotionControl.Preparation.Checks
             var token = CancellationToken.None;
             await fixture.ConnectAsync();
             await fixture.Runtime.ResetAsync(token);
-            int axisResets = fixture.Axis.ResetCount, flowResets = fixture.Flow.ResetCount;
+            int axisResets = fixture.Axis.ResetCount;
             await RejectAsync(() => fixture.Runtime.ResetAsync(new CancellationToken(true)), "已取消的复位仍执行。");
-            Ensure(axisResets == fixture.Axis.ResetCount && flowResets == fixture.Flow.ResetCount, "已取消复位调用了设备。");
+            Ensure(axisResets == fixture.Axis.ResetCount, "已取消复位调用了设备。");
             Guid? originalSession = fixture.Runtime.ConnectionSessionId;
             var release = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             Task held = fixture.Runtime.RunConnectedConfigurationChangeAsync(() => release.Task, token);
@@ -594,7 +484,6 @@ namespace MotionControl.Preparation.Checks
             Task oldReset = fixture.Runtime.ResetAsync(token);
             Task oldConfiguration = fixture.Runtime.RunConnectedConfigurationChangeAsync(
                 () => { configurationCalls++; return Task.CompletedTask; }, token);
-            Task oldStationStart = fixture.Runtime.StartAsync(token);
             var taskOwner = new PauseOwner();
             Task claim = fixture.Runtime.AcquireTaskEngineControlAsync(taskOwner, token);
             Task oldTaskStart = fixture.Runtime.BeginTaskEngineRunAsync(token);
@@ -611,43 +500,14 @@ namespace MotionControl.Preparation.Checks
             await RejectAsync(() => oldReset, "排队的旧复位进入新连接。");
             await RejectAsync(() => oldConfiguration, "排队的旧配置进入新连接。");
             await claim;
-            foreach (var oldStart in new[] { oldStationStart, oldTaskStart })
-            {
-                string reason = null;
-                try { await oldStart; } catch (InvalidOperationException error) { reason = error.Message; }
-                Ensure(reason != null && reason.Contains("连接会话"), "旧生产启动未按会话失效拒绝。");
-            }
+            string reason = null;
+            try { await oldTaskStart; } catch (InvalidOperationException error) { reason = error.Message; }
+            Ensure(reason != null && reason.Contains("连接会话"), "旧任务启动未按会话失效拒绝。");
             fixture.Runtime.ReleaseTaskEngineControl(taskOwner);
-            Ensure(axisResets == fixture.Axis.ResetCount && flowResets == fixture.Flow.ResetCount && configurationCalls == 0,
+            Ensure(axisResets == fixture.Axis.ResetCount && configurationCalls == 0,
                 "拒绝旧命令前已经调用设备。");
             await fixture.Runtime.ResetAsync(token);
             await fixture.Runtime.DisconnectAsync(token);
-        }
-
-        /// <summary>C# 流程许可前报警禁止启动；许可后报警须取消并完成工位收尾。</summary>
-        private static async Task StationFlowStartAlarmGateAsync()
-        {
-            var before = new Fixture();
-            await before.ConnectAsync();
-            await before.Runtime.ResetAsync(CancellationToken.None);
-            int reported = 0;
-            before.Runtime.StatusChanged += (sender, args) =>
-            {
-                if (before.Runtime.State == MachineRunState.Running && Interlocked.Exchange(ref reported, 1) == 0)
-                    before.Runtime.AlarmService.ReportCondition(new MachineAlarmDefinition("FLOW_BEFORE_GATE", "启动时停机", MachineAlarmKind.StopMachine), "测试", true, "许可前");
-            };
-            await RejectAsync(() => before.Runtime.StartAsync(CancellationToken.None), "启动许可前已报警却成功启动");
-            Ensure(reported == 1 && before.Flow.Executions == 0, "报警已锁存时 C# 工位仍执行了步骤。");
-
-            var alarm = new GatedAlarmService();
-            var flow = new Flow();
-            var runtime = new MachineRuntime(new MotionCardGroup(new[] { new Card(new Axis()) }), new[] { flow }, alarm, new Safety());
-            await runtime.ConnectAsync(CancellationToken.None);
-            await runtime.ResetAsync(CancellationToken.None);
-            alarm.ReportImmediatelyAfterStartGate = true;
-            await runtime.StartAsync(CancellationToken.None);
-            await WaitAsync(() => runtime.State == MachineRunState.Alarmed);
-            Ensure(runtime.State == MachineRunState.Alarmed, "许可提交后报警未使工位流程停止并进入报警。");
         }
 
         /// <summary>报警在准备许可提交前后发生时均不得覆盖报警或执行准备动作。</summary>
@@ -706,7 +566,7 @@ namespace MotionControl.Preparation.Checks
         {
             var alarm = new GatedAlarmService();
             var axis = new Axis();
-            var runtime = new MachineRuntime(new MotionCardGroup(new[] { new Card(axis) }), new[] { new Flow() },
+            var runtime = new MachineRuntime(new MotionCardGroup(new[] { new Card(axis) }),
                 alarm, new Safety(), controlOwner: MachineControlOwner.TaskEngine);
             object owner = new PauseOwner();
             await runtime.ConnectAsync(CancellationToken.None);
@@ -884,53 +744,41 @@ namespace MotionControl.Preparation.Checks
             Ensure(!clearError.Runtime.IsPrepared && clearError.Runtime.State == MachineRunState.Alarmed, "结束记录失败仍显示已准备");
         }
 
-        /// <summary>运行标记写入失败必须发生在两个执行入口下达生产动作之前。</summary>
-        private static async Task RunMarkerFailureBlocksBothOwnersAsync()
+        /// <summary>运行标记写入失败必须发生在任务生产动作之前。</summary>
+        private static async Task RunMarkerFailureBlocksTaskStartAsync()
         {
-            foreach (var owner in new[] { MachineControlOwner.StationFlows, MachineControlOwner.TaskEngine })
-            {
-                var fixture = new Fixture(owner);
-                int attempts = 0;
-                fixture.Runtime.SetBeforeAutomaticRun(() => { attempts++; throw new InvalidOperationException("运行记录写入失败"); });
-                await fixture.ConnectAsync();
-                await fixture.Runtime.ResetAsync(CancellationToken.None);
-                object taskOwner = owner == MachineControlOwner.TaskEngine ? new PauseOwner() : null;
-                if (taskOwner != null) await fixture.Runtime.AcquireTaskEngineControlAsync(taskOwner, CancellationToken.None);
-                if (owner == MachineControlOwner.StationFlows)
-                    await RejectAsync(() => fixture.Runtime.StartAsync(CancellationToken.None), "标记写入失败仍允许 C# 生产");
-                else
-                    await RejectAsync(() => fixture.Runtime.BeginTaskEngineRunAsync(CancellationToken.None), "标记写入失败仍允许任务生产");
-                Ensure(attempts == 1 && fixture.Flow.Executions == 0 && fixture.Runtime.State != MachineRunState.Running,
-                    "标记写入失败后状态或工位被启动。");
-                if (taskOwner != null) fixture.Runtime.ReleaseTaskEngineControl(taskOwner);
-                await fixture.Runtime.DisconnectAsync(CancellationToken.None);
-            }
+            var fixture = new Fixture();
+            int attempts = 0;
+            fixture.Runtime.SetBeforeAutomaticRun(() => { attempts++; throw new InvalidOperationException("运行记录写入失败"); });
+            await fixture.ConnectAsync();
+            await fixture.Runtime.ResetAsync(CancellationToken.None);
+            var taskOwner = new PauseOwner();
+            await fixture.Runtime.AcquireTaskEngineControlAsync(taskOwner, CancellationToken.None);
+            await RejectAsync(() => fixture.Runtime.BeginTaskEngineRunAsync(CancellationToken.None), "标记写入失败仍允许任务生产");
+            Ensure(attempts == 1 && fixture.Runtime.State != MachineRunState.Running,
+                "标记写入失败后状态进入运行中。");
+            fixture.Runtime.ReleaseTaskEngineControl(taskOwner);
+            await fixture.Runtime.DisconnectAsync(CancellationToken.None);
         }
 
-        /// <summary>不可信恢复数据应阻止两个执行入口和准备，但不阻止手动排查。</summary>
+        /// <summary>不可信恢复数据应阻止任务和准备，但不阻止手动排查。</summary>
         private static async Task UntrustedRecoveryBlocksAutomationAsync()
         {
-            foreach (var owner in new[] { MachineControlOwner.StationFlows, MachineControlOwner.TaskEngine })
-            {
-                var fixture = new Fixture(owner);
-                fixture.Runtime.ConfigurePreparations(new[] { new Preparation("A", fixture) });
-                fixture.Runtime.SetRecoveryBlockReason("测试恢复记录损坏");
-                await fixture.ConnectAsync();
-                await fixture.Runtime.ResetAsync(CancellationToken.None);
-                object taskOwner = owner == MachineControlOwner.TaskEngine ? new PauseOwner() : null;
-                if (taskOwner != null) await fixture.Runtime.AcquireTaskEngineControlAsync(taskOwner, CancellationToken.None);
-                Ensure((await fixture.Runtime.GetAutomaticStartBlockReasonAsync(CancellationToken.None)).Contains("恢复记录损坏"), "启动提示遗漏恢复原因");
-                await RejectAsync(() => fixture.Runtime.PrepareAsync(null, CancellationToken.None), "恢复损坏时允许回零");
-                if (owner == MachineControlOwner.StationFlows)
-                    await RejectAsync(() => fixture.Runtime.StartAsync(CancellationToken.None), "恢复损坏时允许C#启动");
-                else
-                    await RejectAsync(() => fixture.Runtime.BeginTaskEngineRunAsync(CancellationToken.None), "恢复损坏时允许任务启动");
-                if (taskOwner != null) fixture.Runtime.ReleaseTaskEngineControl(taskOwner);
-                bool manual = false;
-                var result = await fixture.Runtime.RunManualOperationAsync(() => { manual = true; return Task.CompletedTask; }, CancellationToken.None);
-                Ensure(result == ManualOperationBlockReason.None && manual, "恢复门禁错误阻断手动排查");
-                await fixture.Runtime.DisconnectAsync(CancellationToken.None);
-            }
+            var fixture = new Fixture();
+            fixture.Runtime.ConfigurePreparations(new[] { new Preparation("A", fixture) });
+            fixture.Runtime.SetRecoveryBlockReason("测试恢复记录损坏");
+            await fixture.ConnectAsync();
+            await fixture.Runtime.ResetAsync(CancellationToken.None);
+            var taskOwner = new PauseOwner();
+            await fixture.Runtime.AcquireTaskEngineControlAsync(taskOwner, CancellationToken.None);
+            Ensure((await fixture.Runtime.GetAutomaticStartBlockReasonAsync(CancellationToken.None)).Contains("恢复记录损坏"), "启动提示遗漏恢复原因");
+            await RejectAsync(() => fixture.Runtime.PrepareAsync(null, CancellationToken.None), "恢复损坏时允许回零");
+            await RejectAsync(() => fixture.Runtime.BeginTaskEngineRunAsync(CancellationToken.None), "恢复损坏时允许任务启动");
+            fixture.Runtime.ReleaseTaskEngineControl(taskOwner);
+            bool manual = false;
+            var result = await fixture.Runtime.RunManualOperationAsync(() => { manual = true; return Task.CompletedTask; }, CancellationToken.None);
+            Ensure(result == ManualOperationBlockReason.None && manual, "恢复门禁错误阻断手动排查");
+            await fixture.Runtime.DisconnectAsync(CancellationToken.None);
         }
 
         /// <summary>按依赖准备后不自动生产，正常暂停不回初始位，手动操作撤销准备资格。</summary>
@@ -942,24 +790,30 @@ namespace MotionControl.Preparation.Checks
             fixture.Runtime.ConfigurePreparations(new[] { second, first });
             await fixture.ConnectAsync();
             await fixture.Runtime.ResetAsync(CancellationToken.None);
-            await RejectAsync(() => fixture.Runtime.StartAsync(CancellationToken.None), "未准备启动没有被拦截");
+            var taskOwner = new PauseOwner();
+            await fixture.Runtime.AcquireTaskEngineControlAsync(taskOwner, CancellationToken.None);
+            await RejectAsync(() => fixture.Runtime.BeginTaskEngineRunAsync(CancellationToken.None), "未准备启动没有被拦截");
             await fixture.Runtime.PrepareAsync(null, CancellationToken.None);
             Ensure(fixture.Log.SequenceEqual(new[] { "First", "Second" }), "没有按工位依赖顺序准备");
-            Ensure(fixture.Runtime.State == MachineRunState.Ready && fixture.Flow.Executions == 0, "准备结束自动进入了生产");
-            await fixture.Runtime.StartAsync(CancellationToken.None);
-            await WaitAsync(() => fixture.Flow.Executions > 0);
+            Ensure(fixture.Runtime.State == MachineRunState.Ready, "准备结束自动进入了生产");
+            await fixture.Runtime.BeginTaskEngineRunAsync(CancellationToken.None);
+            fixture.Runtime.ConfirmTaskEngineProductionStarted();
             await fixture.Runtime.PauseAsync(CancellationToken.None);
             await fixture.Runtime.ResetAsync(CancellationToken.None);
             await RejectAsync(() => fixture.Runtime.PrepareAsync(null, CancellationToken.None), "生产开始后允许误执行回零");
             Ensure(fixture.Runtime.IsPrepared && fixture.Runtime.State == MachineRunState.Ready,
                 "生产中误点回零破坏了原准备资格或续跑状态");
             first.ReadyPose = false;
-            await fixture.Runtime.StartAsync(CancellationToken.None);
+            await fixture.Runtime.BeginTaskEngineRunAsync(CancellationToken.None);
+            fixture.Runtime.ConfirmTaskEngineProductionStarted();
             await fixture.Runtime.PauseAsync(CancellationToken.None);
             await fixture.Runtime.ResetAsync(CancellationToken.None);
+            fixture.Runtime.ReleaseTaskEngineControl(taskOwner);
             await fixture.Runtime.RunManualOperationAsync(() => Task.CompletedTask, CancellationToken.None);
             Ensure(!fixture.Runtime.IsPrepared, "手动操作后仍保留准备资格");
-            await RejectAsync(() => fixture.Runtime.StartAsync(CancellationToken.None), "手动改变后仍允许自动启动");
+            await fixture.Runtime.AcquireTaskEngineControlAsync(taskOwner, CancellationToken.None);
+            await RejectAsync(() => fixture.Runtime.BeginTaskEngineRunAsync(CancellationToken.None), "手动改变后仍允许自动启动");
+            fixture.Runtime.ReleaseTaskEngineControl(taskOwner);
             await RejectAsync(() => fixture.Runtime.PrepareAsync(null, CancellationToken.None), "生产后手动操作清掉生产历史并允许重回零");
             await fixture.Runtime.DisconnectAsync(CancellationToken.None);
         }
@@ -989,7 +843,7 @@ namespace MotionControl.Preparation.Checks
         private static async Task EmergencyStopAsync()
         {
             var fixture = new Fixture();
-            object taskOwner = new object();
+            object taskOwner = new PauseOwner();
             fixture.Runtime.ConfigurePreparations(new[] { new Preparation("Slow", fixture) { WaitUntilStopped = true } });
             await fixture.ConnectAsync();
             await fixture.Runtime.AcquireTaskEngineControlAsync(taskOwner, CancellationToken.None);
@@ -1132,15 +986,17 @@ namespace MotionControl.Preparation.Checks
         private static void Ensure(bool condition, string message) { if (!condition) throw new InvalidOperationException(message); }
 
         /// <summary>为准备检查提供受控暂停能力，不连接任务设备。</summary>
-        private sealed class PauseOwner : IAutomaticProductionPause
+        private sealed class PauseOwner : IAutomaticProductionPause, ITaskResourceRecoveryState
         {
             /// <summary>测试替身没有真实在途动作。</summary>
             public bool IsAutomaticPauseConfirmed { get { return true; } }
             /// <summary>测试替身的暂停不访问硬件。</summary>
             public Task PauseAutomaticProductionAsync() { return Task.CompletedTask; }
+            /// <summary>本替身没有占用设备资源。</summary>
+            public TaskResourceRecoveryState GetResourceRecoveryState() { return TaskResourceRecoveryState.Clear; }
         }
 
-        /// <summary>集中保存准备测试使用的卡、轴、工位和运行时。</summary>
+        /// <summary>集中保存准备测试使用的卡、轴和运行时。</summary>
         private sealed class Fixture
         {
             /// <summary>可控轴替身。</summary>
@@ -1151,12 +1007,10 @@ namespace MotionControl.Preparation.Checks
             internal readonly Safety Safety = new Safety();
             /// <summary>记录准备的工位顺序。</summary>
             internal readonly List<string> Log = new List<string>();
-            /// <summary>检查是否误启动生产。</summary>
-            internal readonly Flow Flow = new Flow();
             /// <summary>被检查的通用运行时。</summary>
             internal readonly MachineRuntime Runtime;
             /// <summary>创建无硬件环境。</summary>
-            internal Fixture(MachineControlOwner owner = MachineControlOwner.StationFlows, ILogicalIo buttons = null) { Card = new Card(Axis); Runtime = new MachineRuntime(new MotionCardGroup(new[] { Card }), new[] { Flow },
+            internal Fixture(MachineControlOwner owner = MachineControlOwner.TaskEngine, ILogicalIo buttons = null) { Card = new Card(Axis); Runtime = new MachineRuntime(new MotionCardGroup(new[] { Card }),
                 new MachineAlarmService(), Safety, pauseTimeout: TimeSpan.FromSeconds(1), safetyPollInterval: TimeSpan.FromMilliseconds(10),
                 controlOwner: owner, controlInputIo: buttons, startInputName: buttons == null ? null : "Start"); }
             /// <summary>连接内存卡，不做物理动作。</summary>
@@ -1319,82 +1173,5 @@ namespace MotionControl.Preparation.Checks
             }
         }
 
-        /// <summary>等待取消的生产流程，用于证明准备不会启动生产。</summary>
-        private sealed class Flow : IStationFlow
-        {
-            /// <summary>进入生产步的次数。</summary>
-            internal int Executions;
-            /// <summary>生产工位名。</summary>
-            public string StationName { get { return "Production"; } }
-            /// <summary>固定生产步骤名。</summary>
-            public string CurrentStepName { get { return "等待生产停止"; } }
-            /// <summary>进入生产后一直等待暂停令牌。</summary>
-            public async Task ExecuteCurrentStepAsync(CancellationToken token) { Interlocked.Increment(ref Executions); await Task.Delay(Timeout.Infinite, token); }
-            /// <summary>不重放生产步骤。</summary>
-            public Task ResetAsync(CancellationToken token) { ResetCount++; OnReset?.Invoke(); return Task.CompletedTask; }
-            /// <summary>在工位复位中模拟通信丢失。</summary>
-            internal Action OnReset;
-            /// <summary>工位复位次数，用于验证无会话时不调用设备工艺。</summary>
-            internal int ResetCount;
-        }
-
-        /// <summary>第一轮快速响应取消，第二轮受控延迟收尾以复现跨代定时器。</summary>
-        private sealed class DelayedSecondStopFlow : IStationFlow
-        {
-            /// <summary>已经开始执行的周期次数。</summary>
-            internal int Executions;
-            /// <summary>第二轮已收到停止。</summary>
-            internal readonly TaskCompletionSource<bool> SecondStopEntered = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-            /// <summary>允许第二轮结束。</summary>
-            internal readonly TaskCompletionSource<bool> ReleaseSecondStop = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-            /// <summary>工位名称。</summary>
-            public string StationName => "延迟停止工位";
-            /// <summary>当前步骤说明。</summary>
-            public string CurrentStepName => "等待停止";
-            /// <summary>取消第二轮时先等待测试许可，再完成退出。</summary>
-            public async Task ExecuteCurrentStepAsync(CancellationToken token)
-            {
-                int run = Interlocked.Increment(ref Executions);
-                try { await Task.Delay(Timeout.Infinite, token); }
-                catch (OperationCanceledException) when (run == 2 && token.IsCancellationRequested)
-                {
-                    SecondStopEntered.TrySetResult(true);
-                    await ReleaseSecondStop.Task;
-                    throw;
-                }
-            }
-            /// <summary>测试流程没有额外复位动作。</summary>
-            public Task ResetAsync(CancellationToken token) { return Task.CompletedTask; }
-        }
-
-        /// <summary>取消回调异常的 C# 工位替身，用于验证失败不会被正常任务退出掩盖。</summary>
-        private sealed class ThrowingStopFlow : IStationFlow
-        {
-            /// <summary>验证模拟的停止异常实际由唯一一次取消回调抛出。</summary>
-            internal int StopCallbackCount;
-            /// <summary>工位已经注册取消回调。</summary>
-            internal readonly TaskCompletionSource<bool> Entered = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-            /// <summary>工位名称。</summary>
-            public string StationName => "停止失败工位";
-            /// <summary>当前步骤说明。</summary>
-            public string CurrentStepName => "等待停止";
-            /// <summary>模拟停止回调返回异常，同时允许后台任务退出。</summary>
-            public async Task ExecuteCurrentStepAsync(CancellationToken token)
-            {
-                var stopping = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-                using (token.Register(() =>
-                {
-                    Interlocked.Increment(ref StopCallbackCount);
-                    stopping.TrySetResult(true);
-                    throw new InvalidOperationException("测试停止回调失败");
-                }))
-                {
-                    Entered.TrySetResult(true);
-                    await stopping.Task.ConfigureAwait(false);
-                }
-            }
-            /// <summary>测试工位没有额外复位动作。</summary>
-            public Task ResetAsync(CancellationToken token) { return Task.CompletedTask; }
-        }
     }
 }

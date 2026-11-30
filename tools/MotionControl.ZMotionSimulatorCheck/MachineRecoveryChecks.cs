@@ -32,6 +32,7 @@ namespace MotionControl.ZMotionSimulatorCheck
             return Task.CompletedTask;
         }
 
+
         /// <summary>清料开始、阶段记录或中断均保留旧记录，任何新会话不能据此恢复旧流程。</summary>
         private static void CheckClearanceEvidenceKeepsOldRecoveryBlocked()
         {

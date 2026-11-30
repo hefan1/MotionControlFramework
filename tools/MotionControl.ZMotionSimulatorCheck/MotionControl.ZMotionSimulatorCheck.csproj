@@ -10,10 +10,10 @@
   <ItemGroup>
     <ProjectReference Include="..\OfflineSupport\Equipment.Demo\MotionControl.Equipment.Demo.csproj" />
     <ProjectReference Include="$(MotionControlProductionRoot)\src\Adapters\MotionCards\ZMotion\Adapter\MotionControl.Adapter.MotionCard.ZMotion.csproj" />
-    <ProjectReference Include="$(MotionControlProductionRoot)\src\MotionControl.Framework.Contracts\MotionControl.Framework.Contracts.csproj" />
-    <ProjectReference Include="$(MotionControlProductionRoot)\src\MotionControl.Framework.Runtime\MotionControl.Framework.Runtime.csproj" />
-    <ProjectReference Include="$(MotionControlProductionRoot)\src\MotionControl.Framework.Wpf\MotionControl.Framework.Wpf.csproj" />
-    <ProjectReference Include="$(MotionControlProductionRoot)\src\MotionControl.Host.Wpf\MotionControl.Host.Wpf.csproj" />
+    <ProjectReference Include="$(MotionControlProductionRoot)\src\Core\MotionControl.Framework.Contracts\MotionControl.Framework.Contracts.csproj" />
+    <ProjectReference Include="$(MotionControlProductionRoot)\src\Core\MotionControl.Framework.Runtime\MotionControl.Framework.Runtime.csproj" />
+    <ProjectReference Include="$(MotionControlProductionRoot)\src\UI\MotionControl.Framework.Wpf\MotionControl.Framework.Wpf.csproj" />
+    <ProjectReference Include="$(MotionControlProductionRoot)\src\Host\MotionControl.Host.Wpf\MotionControl.Host.Wpf.csproj" />
     <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
   </ItemGroup>
   <ItemGroup>

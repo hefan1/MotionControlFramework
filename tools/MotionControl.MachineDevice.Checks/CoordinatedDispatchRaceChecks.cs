@@ -24,7 +24,7 @@ namespace MotionControl.MachineDevice.Checks
             var cards = new MotionCardGroup(new IMotionCard[] { card });
             var io = new FakeLogicalIo();
             var safety = new FakeSafetyStatus();
-            var runtime = new MachineRuntime(cards, new IStationFlow[0], new MachineAlarmService(), safety, controlInputIo: io);
+            var runtime = new MachineRuntime(cards, new MachineAlarmService(), safety, controlInputIo: io);
             var catalog = new TaskResourceCatalog(new[] {
                 new TaskAxisInfo("X", "CardA", "mm", -100, 100, 0.01), new TaskAxisInfo("Y", "CardA", "mm", -100, 100, 0.01) },
                 new string[0], new string[0], new Dictionary<string, DeviceVariableType>(), new TaskTeachPoint[0]);
@@ -47,7 +47,7 @@ namespace MotionControl.MachineDevice.Checks
             axis.StatusGate = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             var cards = new MotionCardGroup(new IMotionCard[] { card });
             var io = new FakeLogicalIo();
-            var runtime = new MachineRuntime(cards, new IStationFlow[0], new MachineAlarmService(), new FakeSafetyStatus(), controlInputIo: io);
+            var runtime = new MachineRuntime(cards, new MachineAlarmService(), new FakeSafetyStatus(), controlInputIo: io);
             var catalog = new TaskResourceCatalog(new[] {
                 new TaskAxisInfo("X", "CardA", "mm", -100, 100, 0.01), new TaskAxisInfo("Y", "CardA", "mm", -100, 100, 0.01) },
                 new string[0], new string[0], new Dictionary<string, DeviceVariableType>(), new TaskTeachPoint[0]);
@@ -71,7 +71,7 @@ namespace MotionControl.MachineDevice.Checks
             var card = new DelayedCoordinatedCard { EarlySuccess = true, WrongPosition = true };
             var cards = new MotionCardGroup(new IMotionCard[] { card });
             var io = new FakeLogicalIo();
-            var runtime = new MachineRuntime(cards, new IStationFlow[0], new MachineAlarmService(), new FakeSafetyStatus(), controlInputIo: io);
+            var runtime = new MachineRuntime(cards, new MachineAlarmService(), new FakeSafetyStatus(), controlInputIo: io);
             var catalog = new TaskResourceCatalog(new[] {
                 new TaskAxisInfo("X", "CardA", "mm", -100, 100, 0.01),
                 new TaskAxisInfo("Y", "CardA", "mm", -100, 100, 0.01) },
@@ -96,7 +96,7 @@ namespace MotionControl.MachineDevice.Checks
                 var card = new DelayedCoordinatedCard { EarlySuccess = true, WrongPosition = true };
                 var cards = new MotionCardGroup(new IMotionCard[] { card });
                 var io = new FakeLogicalIo();
-                var runtime = new MachineRuntime(cards, new IStationFlow[0], new MachineAlarmService(), new FakeSafetyStatus(), controlInputIo: io);
+                var runtime = new MachineRuntime(cards, new MachineAlarmService(), new FakeSafetyStatus(), controlInputIo: io);
                 var catalog = new TaskResourceCatalog(new[] {
                     new TaskAxisInfo("X", "CardA", "mm", -100, 100, 0.01),
                     new TaskAxisInfo("Y", wrongUnit ? "CardA" : "OtherCard", wrongUnit ? "°" : "mm", -100, 100, 0.01) },
@@ -127,7 +127,7 @@ namespace MotionControl.MachineDevice.Checks
                 ((FakeAxis)System.Linq.Enumerable.First(card.Axes)).PositiveLimit = active;
                 var cards = new MotionCardGroup(new IMotionCard[] { card });
                 var io = new FakeLogicalIo();
-                var runtime = new MachineRuntime(cards, new IStationFlow[0], new MachineAlarmService(), new FakeSafetyStatus(), controlInputIo: io);
+                var runtime = new MachineRuntime(cards, new MachineAlarmService(), new FakeSafetyStatus(), controlInputIo: io);
                 var catalog = new TaskResourceCatalog(new[] { new TaskAxisInfo("X", "CardA", "mm", -100, 100, 0.01), new TaskAxisInfo("Y", "CardA", "mm", -100, 100, 0.01) },
                     new string[0], new string[0], new Dictionary<string, DeviceVariableType>(), new TaskTeachPoint[0]);
                 await runtime.ConnectAsync(CancellationToken.None);
@@ -149,7 +149,7 @@ namespace MotionControl.MachineDevice.Checks
                 var card = new DelayedCoordinatedCard { EarlySuccess = true, WrongPosition = true };
                 var cards = new MotionCardGroup(new IMotionCard[] { card });
                 var io = new FakeLogicalIo();
-                var runtime = new MachineRuntime(cards, new IStationFlow[0], new MachineAlarmService(), new FakeSafetyStatus(), controlInputIo: io);
+                var runtime = new MachineRuntime(cards, new MachineAlarmService(), new FakeSafetyStatus(), controlInputIo: io);
                 var catalog = new TaskResourceCatalog(new[] { new TaskAxisInfo("X", "CardA", "mm", -100, 100, withTolerance ? (double?)0.01 : null), new TaskAxisInfo("Y", "CardA", "mm", -100, 100, withTolerance ? (double?)0.01 : null) },
                     new string[0], new string[0], new Dictionary<string, DeviceVariableType>(), new TaskTeachPoint[0]);
                 await runtime.ConnectAsync(CancellationToken.None);
@@ -170,7 +170,7 @@ namespace MotionControl.MachineDevice.Checks
             var card = new DelayedCoordinatedCard { EarlySuccess = true };
             var cards = new MotionCardGroup(new IMotionCard[] { card });
             var io = new FakeLogicalIo();
-            var runtime = new MachineRuntime(cards, new IStationFlow[0], new MachineAlarmService(), new FakeSafetyStatus(), controlInputIo: io);
+            var runtime = new MachineRuntime(cards, new MachineAlarmService(), new FakeSafetyStatus(), controlInputIo: io);
             var catalog = new TaskResourceCatalog(new[] { new TaskAxisInfo("X", "CardA", "mm", -100, 100, 0.01), new TaskAxisInfo("Y", "CardA", "mm", -100, 100, 0.01) },
                 new string[0], new string[0], new Dictionary<string, DeviceVariableType>(), new TaskTeachPoint[0]);
             await runtime.ConnectAsync(CancellationToken.None);
@@ -192,7 +192,7 @@ namespace MotionControl.MachineDevice.Checks
             var cards = new MotionCardGroup(new IMotionCard[] { card });
             var io = new FakeLogicalIo();
             var variables = new DeviceVariableStore(new DeviceVariableDefinition[0]);
-            var runtime = new MachineRuntime(cards, new IStationFlow[0], new MachineAlarmService(), new FakeSafetyStatus(), controlInputIo: io);
+            var runtime = new MachineRuntime(cards, new MachineAlarmService(), new FakeSafetyStatus(), controlInputIo: io);
             var catalog = new TaskResourceCatalog(new[] {
                 new TaskAxisInfo("X", "CardA", "mm", -100, 100, 0.01),
                 new TaskAxisInfo("Y", "CardA", "mm", -100, 100, 0.01) },
@@ -241,7 +241,7 @@ namespace MotionControl.MachineDevice.Checks
             var card = new DelayedCoordinatedCard { FailStop = true };
             var cards = new MotionCardGroup(new IMotionCard[] { card });
             var io = new FakeLogicalIo();
-            var runtime = new MachineRuntime(cards, new IStationFlow[0], new MachineAlarmService(), new FakeSafetyStatus(), controlInputIo: io);
+            var runtime = new MachineRuntime(cards, new MachineAlarmService(), new FakeSafetyStatus(), controlInputIo: io);
             var catalog = new TaskResourceCatalog(new[] {
                 new TaskAxisInfo("X", "CardA", "mm", -100, 100, 0.01),
                 new TaskAxisInfo("Y", "CardA", "mm", -100, 100, 0.01) },
@@ -285,7 +285,7 @@ namespace MotionControl.MachineDevice.Checks
             var card = new DelayedCoordinatedCard { StopLeavesNonzeroFeedback = true };
             var cards = new MotionCardGroup(new IMotionCard[] { card });
             var io = new FakeLogicalIo();
-            var runtime = new MachineRuntime(cards, new IStationFlow[0], new MachineAlarmService(), new FakeSafetyStatus(), controlInputIo: io);
+            var runtime = new MachineRuntime(cards, new MachineAlarmService(), new FakeSafetyStatus(), controlInputIo: io);
             var catalog = new TaskResourceCatalog(new[] {
                 new TaskAxisInfo("X", "CardA", "mm", -100, 100, 0.01),
                 new TaskAxisInfo("Y", "CardA", "mm", -100, 100, 0.01) },

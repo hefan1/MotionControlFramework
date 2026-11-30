@@ -65,7 +65,7 @@ namespace MotionControl.MachineProject.Checks
             Write(Path.Combine(sourceRoot, "Source01"), "Parameters/Equipment.json",
                 "{\"schemaVersion\":1,\"definition\":\"ConfiguredTaskMachine\",\"equipmentId\":\"LoadTarget\",\"name\":\"已配置设备\",\"executionOwner\":\"TaskEngine\"}");
             var source = new MachineProjectPackageService(new MachineConfigurationStore(sourceRoot), "Source01",
-                new[] { "ConfiguredTaskMachine" }, new[] { "ZMotion", "Virtual" }, validateCard: CheckCard);
+                new[] { "ZMotion", "Virtual" }, validateCard: CheckCard);
             string packagePath = Path.Combine(temporary, "InitialLoad.mcpkg.json"); source.Export(packagePath);
             string packageText = File.ReadAllText(packagePath);
             JObject package = JObject.Parse(packageText);
@@ -92,7 +92,7 @@ namespace MotionControl.MachineProject.Checks
             SetPackageFile(otherDefinition, "Parameters/Equipment.json", otherSelection.ToString());
             File.WriteAllText(packagePath, otherDefinition.ToString());
             var mixedDefinitions = new MachineProjectPackageService(new MachineConfigurationStore(root), "Machine01",
-                new[] { "Demo", "ConfiguredTaskMachine" }, new[] { "ZMotion", "Virtual" }, validateCard: CheckCard);
+                new[] { "ZMotion", "Virtual" }, validateCard: CheckCard);
             ExpectFailure(() => mixedDefinitions.PreviewInitialLoad(packagePath), "通用任务设备");
             File.WriteAllText(packagePath, packageText);
 
@@ -172,6 +172,6 @@ namespace MotionControl.MachineProject.Checks
 
         /// <summary>测试服务只登记通用设备及现有卡校验，不连接任何控制器。</summary>
         private static MachineProjectPackageService InitialLoadService(string root)
-        { return new MachineProjectPackageService(new MachineConfigurationStore(root), "Machine01", new[] { "ConfiguredTaskMachine" }, new[] { "ZMotion", "Virtual" }, validateCard: CheckCard); }
+        { return new MachineProjectPackageService(new MachineConfigurationStore(root), "Machine01", new[] { "ZMotion", "Virtual" }, validateCard: CheckCard); }
     }
 }

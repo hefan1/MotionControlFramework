@@ -59,8 +59,7 @@ namespace MotionControl.MachineProject.Checks
             ExpectFailure(() => preview.GetFileContent(retainedPath), "不包含");
 
             var capabilities = new TaskDeviceCapabilities("MachineTaskDevice", false, false);
-            var restricted = new MachineProjectPackageService(store, "CapabilityTarget", new[] { "Demo" },
-                new[] { "ZMotion", "Virtual" }, DemoParameterPaths, CheckCard, capabilities);
+            var restricted = new MachineProjectPackageService(store, "CapabilityTarget", new[] { "ZMotion", "Virtual" }, DemoParameterPaths, CheckCard, capabilities);
             Require(ReferenceEquals(restricted.TaskCapabilities, capabilities), "工程服务没有保留 Host 提供的只读能力来源。");
             ExpectFailure(() => restricted.Preview(package), "Capability.MoveAxisGroup");
             Require(before == ReadPreparationImportTargets(targetRoot) && !restricted.HasPendingApply,

@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>MotionControl.ClearanceSettlement.Checks</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="$(MotionControlProductionRoot)\src\Host\MotionControl.Host.Wpf\MotionControl.Host.Wpf.csproj" />
+  </ItemGroup>
+</Project>

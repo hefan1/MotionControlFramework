@@ -5,11 +5,11 @@ $root = if ($env:MOTIONCONTROL_FRAMEWORK_ROOT) { $env:MOTIONCONTROL_FRAMEWORK_RO
 Push-Location $root
 try {
     $protected = [ordered]@{
-        "src/MotionControl.Framework.Wpf/Configuration/AxisMappingConfigurationView.xaml" = "b73db02aa87bec27114ec3b870f5900dce573cc7"
-        "src/MotionControl.Framework.Wpf/Configuration/IoMappingConfigurationView.xaml" = "2cbcb768b8ffc387a92e7d45c8910291a704035b"
-        "src/MotionControl.Framework.Wpf/ManualDebug/ManualAxisControl.xaml" = "e4f1db1f452f30c88122c95a52eee612088c440a"
-        "src/MotionControl.Framework.Wpf/ManualDebug/IoMonitorView.xaml" = "62c6cffc275617a9b2579f00574c2183644e0651"
-        "src/MotionControl.Host.Wpf/MainWindow.xaml" = "43b90ac4b32d5b117ae66b03fe24fddb17f9cc75"
+        "src/UI/MotionControl.Framework.Wpf/Configuration/AxisMappingConfigurationView.xaml" = "b73db02aa87bec27114ec3b870f5900dce573cc7"
+        "src/UI/MotionControl.Framework.Wpf/Configuration/IoMappingConfigurationView.xaml" = "2cbcb768b8ffc387a92e7d45c8910291a704035b"
+        "src/UI/MotionControl.Framework.Wpf/ManualDebug/ManualAxisControl.xaml" = "e4f1db1f452f30c88122c95a52eee612088c440a"
+        "src/UI/MotionControl.Framework.Wpf/ManualDebug/IoMonitorView.xaml" = "62c6cffc275617a9b2579f00574c2183644e0651"
+        "src/Host/MotionControl.Host.Wpf/MainWindow.xaml" = "43b90ac4b32d5b117ae66b03fe24fddb17f9cc75"
     }
     $failures = 0
     foreach ($path in $protected.Keys) {

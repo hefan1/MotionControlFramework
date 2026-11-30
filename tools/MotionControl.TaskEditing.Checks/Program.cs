@@ -31,6 +31,12 @@ namespace MotionControl.TaskEditing.Checks
                 Check("任务库筛选及编辑导航", V14TaskLibrarySearchChecks.Run, ref failures);
                 return failures == 0 ? 0 : 1;
             }
+            if (args.Length == 1 && args[0] == "--device-action-editor")
+            {
+                int failures = 0;
+                Check("具名动作编辑与保存", DeviceActionEditor, ref failures);
+                return failures == 0 ? 0 : 1;
+            }
             int failed = 0;
             Check("草稿完整保存、无效引用保留与运行文件隔离", DraftIsolation, ref failed);
             Check("应用校验、版本递增与外部修改冲突", ApplyAndConflict, ref failed);
@@ -63,6 +69,7 @@ namespace MotionControl.TaskEditing.Checks
             Check("V1.8 部分恢复失败保留标记并可重试", V18TaskApplyPartialRecovery, ref failed);
             Check("V1.8 工作区定义与后端能力准入分开", V18WorkspaceCapabilityPreflight, ref failed);
             Check("V1.8 异常恢复标记路径阻断装载与应用", V18TaskPendingMarkerDirectory, ref failed);
+            Check("具名动作编辑与保存", DeviceActionEditor, ref failed);
             Console.WriteLine("任务编辑内部检查：28 组，失败 " + failed + "。未连接控制器；不代表实际屏幕验证。");
             return failed == 0 ? 0 : 1;
         }
