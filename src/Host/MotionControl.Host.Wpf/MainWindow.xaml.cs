@@ -34,8 +34,8 @@ namespace MotionControl.Host.Wpf
         /// <summary>按导航分区保存左侧子页面的中文资源键。</summary>
         private readonly Dictionary<string, string[]> _pagesBySection = new Dictionary<string, string[]>
         {
-            { "Home", new[] { "运行日志" } },
-            { "MotionControl", new[] { "设备总览", "设备准备", "工位运行", "轴与IO监控", "当前报警", "轴手动", "插补运动", "流程调试", "设备配置", "任务配置", "设备变量", "报警库", "密码登录", "刷卡登录", "权限说明" } },
+            { "Home", new string[0] },
+            { "MotionControl", new[] { "设备总览", "设备准备", "工位运行", "轴与IO监控", "当前报警", "运行日志", "轴手动", "插补运动", "流程调试", "设备配置", "工位配置", "任务库", "设备变量", "报警库", "密码登录", "刷卡登录", "权限说明" } },
             { "Statistics", new[] { "产量统计", "节拍统计", "运行统计" } },
             { "Monitor", new string[0] },
             { "Manual", new[] { "气缸手动", "通讯调试" } },
@@ -81,6 +81,9 @@ namespace MotionControl.Host.Wpf
 
         /// <summary>由 Host 注入当前单机的变量定义、运行值和监控页面。</summary>
         private UserControl _deviceVariablePage;
+
+        /// <summary>由 Host 注入当前设备的只读运行日志页面。</summary>
+        private UserControl _runtimeLogPage;
 
         /// <summary>由 Host 组合根注入的通用轴映射配置页面。</summary>
         private UserControl _axisMappingConfigurationPage;
@@ -187,6 +190,12 @@ namespace MotionControl.Host.Wpf
 
             ClearReturnForNavigation(string.Equals(navigationButton.Tag as string, _currentSectionKey, StringComparison.Ordinal)
                 ? _currentPageResourceKey : null);
+            // 首页图标作为设备总览快捷入口；总览页面只保留在运动控制分区。
+            if (string.Equals(navigationButton.Tag as string, "Home", StringComparison.Ordinal))
+            {
+                NavigateToRelatedPage("设备总览", "MotionControl");
+                return;
+            }
             NavigateToSection(navigationButton.Tag as string);
         }
 
@@ -211,6 +220,7 @@ namespace MotionControl.Host.Wpf
         private void NavigateToRelatedPage(string page, string defaultSection)
         {
             if (page == "流程状态" || page == "任务接入状态") page = "工位运行";
+            if (page == "任务配置") page = "工位配置";
             if (page == "轴监控" || page == "IO监控")
             {
                 if (page == "轴监控") _axisIoMonitorPage.SelectAxis();
@@ -405,6 +415,13 @@ namespace MotionControl.Host.Wpf
             UpdatePageContent();
         }
 
+        /// <summary>接入当前设备的运行日志；导航只显示页面，不触发设备命令。</summary>
+        public void SetRuntimeLogPage(UserControl runtimeLogPage)
+        {
+            _runtimeLogPage = runtimeLogPage;
+            UpdatePageContent();
+        }
+
         /// <summary>由 Host 组合根注入按设备配置存储创建的轴映射页面。</summary>
         public void SetAxisMappingConfigurationPage(UserControl axisMappingConfigurationPage)
         {
@@ -507,11 +524,22 @@ namespace MotionControl.Host.Wpf
             if (TryShowIdentityPage()) return;
             if (TryShowOperationPage()) return;
             if (TryShowEquipmentConfigurationPage()) return;
-            if (_taskConfigurationPage != null && IsCurrentPageInSection("Settings") && _currentPageResourceKey == "任务配置")
+            if (_runtimeLogPage != null && IsCurrentPageInSection("MotionControl")
+                && _currentPageResourceKey == "运行日志")
             {
+                ManualDebugContent.Content = _runtimeLogPage; ManualDebugContent.Visibility = Visibility.Visible;
+                PagePlaceholder.Visibility = Visibility.Collapsed;
+                PageDescription.SetResourceReference(TextBlock.TextProperty, "运行日志页面说明"); return;
+            }
+            if (_taskConfigurationPage != null && IsCurrentPageInSection("Settings")
+                && (_currentPageResourceKey == "工位配置" || _currentPageResourceKey == "任务库"))
+            {
+                if (_taskConfigurationPage is MotionControl.TaskEngine.Wpf.Editing.TaskConfigurationView taskConfiguration)
+                    taskConfiguration.SelectConfigurationArea(_currentPageResourceKey == "任务库");
                 ManualDebugContent.Content = _taskConfigurationPage; ManualDebugContent.Visibility = Visibility.Visible;
                 PagePlaceholder.Visibility = Visibility.Collapsed;
-                PageDescription.SetResourceReference(TextBlock.TextProperty, "任务配置页面说明"); return;
+                PageDescription.SetResourceReference(TextBlock.TextProperty,
+                    _currentPageResourceKey == "任务库" ? "任务库页面说明" : "工位配置页面说明"); return;
             }
             var isAxisIoMonitorPage = _axisIoMonitorPage != null
                 && IsCurrentPageInSection("Monitor")

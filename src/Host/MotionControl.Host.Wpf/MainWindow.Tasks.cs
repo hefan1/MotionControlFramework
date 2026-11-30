@@ -80,7 +80,7 @@ namespace MotionControl.Host.Wpf
         private void PreparationTaskOpened()
         {
             SetOperationReturnTarget(_currentSectionKey, _currentPageResourceKey);
-            NavigateToRelatedPage("任务配置", "Settings");
+            NavigateToRelatedPage("任务库", "MotionControl");
         }
 
         /// <summary>关闭时保留未保存的准备配置并回到原编辑页。</summary>
@@ -139,7 +139,8 @@ namespace MotionControl.Host.Wpf
         /// <summary>从任务目录诊断直接打开需要维护的配置页；仅导航，不连接控制卡或保存配置。</summary>
         internal void ShowConfigurationPage(string page)
         {
-            if (page != "轴映射配置" && page != "IO映射" && page != "任务配置" && page != "设备变量")
+            if (page != "轴映射配置" && page != "IO映射" && page != "任务配置"
+                && page != "工位配置" && page != "任务库" && page != "设备变量")
             {
                 return;
             }

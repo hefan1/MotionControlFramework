@@ -318,6 +318,9 @@ namespace MotionControl.Host.Wpf
             _mainWindow.SetSafetyInterlockConfigurationPage(_safetyInterlockPage);
             _mainWindow.SetAlarmCatalogConfigurationPage(_alarmCatalogPage);
             _mainWindow.SetDeviceVariablePage(_deviceVariablePage);
+            var runtimeLogPage = new Operation.RuntimeLogView();
+            runtimeLogPage.SetMachineDirectory(_configurationStore.GetMachineDirectory(MachineId));
+            _mainWindow.SetRuntimeLogPage(runtimeLogPage);
             _taskMonitorLauncher = new Tasks.TaskMonitorLauncher(_configurationStore, MachineId, _mainWindow, _deviceActions,
                 () => GetEquipmentProjectService().ValidateTaskOnlyProject(),
                 () => _machineRecoveryCoordinator.GetAutomaticStartBlockReason(_machineRuntime));

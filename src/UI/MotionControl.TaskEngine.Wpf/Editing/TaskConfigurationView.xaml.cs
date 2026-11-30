@@ -78,6 +78,8 @@ namespace MotionControl.TaskEngine.Wpf.Editing
         private TaskResourceCatalog _catalog;
         /// <summary>正在编辑的任务视图。</summary>
         private TaskEditorView _editor;
+        /// <summary>侧栏最后选择的工位或任务库页签；任务编辑器返回时仍使用该入口。</summary>
+        private int _requestedConfigurationTabIndex;
         /// <summary>编辑器对应的草稿条目。</summary>
         private TaskWorkspaceTask _editingEntry;
         /// <summary>当前工位对象，表单提交时写回。</summary>
@@ -148,6 +150,15 @@ namespace MotionControl.TaskEngine.Wpf.Editing
         {
             _getCurrentTaskSession = provider;
             RefreshPermission(null, EventArgs.Empty);
+        }
+
+        /// <summary>两个侧栏入口复用同一草稿；任务编辑中只记录返回页签，不丢弃编辑器输入。</summary>
+        public void SelectConfigurationArea(bool taskLibrary)
+        {
+            _requestedConfigurationTabIndex = taskLibrary ? 1 : 0;
+            MainTabs.SelectedIndex = _requestedConfigurationTabIndex;
+            if (_editor == null && !ReferenceEquals(ContentHost.Content, MainTabs))
+                ContentHost.Content = MainTabs;
         }
 
         /// <summary>只翻译界面，稳定对象名称与 ID 保持原值。</summary>
@@ -852,6 +863,8 @@ namespace MotionControl.TaskEngine.Wpf.Editing
         {
             try
             {
+                // 从工位行或任务库进入时保留原页签；侧栏再次选择可覆盖返回位置。
+                _requestedConfigurationTabIndex = MainTabs.SelectedIndex == 0 ? 0 : 1;
                 var catalog = _store.LoadCatalog(_workspace);
                 var editor = new TaskEditorView(entry.Definition, catalog,
                     () => _store.LoadCatalog(_workspace),
@@ -900,7 +913,7 @@ namespace MotionControl.TaskEngine.Wpf.Editing
                 RefreshLibraryRows();
             }
 
-            MainTabs.SelectedIndex = 1;
+            MainTabs.SelectedIndex = _requestedConfigurationTabIndex;
             TasksGrid.SelectedItem = TasksGrid.Items.Cast<TaskLibraryRow>()
                 .FirstOrDefault(row => ReferenceEquals(row.Source, _editingEntry));
             SetStatusText(_dirty ? T("有未保存修改，运行版本未改变") : T("草稿与现有目录已载入"));

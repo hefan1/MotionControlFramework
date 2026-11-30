@@ -798,10 +798,15 @@
     <sys:String x:Key="任务关联定位成功">Item located</sys:String>
     <sys:String x:Key="任务关联定位未找到">Item is not present on this page</sys:String>
     <sys:String x:Key="任务配置">Task configuration</sys:String>
+    <sys:String x:Key="工位配置">Station configuration</sys:String>
+    <sys:String x:Key="任务库">Task library</sys:String>
     <sys:String x:Key="设备配置">Equipment configuration</sys:String>
     <sys:String x:Key="设备工程">Equipment project</sys:String>
     <sys:String x:Key="设备工程页面说明">Create or open an equipment project, and configure its controller and resources.</sys:String>
     <sys:String x:Key="任务配置页面说明">Edit station assignment, task library and step drafts. Saving or applying configuration does not start the equipment.</sys:String>
+    <sys:String x:Key="工位配置页面说明">Assign station tasks and run modes. Changes remain in the same equipment draft.</sys:String>
+    <sys:String x:Key="任务库页面说明">Edit task and step drafts. Unsaved input remains when you return to station configuration.</sys:String>
+    <sys:String x:Key="运行日志页面说明">View recorded machine state and alarm events for the current equipment.</sys:String>
     <sys:String x:Key="报警库">Alarm catalog</sys:String>
     <sys:String x:Key="报警库页面说明">Maintain alarm codes, stop behavior and operator guidance. Runtime and task alarms use this catalog.</sys:String>
     <sys:String x:Key="报警库新增停机">Add stop alarm</sys:String>

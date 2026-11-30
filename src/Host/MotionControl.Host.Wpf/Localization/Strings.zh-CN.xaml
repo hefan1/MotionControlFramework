@@ -808,10 +808,15 @@
     <sys:String x:Key="任务关联定位成功">已定位到对应项目</sys:String>
     <sys:String x:Key="任务关联定位未找到">当前页面未找到该项目</sys:String>
     <sys:String x:Key="任务配置">任务配置</sys:String>
+    <sys:String x:Key="工位配置">工位配置</sys:String>
+    <sys:String x:Key="任务库">任务库</sys:String>
     <sys:String x:Key="设备配置">设备配置</sys:String>
     <sys:String x:Key="设备工程">设备工程</sys:String>
     <sys:String x:Key="设备工程页面说明">创建或打开设备工程，配置控制器与设备资源。</sys:String>
     <sys:String x:Key="任务配置页面说明">编辑工位安排、任务库与步骤草稿。保存和应用配置不会自动启动设备。</sys:String>
+    <sys:String x:Key="工位配置页面说明">安排工位、执行任务及运行方式。修改留在同一设备草稿中。</sys:String>
+    <sys:String x:Key="任务库页面说明">维护任务与步骤草稿。返回工位配置时保留未保存的输入。</sys:String>
+    <sys:String x:Key="运行日志页面说明">查看当前设备已记录的运行状态和报警事件。</sys:String>
     <sys:String x:Key="报警库">报警库</sys:String>
     <sys:String x:Key="报警库页面说明">维护报警代码、停机类别和现场指导。Runtime 报警和任务节点报警共用此目录。</sys:String>
     <sys:String x:Key="报警库新增停机">新增停机报警</sys:String>
