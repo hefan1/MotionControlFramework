@@ -28,10 +28,15 @@ namespace MotionControl.Host.Wpf
         private bool _identitySnapshotReady;
         private bool _identityBusy;
         private bool _identityUsersExpanded;
+        private bool _identityCreateUserExpanded;
+        private string _identitySelectedLoginName;
+        private string _identityManagedUserId;
+        private bool _identityMessageIsError;
         private string _identityMessage = "";
         /// <summary>后台读取的账号保存警告；保存成功与后续清理失败分别呈现。</summary>
         private string _identityPersistenceWarning = "";
         private TextBlock _identityProgress;
+        private Border _identityProgressPanel;
         private int _identityRefreshVersion;
 
         /// <summary>初始化本机身份服务，账号损坏时保持未登录并提示。</summary>
@@ -103,9 +108,12 @@ namespace MotionControl.Host.Wpf
             var content = new StackPanel { Margin = new Thickness(0, 0, 0, 16) };
             content.Resources.MergedDictionaries.Add(new ResourceDictionary
             { Source = new Uri("/MotionControl.Framework.Wpf;component/Styles/PrototypeStyles.xaml", UriKind.Relative) });
-            _identityProgress = new TextBlock { Text = _identityBusy ? "身份操作处理中，请稍候。" : IdentityNotice(),
-                Margin = new Thickness(0, 0, 0, 8), Foreground = Brushes.SteelBlue, TextWrapping = TextWrapping.Wrap };
-            content.Children.Add(_identityProgress);
+            _identityProgress = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12 };
+            _identityProgressPanel = new Border { CornerRadius = new CornerRadius(4), BorderThickness = new Thickness(1),
+                Padding = new Thickness(12, 10, 12, 10), Margin = new Thickness(0, 0, 0, 12), Child = _identityProgress };
+            ShowIdentityProgress(_identityBusy ? "身份操作处理中，请稍候。" : IdentityNotice(),
+                _identityMessageIsError || !string.IsNullOrWhiteSpace(_identityPersistenceWarning));
+            content.Children.Add(_identityProgressPanel);
             if (IdentityService == null) content.Children.Add(Card("身份服务不可用", new TextBlock { Text = _identityError ?? "未初始化", TextWrapping = TextWrapping.Wrap }));
             else if (!_identitySnapshotReady) content.Children.Add(Card("身份信息", new TextBlock { Text = _identityError ?? "正在读取身份信息，请稍候。" }));
             else if (_currentPageResourceKey == "密码登录") BuildPasswordPage(content);
@@ -164,7 +172,7 @@ namespace MotionControl.Host.Wpf
         /// <summary>先在界面线程快照输入，再在后台执行身份操作，重复提交直接提示。</summary>
         private async Task RunIdentityActionAsync(string title, Func<Action> prepare, IdentityPermission? required = null)
         {
-            if (_identityBusy) { if (_identityProgress != null) _identityProgress.Text = "身份操作处理中，请勿重复提交。"; return; }
+            if (_identityBusy) { ShowIdentityProgress("身份操作处理中，请勿重复提交。", false); return; }
             Action action;
             long? version = _identitySession?.Version;
             try
@@ -172,9 +180,15 @@ namespace MotionControl.Host.Wpf
                 if (required.HasValue && !version.HasValue) throw new InvalidOperationException("请先登录。");
                 action = prepare();
             }
-            catch (Exception error) { MessageBox.Show(error.Message, title, MessageBoxButton.OK, MessageBoxImage.Warning); return; }
+            catch (Exception error)
+            {
+                _identityMessage = IdentityFailure(title, error);
+                _identityMessageIsError = true;
+                ShowIdentityProgress(_identityMessage, true);
+                return;
+            }
             _identityBusy = true;
-            if (_identityProgress != null) _identityProgress.Text = "身份操作处理中，请稍候。";
+            ShowIdentityProgress("身份操作处理中，请稍候。", false);
             try
             {
                 await Task.Run(() =>
@@ -184,10 +198,27 @@ namespace MotionControl.Host.Wpf
                     action();
                 });
                 _identityMessage = title + "完成。";
-                if (_identityProgress != null) _identityProgress.Text = _identityMessage;
+                _identityMessageIsError = false;
+                ShowIdentityProgress(_identityMessage, false);
             }
-            catch (Exception error) { _identityMessage = IdentityFailure(title, error); if (_identityProgress != null) _identityProgress.Text = _identityMessage; }
+            catch (Exception error)
+            {
+                _identityMessage = IdentityFailure(title, error);
+                _identityMessageIsError = true;
+                ShowIdentityProgress(_identityMessage, true);
+            }
             finally { _identityBusy = false; await RefreshIdentitySnapshotAsync(); }
+        }
+
+        /// <summary>在页面顶部显示身份操作的成功、失败和处理中反馈。</summary>
+        private void ShowIdentityProgress(string message, bool error)
+        {
+            if (_identityProgress == null || _identityProgressPanel == null) return;
+            _identityProgress.Text = message ?? "";
+            _identityProgressPanel.Visibility = string.IsNullOrWhiteSpace(message) ? Visibility.Collapsed : Visibility.Visible;
+            _identityProgressPanel.Background = new SolidColorBrush(error ? Color.FromRgb(255, 245, 243) : Color.FromRgb(243, 247, 251));
+            _identityProgressPanel.BorderBrush = new SolidColorBrush(error ? Color.FromRgb(225, 180, 173) : Color.FromRgb(214, 227, 240));
+            _identityProgress.Foreground = new SolidColorBrush(error ? Color.FromRgb(168, 63, 52) : Color.FromRgb(54, 90, 122));
         }
 
         /// <summary>将当前操作结果与持久化警告分别显示，避免把保存成功误报为失败。</summary>
@@ -234,21 +265,22 @@ namespace MotionControl.Host.Wpf
         {
             var columns = new Grid();
             columns.ColumnDefinitions.Add(new ColumnDefinition());
+            columns.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(12) });
             columns.ColumnDefinitions.Add(new ColumnDefinition());
-            var login = new StackPanel { Margin = new Thickness(0, 0, 8, 0) };
+            var login = new StackPanel();
             var session = _identitySession;
             login.Children.Add(IdentityStatus("当前用户：" + (session == null ? "未登录" : session.Name + " · " + RoleName(session.Role))));
-            var name = CreateTextInput(); var password = PasswordInput();
             if (!_identityInitialized)
             {
+                var name = CreateTextInput(); var password = PasswordInput();
                 if (session != null && session.IsLocalAdministrator)
                     login.Children.Add(new TextBlock { Text = "当前已具有管理员权限。仅在需要正式人员账号时创建下方账号。",
                         TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 10) });
-                var confirm = PasswordInput(); var recovery = PasswordInput(); var recoveryConfirm = PasswordInput();
-                Field(login, "管理员用户名", name); Field(login, "管理员密码", password); Field(login, "确认管理员密码", confirm);
+                var setupConfirm = PasswordInput(); var recovery = PasswordInput(); var recoveryConfirm = PasswordInput();
+                Field(login, "管理员用户名", name); Field(login, "管理员密码", password); Field(login, "确认管理员密码", setupConfirm);
                 Field(login, "恢复码", recovery); Field(login, "确认恢复码", recoveryConfirm);
                 login.Children.Add(ActionButton("创建管理员", () => {
-                    var n = name.Text; var p = password.Password; var c = confirm.Password; var r = recovery.Password; var rc = recoveryConfirm.Password;
+                    var n = name.Text; var p = password.Password; var c = setupConfirm.Password; var r = recovery.Password; var rc = recoveryConfirm.Password;
                     if (p != c || r != rc) throw new InvalidOperationException("两次输入不一致。");
                     return () => IdentityService.Setup(n, p, r);
                 }, true));
@@ -257,79 +289,189 @@ namespace MotionControl.Host.Wpf
             }
             else
             {
+                var accounts = _identityUsers.Where(user => user.Enabled).ToList();
+                var name = new ComboBox { MinHeight = 34, HorizontalAlignment = HorizontalAlignment.Stretch };
+                foreach (var account in accounts)
+                    name.Items.Add(new ComboBoxItem { Content = account.Name, Tag = account.Name });
+                var selectedName = _identitySelectedLoginName;
+                if (!accounts.Any(user => user.Name == selectedName))
+                    selectedName = accounts.Any(user => user.Name == session?.Name) ? session.Name : accounts.FirstOrDefault()?.Name;
+                for (int index = 0; index < name.Items.Count; index++)
+                    if ((string)((ComboBoxItem)name.Items[index]).Tag == selectedName) { name.SelectedIndex = index; break; }
+                name.SelectionChanged += (sender, args) =>
+                    _identitySelectedLoginName = (name.SelectedItem as ComboBoxItem)?.Tag as string;
+                var password = PasswordInput();
                 Field(login, "用户名", name); Field(login, "密码", password);
+                if (accounts.Count == 0)
+                    login.Children.Add(new TextBlock { Text = "没有可用账号，请由管理员核查账号库。", TextWrapping = TextWrapping.Wrap });
                 var actions = new StackPanel { Orientation = Orientation.Horizontal };
-                actions.Children.Add(ActionButton("登录", () => { var n = name.Text; var p = password.Password; return () => IdentityService.Login(n, p); }, true));
-                if (session != null)
-                    actions.Children.Add(ActionButton("退出登录", () => { var v = _identitySession.Version; return () => IdentityService.Logout(v); }, required: IdentityPermission.View));
+                var loginButton = ActionButton("登录", () => {
+                    var n = (name.SelectedItem as ComboBoxItem)?.Tag as string;
+                    if (string.IsNullOrWhiteSpace(n)) throw new InvalidOperationException("请选择用户名。");
+                    var p = password.Password;
+                    if (string.IsNullOrEmpty(p)) throw new InvalidOperationException("请输入密码。");
+                    return () => IdentityService.Login(n, p);
+                }, true);
+                loginButton.MinWidth = 96;
+                actions.Children.Add(loginButton);
+                var logoutButton = ActionButton("退出登录", () => {
+                    var current = _identitySession;
+                    if (current == null) throw new InvalidOperationException("当前未登录。");
+                    return () => IdentityService.Logout(current.Version);
+                });
+                logoutButton.MinWidth = 96;
+                actions.Children.Add(logoutButton);
                 login.Children.Add(actions);
+            }
+            var loginCard = Card("用户权限", login); Grid.SetColumn(loginCard, 0); columns.Children.Add(loginCard);
+            var change = new StackPanel();
+            change.Children.Add(IdentityStatus("修改账号：" + (session == null ? "未登录" : session.Name + " · " + RoleName(session.Role))));
+            if (session == null)
+                change.Children.Add(new TextBlock { Text = "请先登录需要修改密码的账号。", FontSize = 12,
+                    Foreground = new SolidColorBrush(Color.FromRgb(106, 128, 150)), Margin = new Thickness(0, 0, 0, 4) });
+            else if (session.IsLocalAdministrator)
+                change.Children.Add(new TextBlock { Text = "本机调试管理员没有密码。需要修改密码时，请登录正式账号。",
+                    TextWrapping = TextWrapping.Wrap, FontSize = 12,
+                    Foreground = new SolidColorBrush(Color.FromRgb(106, 128, 150)), Margin = new Thickness(0, 0, 0, 4) });
+            var old = PasswordInput(); var next = PasswordInput(); var confirm = PasswordInput();
+            Field(change, "当前密码", old); Field(change, "新密码", next); Field(change, "确认新密码", confirm);
+            change.Children.Add(ActionButton("确认修改", () => {
+                var current = _identitySession;
+                if (current == null) throw new InvalidOperationException("请先登录需要修改密码的账号。");
+                if (current.IsLocalAdministrator) throw new InvalidOperationException("本机调试管理员没有密码，请先登录正式账号。");
+                var o = old.Password; var n = next.Password; var c = confirm.Password;
+                if (string.IsNullOrEmpty(o) || string.IsNullOrEmpty(n) || string.IsNullOrEmpty(c))
+                    throw new InvalidOperationException("请填写当前密码、新密码和确认新密码。");
+                if (n != c) throw new InvalidOperationException("两次输入的新密码不一致。");
+                return () => IdentityService.ChangePassword(o, n, current.Version);
+            }, true, IdentityPermission.View));
+            var changeCard = Card("密码修改", change); Grid.SetColumn(changeCard, 2); columns.Children.Add(changeCard);
+            bool stacked = false;
+            columns.SizeChanged += (sender, args) =>
+            {
+                bool shouldStack = args.NewSize.Width < 900;
+                if (shouldStack == stacked) return;
+                stacked = shouldStack;
+                columns.RowDefinitions.Clear(); columns.ColumnDefinitions.Clear();
+                if (stacked)
+                {
+                    columns.ColumnDefinitions.Add(new ColumnDefinition());
+                    columns.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                    columns.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                    Grid.SetRow(changeCard, 1); Grid.SetColumn(changeCard, 0);
+                }
+                else
+                {
+                    columns.ColumnDefinitions.Add(new ColumnDefinition());
+                    columns.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(12) });
+                    columns.ColumnDefinitions.Add(new ColumnDefinition());
+                    Grid.SetRow(changeCard, 0); Grid.SetColumn(changeCard, 2);
+                }
+            };
+            root.Children.Add(columns);
+            if (_identityInitialized && session == null)
+            {
                 var recoveryPanel = new StackPanel(); var recoverName = CreateTextInput(); var recovery = PasswordInput(); var newPassword = PasswordInput();
                 Field(recoveryPanel, "用户名", recoverName); Field(recoveryPanel, "恢复码", recovery); Field(recoveryPanel, "新密码", newPassword);
                 recoveryPanel.Children.Add(ActionButton("恢复密码", () => { var n = recoverName.Text; var r = recovery.Password; var p = newPassword.Password; return () => IdentityService.Recover(n, r, p); }));
-                login.Children.Add(new Expander { Header = "忘记密码", Content = recoveryPanel, Margin = new Thickness(0, 12, 0, 0) });
+                root.Children.Add(new Expander { Header = "忘记密码", Content = Card("密码恢复", recoveryPanel), Margin = new Thickness(0, 0, 0, 12) });
             }
-            var loginCard = Card("用户登录", login); loginCard.Margin = new Thickness(0, 0, 6, 12); Grid.SetColumn(loginCard, 0); columns.Children.Add(loginCard);
-            var change = new StackPanel { Margin = new Thickness(8, 0, 0, 0) };
-            if (session == null) change.Children.Add(new TextBlock { Text = "登录后可修改当前账号密码。" });
-            else if (session.IsLocalAdministrator)
-                change.Children.Add(new TextBlock { Text = "本机调试管理员没有密码。需要修改密码时，请登录正式账号。", TextWrapping = TextWrapping.Wrap });
-            else
-            {
-                var old = PasswordInput(); var next = PasswordInput(); var confirm = PasswordInput();
-                Field(change, "当前密码", old); Field(change, "新密码", next); Field(change, "确认新密码", confirm);
-                change.Children.Add(ActionButton("确认修改密码", () => { var o = old.Password; var n = next.Password; var c = confirm.Password; var v = _identitySession.Version; if (n != c) throw new InvalidOperationException("两次输入的新密码不一致。"); return () => IdentityService.ChangePassword(o, n, v); }, true, IdentityPermission.View));
-            }
-            var changeCard = Card("密码修改", change); changeCard.Margin = new Thickness(6, 0, 0, 12); Grid.SetColumn(changeCard, 1); columns.Children.Add(changeCard);
-            root.Children.Add(columns);
             if (session != null && _identityInitialized && IdentityService.CanRole(session.Role, IdentityPermission.ManageUsers)) BuildUserManagement(root);
         }
 
-        /// <summary>管理员创建、禁用、改角色及绑定卡片。</summary>
+        /// <summary>管理员先选择账号，再维护角色、状态、卡片和密码。</summary>
         private void BuildUserManagement(Panel root)
         {
             var body = new StackPanel();
-            body.Children.Add(new TextBlock { Text = "管理员维护个人账号与读卡绑定。", Margin = new Thickness(0, 0, 0, 12) });
-            var table = new Grid { MinWidth = 850 };
-            foreach (double width in new[] { 1.0, 1.4, 0.7, 0.8, 3.2 }) table.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(width, GridUnitType.Star) });
-            table.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            body.Children.Add(new TextBlock { Text = "选择账号进行管理，或新增个人账号。", FontSize = 12,
+                Foreground = new SolidColorBrush(Color.FromRgb(106, 128, 150)) });
+            var table = new StackPanel { MinWidth = 650 };
             string[] headers = { "用户名", "角色", "状态", "卡", "操作" };
-            for (int col = 0; col < headers.Length; col++)
+            var header = new Grid { Background = new SolidColorBrush(Color.FromRgb(234, 241, 248)) };
+            foreach (double width in new[] { 1.6, 1.0, 0.8, 0.8, 0.9 })
+                header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(width, GridUnitType.Star) });
+            for (int column = 0; column < headers.Length; column++)
             {
-                var header = new Border { Background = new SolidColorBrush(Color.FromRgb(234, 241, 248)), Padding = new Thickness(9), Child = new TextBlock { Text = headers[col], FontSize = 12 } };
-                Grid.SetColumn(header, col); table.Children.Add(header);
+                var label = new TextBlock { Text = headers[column], FontSize = 12,
+                    Foreground = new SolidColorBrush(Color.FromRgb(81, 107, 133)), Margin = new Thickness(9) };
+                Grid.SetColumn(label, column); header.Children.Add(label);
             }
-            int row = 0;
+            table.Children.Add(header);
             foreach (var user in _identityUsers)
             {
-                row++; table.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-                var nameCell = new TextBlock { Text = user.Name, Margin = new Thickness(9), TextWrapping = TextWrapping.Wrap };
-                Grid.SetRow(nameCell, row); table.Children.Add(nameCell);
-                var roleBox = CreateRoleSelector(user.Role);
-                var roleCell = new StackPanel();
-                roleCell.Children.Add(roleBox);
-                roleCell.Children.Add(ActionButton("保存角色", () => { var r = (IdentityRole)((ComboBoxItem)roleBox.SelectedItem).Tag; var v = _identitySession.Version; return () => IdentityService.SetRole(user.Id, r, v); }, required: IdentityPermission.ManageUsers));
-                Grid.SetRow(roleCell, row); Grid.SetColumn(roleCell, 1); table.Children.Add(roleCell);
-                var state = new TextBlock { Text = user.Enabled ? "启用" : "停用", Margin = new Thickness(9) }; Grid.SetRow(state, row); Grid.SetColumn(state, 2); table.Children.Add(state);
-                var cardState = new TextBlock { Text = user.HasCard ? "已绑定" : "未绑定", Margin = new Thickness(9) }; Grid.SetRow(cardState, row); Grid.SetColumn(cardState, 3); table.Children.Add(cardState);
-                var operations = new StackPanel();
-                var top = new WrapPanel();
-                top.Children.Add(ActionButton(user.Enabled ? "停用" : "启用", () => { var v = _identitySession.Version; return () => IdentityService.SetEnabled(user.Id, !user.Enabled, v); }, required: IdentityPermission.ManageUsers));
-                top.Children.Add(ActionButton("解绑卡", () => { var v = _identitySession.Version; return () => IdentityService.UnbindCard(user.Id, v); }, required: IdentityPermission.ManageUsers));
-                operations.Children.Add(top);
-                var cardInput = PasswordInput(); cardInput.Width = 140;
-                var bind = new WrapPanel(); bind.Children.Add(cardInput);
-                bind.Children.Add(ActionButton("绑定卡", () => { var c = cardInput.Password; var v = _identitySession.Version; return () => IdentityService.BindCard(user.Id, c, v); }, required: IdentityPermission.ManageUsers)); operations.Children.Add(bind);
-                var resetInput = PasswordInput(); resetInput.Width = 140;
-                var reset = new WrapPanel(); reset.Children.Add(resetInput);
-                reset.Children.Add(ActionButton("重设密码", () => { var p = resetInput.Password; var v = _identitySession.Version; return () => IdentityService.ResetPassword(user.Id, p, v); }, required: IdentityPermission.ManageUsers)); operations.Children.Add(reset);
-                Grid.SetRow(operations, row); Grid.SetColumn(operations, 4); table.Children.Add(operations);
+                var selected = user.Id == _identityManagedUserId;
+                var row = new Grid { Background = new SolidColorBrush(selected ? Color.FromRgb(231, 242, 255) : Colors.White) };
+                foreach (double width in new[] { 1.6, 1.0, 0.8, 0.8, 0.9 })
+                    row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(width, GridUnitType.Star) });
+                string[] values = { user.Name, RoleName(user.Role), user.Enabled ? "启用" : "停用", user.HasCard ? "已绑定" : "未绑定" };
+                for (int column = 0; column < values.Length; column++)
+                {
+                    var value = new TextBlock { Text = values[column], Margin = new Thickness(9), VerticalAlignment = VerticalAlignment.Center };
+                    Grid.SetColumn(value, column); row.Children.Add(value);
+                }
+                var select = new Button { Content = selected ? "已选择" : "管理", MinHeight = 29, Padding = new Thickness(10, 3, 10, 3),
+                    Margin = new Thickness(4), HorizontalAlignment = HorizontalAlignment.Left };
+                select.Click += (sender, args) => { _identityManagedUserId = user.Id; _identityUsersExpanded = true; UpdatePageContent(); };
+                Grid.SetColumn(select, 4); row.Children.Add(select);
+                table.Children.Add(new Border { BorderBrush = new SolidColorBrush(Color.FromRgb(225, 234, 243)),
+                    BorderThickness = new Thickness(0, 0, 0, 1), Child = row });
             }
-            body.Children.Add(new ScrollViewer { Content = table, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled });
-            body.Children.Add(new TextBlock { Text = "新增账号", FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 20, 0, 0) });
+            body.Children.Add(new Border { BorderBrush = new SolidColorBrush(Color.FromRgb(220, 230, 240)),
+                BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4), Margin = new Thickness(0, 12, 0, 0),
+                Child = new ScrollViewer { Content = table, MaxHeight = 300, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+                    VerticalScrollBarVisibility = ScrollBarVisibility.Auto } });
+            var selectedUser = _identityUsers.FirstOrDefault(user => user.Id == _identityManagedUserId);
+            if (selectedUser == null)
+                body.Children.Add(new TextBlock { Text = "选择一个账号，查看角色、刷卡和密码操作。", Margin = new Thickness(0, 12, 0, 0),
+                    Foreground = new SolidColorBrush(Color.FromRgb(106, 128, 150)), FontSize = 12 });
+            else
+            {
+                var detail = new StackPanel();
+                detail.Children.Add(new TextBlock { Text = "管理账号：" + selectedUser.Name, FontWeight = FontWeights.SemiBold, FontSize = 13 });
+                detail.Children.Add(new TextBlock { Text = RoleName(selectedUser.Role) + " · " + (selectedUser.Enabled ? "已启用" : "已停用") +
+                    " · " + (selectedUser.HasCard ? "卡已绑定" : "卡未绑定"), Margin = new Thickness(0, 4, 0, 0), FontSize = 12 });
+                detail.Children.Add(new TextBlock { Text = "切换账号不会保存尚未提交的内容。", Margin = new Thickness(0, 4, 0, 12),
+                    Foreground = new SolidColorBrush(Color.FromRgb(106, 128, 150)), FontSize = 12 });
+                var actions = new Grid();
+                for (int column = 0; column < 3; column++) actions.ColumnDefinitions.Add(new ColumnDefinition());
+                var rolePanel = new StackPanel { Margin = new Thickness(0, 0, 10, 0) };
+                rolePanel.Children.Add(new TextBlock { Text = "角色与状态", FontWeight = FontWeights.SemiBold });
+                var roleBox = CreateRoleSelector(selectedUser.Role);
+                Field(rolePanel, "角色", roleBox);
+                rolePanel.Children.Add(ActionButton("保存角色", () => { var r = (IdentityRole)((ComboBoxItem)roleBox.SelectedItem).Tag; var v = _identitySession.Version; return () => IdentityService.SetRole(selectedUser.Id, r, v); }, required: IdentityPermission.ManageUsers));
+                rolePanel.Children.Add(ActionButton(selectedUser.Enabled ? "停用账号" : "启用账号", () => { var v = _identitySession.Version; return () => IdentityService.SetEnabled(selectedUser.Id, !selectedUser.Enabled, v); }, required: IdentityPermission.ManageUsers));
+                actions.Children.Add(rolePanel);
+                var card = new StackPanel { Margin = new Thickness(5, 0, 5, 0) };
+                card.Children.Add(new TextBlock { Text = "刷卡", FontWeight = FontWeights.SemiBold });
+                var cardInput = PasswordInput();
+                Field(card, "刷入卡号", cardInput);
+                card.Children.Add(ActionButton(selectedUser.HasCard ? "更换卡" : "绑定卡", () => { var c = cardInput.Password; var v = _identitySession.Version; return () => IdentityService.BindCard(selectedUser.Id, c, v); }, required: IdentityPermission.ManageUsers));
+                if (selectedUser.HasCard)
+                    card.Children.Add(ActionButton("解绑卡", () => { var v = _identitySession.Version; return () => IdentityService.UnbindCard(selectedUser.Id, v); }, required: IdentityPermission.ManageUsers));
+                Grid.SetColumn(card, 1); actions.Children.Add(card);
+                var resetPasswordPanel = new StackPanel { Margin = new Thickness(10, 0, 0, 0) };
+                resetPasswordPanel.Children.Add(new TextBlock { Text = "重设密码", FontWeight = FontWeights.SemiBold });
+                var resetInput = PasswordInput();
+                Field(resetPasswordPanel, "账号新密码", resetInput);
+                resetPasswordPanel.Children.Add(ActionButton("重设密码", () => { var p = resetInput.Password; var v = _identitySession.Version; return () => IdentityService.ResetPassword(selectedUser.Id, p, v); }, required: IdentityPermission.ManageUsers));
+                Grid.SetColumn(resetPasswordPanel, 2); actions.Children.Add(resetPasswordPanel);
+                detail.Children.Add(actions);
+                body.Children.Add(new Border { Background = new SolidColorBrush(Color.FromRgb(248, 251, 254)),
+                    BorderBrush = new SolidColorBrush(Color.FromRgb(214, 227, 240)), BorderThickness = new Thickness(1),
+                    CornerRadius = new CornerRadius(4), Padding = new Thickness(14), Margin = new Thickness(0, 12, 0, 0), Child = detail });
+            }
+            var createBody = new StackPanel();
             var name = CreateTextInput(); var password = PasswordInput(); var role = CreateRoleSelector(IdentityRole.Technician);
-            Field(body, "用户名", name); Field(body, "初始密码", password); Field(body, "角色", role);
-            body.Children.Add(ActionButton("创建账号", () => { var n = name.Text; var p = password.Password; var r = (IdentityRole)((ComboBoxItem)role.SelectedItem).Tag; var v = _identitySession.Version; return () => IdentityService.CreateUser(n, p, r, v); }, true, IdentityPermission.ManageUsers));
-            var expander = new Expander { Header = "账号管理", Content = Card("账号管理", body), Margin = new Thickness(0, 4, 0, 0), IsExpanded = _identityUsersExpanded };
+            Field(createBody, "用户名", name); Field(createBody, "初始密码", password); Field(createBody, "角色", role);
+            createBody.Children.Add(ActionButton("创建账号", () => { var n = name.Text; var p = password.Password; var r = (IdentityRole)((ComboBoxItem)role.SelectedItem).Tag; var v = _identitySession.Version; return () => IdentityService.CreateUser(n, p, r, v); }, true, IdentityPermission.ManageUsers));
+            var create = new Expander { Header = "＋ 新增账号", Content = createBody, Margin = new Thickness(0, 12, 0, 0),
+                IsExpanded = _identityCreateUserExpanded };
+            create.Expanded += (sender, args) => _identityCreateUserExpanded = true;
+            create.Collapsed += (sender, args) => _identityCreateUserExpanded = false;
+            body.Children.Add(create);
+            var expander = new Expander { Header = "账号管理", Content = new Border { Padding = new Thickness(8), Child = body },
+                Background = Brushes.White, BorderBrush = new SolidColorBrush(Color.FromRgb(211, 223, 236)),
+                BorderThickness = new Thickness(1), Margin = new Thickness(0, 0, 0, 12), IsExpanded = _identityUsersExpanded };
             expander.Expanded += (sender, e) => _identityUsersExpanded = true;
             expander.Collapsed += (sender, e) => _identityUsersExpanded = false;
             root.Children.Add(expander);
