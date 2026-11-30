@@ -23,7 +23,7 @@ $failures = [System.Collections.Generic.List[string]]::new()
 $resultRows = [System.Collections.Generic.List[string]]::new()
 dotnet --info
 Write-Host "[开始] 正式 Host 构建"
-dotnet build src/MotionControl.Host.Wpf/MotionControl.Host.Wpf.csproj -c $Configuration --nologo
+dotnet build src/MotionControl.Host.Wpf/MotionControl.Host.Wpf.csproj -c $Configuration -p:MotionControlIncludeOfflineSupport=false --nologo
 if ($LASTEXITCODE -ne 0) {
     $failures.Add("正式 Host 构建失败（退出码 $LASTEXITCODE）")
     $resultRows.Add("| 正式 Host | 失败 | 不适用 |")
@@ -61,7 +61,7 @@ foreach ($projectName in $checkProjects) {
     $projectFile = Join-Path (Join-Path $PSScriptRoot $projectName) "$projectName.csproj"
     $outputDirectory = Join-Path $OutputRoot $projectName
     Write-Host "[$projectNumber/$($checkProjects.Count)] [开始构建] $projectName"
-    dotnet build $projectFile -c $Configuration -o $outputDirectory --nologo
+    dotnet build $projectFile -c $Configuration -o $outputDirectory -p:MotionControlIncludeOfflineSupport=true --nologo
     if ($LASTEXITCODE -ne 0) {
         $failures.Add("$projectName 构建失败（退出码 $LASTEXITCODE）")
         $resultRows.Add("| $projectName | 失败 | 未运行 |")

@@ -8,7 +8,7 @@
     <Compile Include="$(MotionControlProductionRoot)\src\MotionControl.Host.Wpf\HostEquipmentSelection.cs" Link="HostEquipmentSelection.cs" />
     <Compile Include="$(MotionControlProductionRoot)\src\MotionControl.Host.Wpf\ConfiguredTaskEquipmentDefinition.cs" Link="ConfiguredTaskEquipmentDefinition.cs" />
     <ProjectReference Include="$(MotionControlProductionRoot)\src\MotionControl.EquipmentProjects\MotionControl.EquipmentProjects.csproj" />
-    <ProjectReference Include="$(MotionControlProductionRoot)\src\MotionControl.Equipment.Demo\MotionControl.Equipment.Demo.csproj" />
+    <ProjectReference Include="..\OfflineSupport\Equipment.Demo\MotionControl.Equipment.Demo.csproj" Condition="'$(MotionControlIncludeOfflineSupport)' != 'false'" />
     <ProjectReference Include="$(MotionControlProductionRoot)\src\MotionControl.Framework.Runtime\MotionControl.Framework.Runtime.csproj" />
   </ItemGroup>
 </Project>

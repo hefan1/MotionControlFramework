@@ -37,7 +37,7 @@ namespace MotionControl.OperatorPages.Checks
             var config = new TaskMachineConfiguration { MachineId = "NodeSummary", Name = "节点检查",
                 Stations = new List<StationTaskConfiguration> { new StationTaskConfiguration {
                     StationId = "station", Name = "工位", TaskId = "Main", Enabled = true, Mode = StationTaskMode.Once } } };
-            var session = new TaskMonitorSession(config, new[] { main, Child("Left"), Child("Right") }, device, "内存检查", false);
+            var session = new TaskMonitorSession(config, new[] { main, Child("Left"), Child("Right") }, device, "内存检查", false, null);
             try
             {
                 var view = new TaskMonitorView(session);

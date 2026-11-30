@@ -4,13 +4,12 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$repo = if ($env:MOTIONCONTROL_FRAMEWORK_ROOT) { [IO.Path]::GetFullPath($env:MOTIONCONTROL_FRAMEWORK_ROOT) } else { [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\..\MotionControlFramework')) }
 $root = (Resolve-Path -LiteralPath $ConfigurationRoot).Path
 $defaultRoot = [IO.Path]::GetFullPath((Join-Path $env:LOCALAPPDATA 'MotionControlFramework\Configurations'))
 if ([string]::Equals([IO.Path]::GetFullPath($root), $defaultRoot, [StringComparison]::OrdinalIgnoreCase)) { throw '此脚本只接受隔离测试配置，不接管默认设备。' }
 $machine = Join-Path $root 'Machine01'
 $controllerExe = Join-Path $PSScriptRoot 'bin\Release\net48\MotionControl.VirtualController.exe'
-$hostExe = Join-Path $repo 'src\MotionControl.Host.Wpf\bin\Release\net48\MotionControl.Host.Wpf.exe'
+$hostExe = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\artifacts\build\bin\MotionControl.Host.Wpf\Release\net48\MotionControl.Host.Wpf.exe'))
 if (-not (Test-Path -LiteralPath $machine -PathType Container)) { throw '配置根目录缺少 Machine01。' }
 foreach ($file in @($controllerExe, $hostExe)) { if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { throw "请先构建 Release 程序：$file" } }
 if (@(Get-Process -Name 'MotionControl.Host.Wpf' -ErrorAction SilentlyContinue).Count -gt 0) { throw '正式上位机正在运行；不会启动第二个窗口或接管控制器。' }
@@ -171,7 +170,7 @@ try {
     if ($LaunchHost) {
         if (@(Get-Process -Name 'MotionControl.Host.Wpf' -ErrorAction SilentlyContinue).Count -gt 0) { throw '准备后检测到上位机，不能再启动。' }
         $hostProcess = Start-Process -FilePath $hostExe -ArgumentList @('--simulation-config-root', ('"' + $root + '"')) -WorkingDirectory (Split-Path -Parent $hostExe) -PassThru
-        Write-Host "已启动正式上位机 PID $($hostProcess.Id)；请核对设备状态。"
+        Write-Host "已启动验证构建的上位机 PID $($hostProcess.Id)；请核对设备状态。"
     }
 }
 catch {

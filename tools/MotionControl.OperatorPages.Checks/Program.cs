@@ -33,6 +33,12 @@ namespace MotionControl.OperatorPages.Checks
         [STAThread]
         private static int Main(string[] args)
         {
+            if (args.Length == 1 && args[0] == "--session-projection")
+            {
+                int projectionFailures = 0;
+                Check("V1.4 会话投影来源及失败隔离", V14SessionProjectionChecks.Run, ref projectionFailures);
+                return projectionFailures == 0 ? 0 : 1;
+            }
             var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
             app.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("/MotionControl.Host.Wpf;component/Localization/Strings.zh-CN.xaml", UriKind.Relative) });
             int failures = 0;

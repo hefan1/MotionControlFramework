@@ -427,6 +427,10 @@ namespace MotionControl.MachineDevice.Checks
             internal readonly ManualResetEventSlim EndEntered = new ManualResetEventSlim(false);
             /// <summary>记录实际发起的收尾次数。</summary>
             internal int EndCalls;
+            /// <summary>在完成采样进入设备前控制一次调度交错。</summary>
+            internal Action BeforeIsMoveComplete;
+            /// <summary>注入独立于动作暂停的采样取消或失败。</summary>
+            internal Exception CompletionReadError;
             /// <summary>绑定现有设备。</summary>
             internal FaultingDevice(ITaskDevice inner) { _inner = inner; }
             /// <summary>资源目录。</summary>
@@ -465,7 +469,12 @@ namespace MotionControl.MachineDevice.Checks
             /// <summary>推进动作。</summary>
             public void AdvanceMove(ITaskAxisMove move, double progress) => _inner.AdvanceMove(move, progress);
             /// <summary>读取动作完成。</summary>
-            public bool IsMoveComplete(ITaskAxisMove move, double progress) => _inner.IsMoveComplete(move, progress);
+            public bool IsMoveComplete(ITaskAxisMove move, double progress)
+            {
+                BeforeIsMoveComplete?.Invoke();
+                if (CompletionReadError != null) throw CompletionReadError;
+                return _inner.IsMoveComplete(move, progress);
+            }
             /// <summary>控制收尾时机并注入错误。</summary>
             public async Task EndMoveAsync(ITaskAxisMove move, bool completed, CancellationToken token)
             {

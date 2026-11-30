@@ -45,7 +45,7 @@ namespace MotionControl.TaskEngine.Wpf.Simulation
             const string machineId = "TaskEditorPreview";
             var store = new MachineConfigurationStore(root);
             if (File.Exists(Path.Combine(store.GetMachineDirectory(machineId), "Parameters/TaskMachine.json"))) return store;
-            var session = TaskMonitorExample.Create(); var catalog = session.Device.Catalog;
+            var session = TaskMonitorExample.Create(); var catalog = session.TaskDevice.Catalog;
             try
             {
                 var axes = catalog.Axes.Values.ToList();

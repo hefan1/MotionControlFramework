@@ -96,10 +96,10 @@ try {
     New-Item -ItemType Directory -Path $adapterOutput -Force | Out-Null
 
     Write-Host "[开始] 构建现有独立软件控制器"
-    dotnet build (Join-Path $PSScriptRoot 'MotionControl.VirtualController/MotionControl.VirtualController.csproj') -c $Configuration -o $controllerOutput --disable-build-servers -m:1 --nologo
+    dotnet build (Join-Path $PSScriptRoot 'MotionControl.VirtualController/MotionControl.VirtualController.csproj') -c $Configuration -o $controllerOutput -p:MotionControlIncludeOfflineSupport=false --disable-build-servers -m:1 --nologo
     if ($LASTEXITCODE -ne 0) { throw "软件控制器构建失败，退出码 $LASTEXITCODE。" }
     Write-Host "[开始] 构建调用正式适配器 API 的检查程序"
-    dotnet build (Join-Path $PSScriptRoot 'MotionControl.VirtualAdapter.Checks/MotionControl.VirtualAdapter.Checks.csproj') -c $Configuration -o $adapterOutput --disable-build-servers -m:1 --nologo
+    dotnet build (Join-Path $PSScriptRoot 'MotionControl.VirtualAdapter.Checks/MotionControl.VirtualAdapter.Checks.csproj') -c $Configuration -o $adapterOutput -p:MotionControlIncludeOfflineSupport=false --disable-build-servers -m:1 --nologo
     if ($LASTEXITCODE -ne 0) { throw "运动适配器检查程序构建失败，退出码 $LASTEXITCODE。" }
 
     $controllerExe = (Resolve-Path (Join-Path $controllerOutput "MotionControl.VirtualController.exe")).Path

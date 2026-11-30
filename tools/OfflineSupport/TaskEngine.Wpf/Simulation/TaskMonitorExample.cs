@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using MotionControl.Framework.Contracts.Alarms;
 using MotionControl.Framework.Wpf.Configuration;
 using MotionControl.Framework.Contracts.Variables;
@@ -13,7 +13,7 @@ namespace MotionControl.TaskEngine.Wpf.Simulation
     public static class TaskMonitorExample
     {
         /// <summary>创建三个独立循环与一个停用工位，所有数据都与现场配置隔离。</summary>
-        public static TaskMonitorSession Create()
+        public static TaskMonitorSession Create(bool isExample = true)
         {
             var catalog = new TaskResourceCatalog(new[] {
                 new TaskAxisInfo("搬运X", "Memory", "mm", -500, 500),
@@ -73,7 +73,7 @@ namespace MotionControl.TaskEngine.Wpf.Simulation
                 ResetInputName = "复位按钮"
             };
             return new TaskMonitorSession(config, new[] { load, transfer, inspect, camera }, device,
-                "内置示例（未读取现场映射）", true, controlInputs);
+                "内置示例（未读取现场映射）", isExample, null, controlInputs);
         }
 
         /// <summary>示例工位以独立循环方式执行。</summary>

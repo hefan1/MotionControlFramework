@@ -33,6 +33,16 @@ namespace MotionControl.MachineDevice.Checks
         private static int Main(string[] args)
         {
             int failures = 0;
+            if (args.Length == 1 && args[0] == "--pause-cancellation-race")
+            {
+                RunPauseCancellationChecks(ref failures);
+                return failures == 0 ? 0 : 1;
+            }
+            if (args.Length == 1 && args[0] == "--production-stop")
+            {
+                Run("整机停止通过真实任务设备暂停并保留核查门禁", ProductionStopUsesTaskOwner, ref failures);
+                return failures == 0 ? 0 : 1;
+            }
             if (args.Length == 1 && args[0] == "--stop-before-task-permit")
             {
                 Run("任务运行许可发布前停止不得启动工位", StopBeforeTaskStartPermit, ref failures);
@@ -96,6 +106,17 @@ namespace MotionControl.MachineDevice.Checks
 
             Console.WriteLine("真机任务设备检查：共 " + _executedChecks + " 组，失败 " + failures + "。未连接控制器。");
             return failures == 0 ? 0 : 1;
+        }
+
+        /// <summary>确定性覆盖完成采样与暂停取消交错及停止屏障的成功、失败和无效反馈。</summary>
+        private static void RunPauseCancellationChecks(ref int failures)
+        {
+            Run("暂停取消与单轴完成采样交错后仍可按原目标继续", () => PauseCancellationRaceAsync().GetAwaiter().GetResult(), ref failures);
+            Run("完成采样取消时仍须等停止命令返回", () => PauseCancellationWaitsForStopAsync(false, false).GetAwaiter().GetResult(), ref failures);
+            Run("完成采样取消时停止失败仍须隔离", () => PauseCancellationWaitsForStopAsync(true, false).GetAwaiter().GetResult(), ref failures);
+            Run("完成采样取消时停稳反馈未知仍须隔离", () => PauseCancellationWaitsForStopAsync(false, true).GetAwaiter().GetResult(), ref failures);
+            Run("尚未请求动作停止时其他取消不能当作暂停", () => PauseDoesNotSwallowUnrelatedCancellationAsync().GetAwaiter().GetResult(), ref failures);
+            Run("动作已停止后其他取消仍须保留故障", () => PauseDoesNotSwallowCancellationAfterStopAsync().GetAwaiter().GetResult(), ref failures);
         }
 
         /// <summary>轴报警即使没有描述也必须保留；空状态和读取失败不能被伪装成正常。</summary>

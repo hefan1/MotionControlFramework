@@ -4,7 +4,7 @@
     <AssemblyName>MotionControl.RotaryWelding.Checks</AssemblyName>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="$(MotionControlProductionRoot)\src\MotionControl.Equipment.Demo\MotionControl.Equipment.Demo.csproj" />
+    <ProjectReference Include="..\OfflineSupport\Equipment.Demo\MotionControl.Equipment.Demo.csproj" />
     <ProjectReference Include="$(MotionControlProductionRoot)\src\MotionControl.Framework.Runtime\MotionControl.Framework.Runtime.csproj" />
   </ItemGroup>
 </Project>

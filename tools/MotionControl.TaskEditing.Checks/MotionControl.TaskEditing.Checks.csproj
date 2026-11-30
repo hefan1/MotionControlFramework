@@ -1,4 +1,4 @@
 <Project Sdk="Microsoft.NET.Sdk.WindowsDesktop">
  <PropertyGroup><UseWPF>true</UseWPF><OutputType>Exe</OutputType><AssemblyName>MotionControl.TaskEditing.Checks</AssemblyName></PropertyGroup>
- <ItemGroup><ProjectReference Include="$(MotionControlProductionRoot)/src/MotionControl.TaskEngine.Wpf/MotionControl.TaskEngine.Wpf.csproj"/></ItemGroup>
+ <ItemGroup><ProjectReference Include="../MotionControl.Wpf.TestSupport/MotionControl.Wpf.TestSupport.csproj"/></ItemGroup>
 </Project>

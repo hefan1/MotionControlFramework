@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using MotionControl.Framework.Contracts.Variables;
 using MotionControl.Framework.Runtime.Variables;
 using MotionControl.TaskEngine.Catalog;
@@ -56,14 +57,32 @@ namespace MotionControl.TaskEngine.Device.InMemory
         /// <summary>复用已有变量实现，但本实例不连接现场变量或恢复文件。</summary>
         private readonly DeviceVariableStore _variables;
         /// <summary>与本内存设备对应的只读配置目录。</summary>
-        public TaskResourceCatalog Catalog { get; }
+        private readonly TaskResourceCatalog _catalog;
+        /// <summary>下一次目录读取失败的离线检查故障；读取后自动清除。</summary>
+        private Exception _nextCatalogReadFailure;
+        /// <summary>读取内存目录；离线检查可模拟一次读取故障。</summary>
+        public TaskResourceCatalog Catalog
+        {
+            get
+            {
+                Exception failure = Interlocked.Exchange(ref _nextCatalogReadFailure, null);
+                if (failure != null) throw failure;
+                return _catalog;
+            }
+        }
+        /// <summary>仅为本内存设备的下一次目录读取注入故障。</summary>
+        public void FailNextCatalogRead(Exception failure)
+        {
+            if (failure == null) throw new ArgumentNullException(nameof(failure));
+            Interlocked.Exchange(ref _nextCatalogReadFailure, failure);
+        }
         /// <summary>本内存设备共用的协调器；不影响其他设备实例或旧工位运行器。</summary>
         public TaskResourceCoordinator Resources { get; }
 
         /// <summary>从目录建立隔离状态；轴默认未使能、未回零，变量使用配置初值。</summary>
         public InMemoryTaskDevice(TaskResourceCatalog catalog, ITaskRecordSink recordSink = null)
         {
-            Catalog = catalog ?? throw new ArgumentNullException(nameof(catalog));
+            _catalog = catalog ?? throw new ArgumentNullException(nameof(catalog));
             _recordOverride = recordSink;
             Resources = new TaskResourceCoordinator(catalog.Resources);
             foreach (TaskAxisInfo axis in catalog.Axes.Values) _axes.Add(axis.Name, new InMemoryAxis());

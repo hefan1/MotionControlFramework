@@ -1,18 +1,11 @@
 ﻿param(
     [switch]$CheckOnly,
-    [string]$ConfigurationRoot = (Join-Path $env:LOCALAPPDATA 'MotionControlFramework\Configurations')
+    [string]$ConfigurationRoot
 )
 
 $ErrorActionPreference = 'Stop'
-$repositoryRoot = if ($env:MOTIONCONTROL_FRAMEWORK_ROOT) { [IO.Path]::GetFullPath($env:MOTIONCONTROL_FRAMEWORK_ROOT) } else { [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\..\MotionControlFramework')) }
 $controllerExe = Join-Path $PSScriptRoot 'bin\Release\net48\MotionControl.VirtualController.exe'
-$hostExe = Join-Path $repositoryRoot 'src\MotionControl.Host.Wpf\bin\Release\net48\MotionControl.Host.Wpf.exe'
-$configurationRootPath = [IO.Path]::GetFullPath($ConfigurationRoot)
-$defaultConfigurationRoot = [IO.Path]::GetFullPath((Join-Path $env:LOCALAPPDATA 'MotionControlFramework\Configurations'))
-$machineDirectory = Join-Path $configurationRootPath 'Machine01'
-$backendPath = Join-Path $machineDirectory 'Parameters\ControllerBackend.json'
-$ioMappingPath = Join-Path $machineDirectory 'HardwareConfig\IoMapping.json'
-$cardMappingPath = Join-Path $machineDirectory 'HardwareConfig\MotionCards.json'
+$hostExe = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\artifacts\build\bin\MotionControl.Host.Wpf\Release\net48\MotionControl.Host.Wpf.exe'))
 . (Join-Path $PSScriptRoot 'ScenarioIoMapping.ps1')
 $startedController = $null
 $port = 18520
@@ -75,9 +68,40 @@ function Assert-ControllerIdentity {
 }
 
 try {
-    if (-not $CheckOnly -and -not [string]::Equals($configurationRootPath, $defaultConfigurationRoot, [StringComparison]::OrdinalIgnoreCase)) {
-        throw '正式 Host 使用本机默认配置目录；其他目录只能用于 CheckOnly 检查。'
+    if ([string]::IsNullOrWhiteSpace($ConfigurationRoot) -or $ConfigurationRoot -notmatch '^[A-Za-z]:[\\/]') {
+        throw '请通过 ConfigurationRoot 指定隔离样例工程的本机绝对路径。'
     }
+    $configurationRootPath = [IO.Path]::GetFullPath($ConfigurationRoot).TrimEnd([char[]]'\/')
+    $defaultConfigurationRoot = [IO.Path]::GetFullPath((Join-Path $env:LOCALAPPDATA 'MotionControlFramework\Configurations')).TrimEnd([char[]]'\/')
+    if ($configurationRootPath.Length -le 2 -or
+        [string]::Equals($configurationRootPath, $defaultConfigurationRoot, [StringComparison]::OrdinalIgnoreCase) -or
+        $configurationRootPath.StartsWith($defaultConfigurationRoot + '\', [StringComparison]::OrdinalIgnoreCase) -or
+        $defaultConfigurationRoot.StartsWith($configurationRootPath + '\', [StringComparison]::OrdinalIgnoreCase)) {
+        throw '隔离样例工程不能与现场配置目录相同或互相包含。'
+    }
+    # 拒绝目录链接绕过隔离，也禁止工程内部链接指向现场配置。
+    foreach ($rootPath in @($configurationRootPath, $defaultConfigurationRoot)) {
+        $directory = [IO.DirectoryInfo]::new($rootPath)
+        while ($null -ne $directory) {
+            if ($directory.Exists -and ($directory.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+                throw "配置目录及其父目录不能包含链接：$($directory.FullName)"
+            }
+            $directory = $directory.Parent
+        }
+    }
+    if (-not (Test-Path -LiteralPath $configurationRootPath -PathType Container)) { throw '隔离样例工程目录不存在。' }
+    $pending = [Collections.Generic.Stack[IO.DirectoryInfo]]::new()
+    $pending.Push([IO.DirectoryInfo]::new($configurationRootPath))
+    while ($pending.Count -gt 0) {
+        foreach ($item in $pending.Pop().EnumerateFileSystemInfos()) {
+            if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "隔离样例工程不能包含链接：$($item.FullName)" }
+            if ($item.Attributes -band [IO.FileAttributes]::Directory) { $pending.Push([IO.DirectoryInfo]$item) }
+        }
+    }
+    $machineDirectory = Join-Path $configurationRootPath 'Machine01'
+    $backendPath = Join-Path $machineDirectory 'Parameters\ControllerBackend.json'
+    $ioMappingPath = Join-Path $machineDirectory 'HardwareConfig\IoMapping.json'
+    $cardMappingPath = Join-Path $machineDirectory 'HardwareConfig\MotionCards.json'
     if (-not (Test-Path -LiteralPath $backendPath -PathType Leaf)) {
         throw "未找到 Machine01 后端配置：$backendPath。请先显式选择 Virtual；本脚本不会创建或覆盖配置。"
     }
@@ -94,7 +118,7 @@ try {
         $port = $parsedPort
     }
     if (-not (Test-Path -LiteralPath $controllerExe -PathType Leaf)) { throw "未找到 Release 控制器，请先构建：$controllerExe" }
-    if (-not (Test-Path -LiteralPath $hostExe -PathType Leaf)) { throw "未找到 Release 正式上位机，请先构建：$hostExe" }
+    if (-not (Test-Path -LiteralPath $hostExe -PathType Leaf)) { throw "未找到 Release 验证构建的上位机，请先构建：$hostExe" }
     if (-not (Test-Path -LiteralPath $ioMappingPath -PathType Leaf)) { throw "找不到 Machine01 IO 映射：$ioMappingPath" }
     try { $ioMapping = Get-Content -LiteralPath $ioMappingPath -Raw -Encoding UTF8 | ConvertFrom-Json }
     catch { throw "Machine01 IO 映射不是有效 JSON：$($_.Exception.Message)" }
@@ -135,7 +159,7 @@ try {
         if (-not $ready) { throw "控制器启动后未在端口 $port 就绪。" }
         Write-Host "已启动本次控制器，进程号 $($startedController.Id)，端口 $port。"
     }
-    else { Write-Host "检测到端口 $port 已有服务，正在检查身份。" }
+    else { throw "端口 $port 已有服务，无法确认属于当前隔离样例；本脚本不会接管或修改已有控制器。" }
     Assert-ControllerIdentity
 
     # 只读取现有规则；已有规则不得自动复位、覆盖或清除缺料故障。
@@ -175,8 +199,9 @@ try {
     if (@(Get-Process -Name 'MotionControl.Host.Wpf' -ErrorAction SilentlyContinue).Count -gt 0) {
         throw '准备期间检测到上位机已启动，本脚本不会再启动一个窗口。'
     }
-    $startedHost = Start-Process -FilePath $hostExe -WorkingDirectory (Split-Path -Parent $hostExe) -PassThru
-    Write-Host "已启动正式上位机，进程号 $($startedHost.Id)。请在上位机确认连接与设备状态后手动操作；脚本不会启动任务或伺服。"
+    $hostArguments = '--simulation-config-root "' + $configurationRootPath + '"'
+    $startedHost = Start-Process -FilePath $hostExe -ArgumentList $hostArguments -WorkingDirectory (Split-Path -Parent $hostExe) -PassThru
+    Write-Host "已启动验证构建的上位机，进程号 $($startedHost.Id)。请在上位机确认连接与设备状态后手动操作；脚本不会启动任务或伺服。"
 }
 catch {
     [Console]::Error.WriteLine("启动上料测试失败：$($_.Exception.Message)")

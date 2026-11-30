@@ -26,20 +26,20 @@ namespace MotionControl.OperatorPages.Checks
                 new StationTaskConfiguration { StationId = "a", Name = "A", TaskId = "Shared", Mode = StationTaskMode.Once },
                 new StationTaskConfiguration { StationId = "b", Name = "B", TaskId = "Shared", Mode = StationTaskMode.Once } } };
             bool rejected = false;
-            try { new TaskMonitorSession(null, new[] { task }, device, "test", false); }
+            try { new TaskMonitorSession(null, new[] { task }, device, "test", false, null); }
             catch (ArgumentException) { rejected = true; }
             if (!rejected) throw new InvalidOperationException("缺清单投影未拒绝");
-            var internalConstructor = typeof(TaskMonitorSession).GetConstructors(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
-                .Single(constructor => constructor.GetParameters().Length == 8);
-            var failedProjectionSession = (TaskMonitorSession)internalConstructor.Invoke(new object[] {
-                config, new[] { task }, device, "test", false, null, null,
-                (Action)(() => { throw new InvalidOperationException("注入投影失败"); }) });
-            if (typeof(TaskMonitorSession).GetConstructors().Any(constructor => constructor.GetParameters().Length == 8))
-                throw new InvalidOperationException("故障注入能力暴露为公开构造接口");
-            if (failedProjectionSession.Projection != null || failedProjectionSession.ProjectionError == null)
+            var failure = new InvalidOperationException("注入目录读取失败");
+            device.FailNextCatalogRead(failure);
+            var failedProjectionSession = new TaskMonitorSession(config, new[] { task }, device, "test", false, null);
+            if (failedProjectionSession.Projection != null || !ReferenceEquals(failedProjectionSession.ProjectionError, failure) || failedProjectionSession.Machine == null)
                 throw new InvalidOperationException("投影失败未保留错误或阻止了原会话加载");
+            bool ownershipRejected = false;
+            try { new TaskMonitorSession(config, new[] { task }, device, "test", false, null); }
+            catch (InvalidOperationException) { ownershipRejected = true; }
+            if (!ownershipRejected) throw new InvalidOperationException("投影失败后的会话未取得设备控制权");
             failedProjectionSession.Machine.CloseAsync().GetAwaiter().GetResult();
-            var session = new TaskMonitorSession(config, new[] { task }, device, "test", false);
+            var session = new TaskMonitorSession(config, new[] { task }, device, "test", false, null);
             try
             {
                 var projection = session.Projection;

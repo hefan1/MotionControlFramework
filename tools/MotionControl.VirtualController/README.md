@@ -10,13 +10,15 @@
 
 软件控制器另提供仅供该十三轴示例使用的交接状态模型，**默认关闭，也不接入已有生产流程**。只在隔离测试控制器已配置全部指定物料、夹具、轴和反馈模型后，显式执行 `ControllerCommand.ps1 -Port <测试端口> -Action ConfigureRotaryClearancePlant`，用 `RotaryClearancePlantStatus` 查看阶段和锁存故障。模型在轴已回零并停稳、位置和独立夹持反馈满足时模拟共同夹持、下料、缓存与剔除；物料未知时等待，交接中外部更改占料或相关读取故障时锁存并停止迁移。它是受控测试模型，不代表设备安全联锁已经接入，也不代表正式上位机已能自动清料。
 
+在验证工具目录先按[上料示例的构建说明](#上料定位循环)构建 Release 软件控制器和启用旧示例的 Host，然后创建隔离配置：
+
 ```powershell
 & '.\tools\MotionControl.VirtualController\NewRotaryTestConfiguration.ps1' -DestinationRoot '.\tmp\rotary-task-test' -ExecutionOwner TaskEngine -Port 19580
 & '.\tools\MotionControl.VirtualController\NewRotaryTestConfiguration.ps1' -DestinationRoot '.\tmp\rotary-code-test' -ExecutionOwner StationFlows -Port 19581
 & '.\tools\MotionControl.VirtualController\StartRotaryWelding.ps1' -ConfigurationRoot '.\tmp\rotary-task-test' -LaunchHost
 ```
 
-启动脚本只接受隔离配置，会启动新的本机控制器并按设备配置创建十三轴原点/限位、三个双到位夹具、扫码、视觉与多路延时反馈；`-LaunchHost` 使用正式 Host 的隔离配置入口，不自动使能、回零、开启供料或生产。先按 Host 的设备准备步骤核对，再使用脚本打印的命令开启供料：只有 Feeder_X、Feeder_Z、Load_X 和 Transfer_Y 都已回零、停稳且位于 0 附近时才累计到料延时。该门禁不知道 Host 的生产暂停及交接，不能替代设备工艺互锁。缓存、合格及不良出口允许信号默认有效，可通过 `SetInput` 设为 false 注入下游阻塞。`FeedbackStuck` 可以分别冻结焊接完成、焊接合格、压合完成/合格、缓存接收、合格出料或剔除完成输入。夹具异常可使用 `ActuatorStuck` 或 `ActuatorConflict`；解除分别使用 `ActuatorRestore`、`ActuatorConflictRestore`。结束时在正式 Host 停止流程并核对轴、输出及输入，关闭本次上位机后仅关闭本次控制器进程。
+启动脚本使用隔离配置，会启动新的本机控制器并按设备配置创建十三轴原点/限位、三个双到位夹具、扫码、视觉与多路延时反馈；`-LaunchHost` 使用验证构建 Host 的隔离配置入口，不自动使能、回零、开启供料或生产。先按 Host 的设备准备步骤核对，再使用脚本打印的命令开启供料：只有 Feeder_X、Feeder_Z、Load_X 和 Transfer_Y 都已回零、停稳且位于 0 附近时才累计到料延时。该门禁不知道 Host 的生产暂停及交接，不能替代设备工艺互锁。缓存、合格及不良出口允许信号默认有效，可通过 `SetInput` 设为 false 注入下游阻塞。`FeedbackStuck` 可以分别冻结焊接完成、焊接合格、压合完成/合格、缓存接收、合格出料或剔除完成输入。夹具异常可使用 `ActuatorStuck` 或 `ActuatorConflict`；解除分别使用 `ActuatorRestore`、`ActuatorConflictRestore`。结束时在 Host 停止流程并核对轴、输出及输入，关闭本次上位机后仅关闭本次控制器进程。
 
 独立扫码模型使用 `扫码触发`、`扫码完成`、`扫码成功` 和 `扫码数据00`–`扫码数据15`；低位在前。触发高时经过延迟产生一次递增的 1–65535 测试编号，结果及完成状态保持至触发下降，下降会清除反馈并取消尚未完成的操作。失败时完成有效、成功无效且数据为零；耗尽后明确失败。号码仅在本控制器进程内不重复，重启后会从头编号，不能代替现场扫码或产品追溯。故障可在触发关闭后设置：
 
@@ -35,14 +37,14 @@ $command = '.\tools\MotionControl.VirtualController\ControllerCommand.ps1'
 
 ## 启动与关闭
 
-在仓库根目录执行：
+验证工具与正式框架目录默认并列。在验证工具目录执行以下命令，构建并启动正式 Host；存在同级软件控制器源码时，Host 构建会默认携带该控制器：
 
 ```powershell
-dotnet build tools/MotionControl.VirtualController/MotionControl.VirtualController.csproj -c Release
-Start-Process -FilePath .\tools\MotionControl.VirtualController\bin\Release\net48\MotionControl.VirtualController.exe
+dotnet build ..\MotionControlFramework\src\MotionControl.Host.Wpf\MotionControl.Host.Wpf.csproj -c Release
+Start-Process -FilePath ..\MotionControlFramework\src\MotionControl.Host.Wpf\bin\Release\net48\MotionControl.Host.Wpf.exe
 ```
 
-窗口显示监听地址后，在 Machine01 目录下的 `Parameters/ControllerBackend.json` 中明确选择虚拟卡（没有该文件时默认使用正运动）：
+无参数启动会优先使用已保存的本机默认软件工程；没有默认工程且现场配置未选择后端时，会创建或复用本机软件工程。已明确选择其他后端的既有工程不自动改为软件控制器。自行准备工程时，在其 `Machine01/Parameters/ControllerBackend.json` 中明确选择软件控制器：
 
 ```json
 {
@@ -51,33 +53,31 @@ Start-Process -FilePath .\tools\MotionControl.VirtualController\bin\Release\net4
 }
 ```
 
-当前电脑的文件位置为 `C:\Users\ASUS\AppData\Local\MotionControlFramework\Configurations\Machine01\Parameters\ControllerBackend.json`；其他电脑请以实际用户目录为准。可用记事本创建或编辑，保存为 UTF-8。先查看已有文件并保留原内容，再按需求切换；恢复正运动时将 `backend` 改为 `ZMotion`。这个文件只选择后端，保留轴、IO 和工位映射；若实际使用其他 MachineId，应修改对应设备目录。
+缺少后端选择文件的既有工程保持离线，不会默认选择正运动；其他配置格式错误也不会自动切换后端。这个文件只选择后端，不替代轴、IO 和安全配置。默认软件工程由 Host 启动或复用并核对本机控制器及项目会话；其他显式配置入口的连接方式详见 [Host 配置说明](../../../MotionControlFramework/src/MotionControl.Host.Wpf/README.md)。TCP 测试脚本使用的端口必须与工程配置一致，并核对控制器身份；端口被占用时不自动切换设备。不同版本的控制器和适配器需要重新构建并使用相同协议版本。
 
-在仓库根目录编译并启动正式 Host：
-
-```powershell
-dotnet build .\src\MotionControl.Host.Wpf\MotionControl.Host.Wpf.csproj -c Release
-Start-Process -FilePath .\src\MotionControl.Host.Wpf\bin\Release\net48\MotionControl.Host.Wpf.exe -ArgumentList '--use-production-config'
-```
-
-上例明确打开原设备配置，先启动虚拟控制器，再启动 Host。若已设置本机默认仿真项目，无参数启动则打开该项目并自动启动或复用其自带的软件控制器，详见 [Host 配置说明](../../src/MotionControl.Host.Wpf/README.md)。控制器只监听本机 TCP `127.0.0.1:18520`；命令行第一个参数可以指定其他端口，但 Host 和下面脚本的 `-Port` 也必须一致。端口已被占用时进程直接报错退出。TCP 连接时必须检查 `ping` 返回的 `controllerType` 和 `protocolVersion`；不要将其他本机服务误认为该控制器，也不要在失败时自动切换其他设备。不同版本的控制器和适配器需要重新构建并使用相同协议版本。
-
-测试结束先通过正式 Host 停止流程、确认各轴停止并关闭相关输出，再关闭本轮 Host 和控制器窗口。关闭控制器窗口会断开连接，不会把 Machine01 测试配置恢复为默认配置。
+测试结束先通过 Host 停止流程，确认各轴停稳，并按设备和物料状态核对、处理输出；需要保持夹紧或吸附时不能一律关闭。确认安全后再关闭本轮 Host 和控制器进程。关闭控制器会断开连接，不会把 Machine01 测试配置恢复为默认配置。
 
 ## 上料定位循环
 
-完成上面的 Release 构建、并在 Machine01 后端配置中选择 Virtual 后，也可以在仓库根目录一键准备上料场景并打开正式上位机：
+上料示例使用独立于现场配置的样例工程。先在该工程的 `Machine01` 中准备 `Demo` 设备定义、设备变量、Virtual 后端、轴和 IO 映射及所需工位配置；Host 不会自动补充示例变量。然后在验证工具目录构建控制器和显式启用旧示例的 Host：
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\MotionControl.VirtualController\StartLoadDemo.ps1
+dotnet build .\tools\MotionControl.VirtualController\MotionControl.VirtualController.csproj -c Release
+dotnet build ..\MotionControlFramework\src\MotionControl.Host.Wpf\MotionControl.Host.Wpf.csproj -c Release -p:MotionControlIncludeOfflineSupport=true
 ```
 
-脚本按 Machine01 的逻辑 IO 名称“上料到位”“夹具夹紧”读取实际通道，要求同一张控制卡、高有效且映射唯一；不依赖固定编号。脚本核对后端、端口、控制器进程路径和协议身份。已有上位机运行时拒绝重复启动。若控制器尚未启动，脚本启动本机控制器；已有相同上料规则时保留现有延时与缺料状态，不会重置已有规则。不同通道的现有规则、占用中的运动会话或夹具输出开启等情况会报错，脚本不会覆盖配置，也不会自动启动生产或使能伺服。
+在验证工具目录指定隔离工程的绝对路径，一键准备上料场景并打开验证构建的上位机：
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\MotionControl.VirtualController\StartLoadDemo.ps1 -ConfigurationRoot 'D:\MotionControlSamples\LoadDemo'
+```
+
+必须替换路径为实际隔离工程；脚本拒绝现场配置目录、其父目录和子目录及链接，并通过 `--simulation-config-root` 打开该工程。脚本按 Machine01 的逻辑 IO 名称“上料到位”“夹具夹紧”读取实际通道，要求同一张控制卡、高有效且映射唯一；不依赖固定编号。脚本核对后端、端口、控制器进程路径和协议身份。已有上位机运行时拒绝重复启动；目标端口已有服务时拒绝接管，避免修改其他工程的控制器。脚本只使用本次新启动的控制器；如读取到已有相同上料规则，会保留其延时与缺料状态，不会重置。不同通道的现有规则、占用中的运动会话或夹具输出开启等情况会报错，脚本不会覆盖配置，也不会自动启动生产或使能伺服。
 
 只想读取当前配置和场景状态、不启动或修改任何内容时，使用：
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\MotionControl.VirtualController\StartLoadDemo.ps1 -CheckOnly
+powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\MotionControl.VirtualController\StartLoadDemo.ps1 -ConfigurationRoot 'D:\MotionControlSamples\LoadDemo' -CheckOnly
 ```
 
 读取模式要求控制器已经运行。若缺料状态为 True，需要按下面的恢复供料命令明确解除；一键脚本不会代替操作员清除故障。

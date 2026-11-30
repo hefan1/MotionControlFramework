@@ -2,7 +2,6 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using MotionControl.Host.Wpf;
-using MotionControl.Equipment.Demo;
 using MotionControl.Framework.Contracts.Flow;
 using MotionControl.Framework.Runtime.Configuration;
 using MotionControl.TaskEngine.Editing;
@@ -195,7 +194,28 @@ namespace MotionControl.HostIsolation.Checks
             var store = new MachineConfigurationStore(root);
             const string machineId = "HostSelectionCheck";
             const string path = "Parameters/Equipment.json";
-            Check(HostEquipmentSelection.ResolveEquipmentDefinition(store, machineId) is DemoEquipmentDefinition, "默认选择示例设备");
+            string file = Path.Combine(root, machineId, "Parameters", "Equipment.json");
+            bool missingRejected = false;
+            try { HostEquipmentSelection.ResolveEquipmentDefinition(store, machineId); }
+            catch (InvalidOperationException) { missingRejected = true; }
+            Check(missingRejected && !File.Exists(file), "缺少设备定义时拒绝且不写入配置");
+            store.SaveJson(machineId, path, JObject.Parse("{}"));
+            string original = File.ReadAllText(file);
+            bool blankRejected = false;
+            try { HostEquipmentSelection.ResolveEquipmentDefinition(store, machineId); }
+            catch (InvalidOperationException) { blankRejected = true; }
+            Check(blankRejected && File.ReadAllText(file) == original, "缺少定义字段时拒绝且不改写配置");
+            foreach (string definition in new[] { "", "   " })
+            {
+                store.SaveJson(machineId, path, new EquipmentSelectionSettings { Definition = definition });
+                original = File.ReadAllText(file);
+                blankRejected = false;
+                try { HostEquipmentSelection.ResolveEquipmentDefinition(store, machineId); }
+                catch (InvalidOperationException) { blankRejected = true; }
+                Check(blankRejected && File.ReadAllText(file) == original, "空设备定义拒绝且不改写配置");
+            }
+            store.SaveJson(machineId, path, new EquipmentSelectionSettings { Definition = "ConfiguredTaskMachine" });
+            Check(HostEquipmentSelection.ResolveEquipmentDefinition(store, machineId) is ConfiguredTaskEquipmentDefinition, "选择已登记通用任务设备");
             Check(HostEquipmentSelection.ResolveExecutionOwner(store, machineId) == null, "默认入口按工位自动判断");
             var settings = new EquipmentSelectionSettings { ExecutionOwner = " StationFlows " };
             store.SaveJson(machineId, path, settings);
@@ -218,7 +238,7 @@ namespace MotionControl.HostIsolation.Checks
             try { HostEquipmentSelection.ResolveEquipmentDefinition(store, machineId); }
             catch (InvalidOperationException) { rejectedDevice = true; }
             Check(rejectedDevice, "拒绝未登记设备定义");
-            foreach (string example in new[] { "WeldingExample", "RotaryWelding", "RotaryMotionValidation" })
+            foreach (string example in new[] { "Demo", "WeldingExample", "RotaryWelding", "RotaryMotionValidation" })
             {
                 settings.Definition = example;
                 store.SaveJson(machineId, path, settings);

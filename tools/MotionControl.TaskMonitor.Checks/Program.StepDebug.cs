@@ -33,7 +33,7 @@ namespace MotionControl.TaskMonitor.Checks
                 new StationTaskConfiguration { StationId = "clamp", Name = "夹紧工位", TaskId = clamp.TaskId, Mode = StationTaskMode.Once },
                 new StationTaskConfiguration { StationId = "blow", Name = "吹气工位", TaskId = blow.TaskId, Mode = StationTaskMode.Once }
             } };
-            var session = new TaskMonitorSession(config, new[] { clamp, blow }, device, "单步调试控件检查", false);
+            var session = new TaskMonitorSession(config, new[] { clamp, blow }, device, "单步调试控件检查", false, null);
             var view = new TaskMonitorView(session);
             var window = new Window { Content = view, Width = 1100, Height = 740, Opacity = 0, ShowInTaskbar = false, ShowActivated = false };
             try

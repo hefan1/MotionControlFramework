@@ -41,7 +41,7 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tools", "tools", "{D332C5B3
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MotionControl.ZMotionSimulatorCheck", "tools\MotionControl.ZMotionSimulatorCheck\MotionControl.ZMotionSimulatorCheck.csproj", "{6289E59D-16CC-433F-A346-5B704DA99C83}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MotionControl.Equipment.Demo", "..\MotionControlFramework\src\MotionControl.Equipment.Demo\MotionControl.Equipment.Demo.csproj", "{224EFDC7-3119-4C95-BC6C-A5718F6ED908}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MotionControl.Equipment.Demo", "tools\OfflineSupport\Equipment.Demo\MotionControl.Equipment.Demo.csproj", "{224EFDC7-3119-4C95-BC6C-A5718F6ED908}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MotionControl.TaskEngine", "..\MotionControlFramework\src\MotionControl.TaskEngine\MotionControl.TaskEngine.csproj", "{8376852C-9822-498F-B2C1-0D620EB2EA08}"
 EndProject
@@ -136,6 +136,8 @@ EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MotionControl.WeldingExample.Checks", "tools\MotionControl.WeldingExample.Checks\MotionControl.WeldingExample.Checks.csproj", "{E9B0AFE9-50DC-4A91-94B3-D9642B80A48F}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MotionControl.ZMotionInterpolation.Checks", "tools\MotionControl.ZMotionInterpolation.Checks\MotionControl.ZMotionInterpolation.Checks.csproj", "{3EC63C0A-9A69-4FC6-8D14-187A5FF77383}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MotionControl.Wpf.TestSupport", "tools\MotionControl.Wpf.TestSupport\MotionControl.Wpf.TestSupport.csproj", "{86B2B78C-27A5-471F-A97E-94814FEEE8D5}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
@@ -759,6 +761,18 @@ Global
 		{3EC63C0A-9A69-4FC6-8D14-187A5FF77383}.Release|x64.Build.0 = Release|Any CPU
 		{3EC63C0A-9A69-4FC6-8D14-187A5FF77383}.Release|x86.ActiveCfg = Release|Any CPU
 		{3EC63C0A-9A69-4FC6-8D14-187A5FF77383}.Release|x86.Build.0 = Release|Any CPU
+		{86B2B78C-27A5-471F-A97E-94814FEEE8D5}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{86B2B78C-27A5-471F-A97E-94814FEEE8D5}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{86B2B78C-27A5-471F-A97E-94814FEEE8D5}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{86B2B78C-27A5-471F-A97E-94814FEEE8D5}.Debug|x64.Build.0 = Debug|Any CPU
+		{86B2B78C-27A5-471F-A97E-94814FEEE8D5}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{86B2B78C-27A5-471F-A97E-94814FEEE8D5}.Debug|x86.Build.0 = Debug|Any CPU
+		{86B2B78C-27A5-471F-A97E-94814FEEE8D5}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{86B2B78C-27A5-471F-A97E-94814FEEE8D5}.Release|Any CPU.Build.0 = Release|Any CPU
+		{86B2B78C-27A5-471F-A97E-94814FEEE8D5}.Release|x64.ActiveCfg = Release|Any CPU
+		{86B2B78C-27A5-471F-A97E-94814FEEE8D5}.Release|x64.Build.0 = Release|Any CPU
+		{86B2B78C-27A5-471F-A97E-94814FEEE8D5}.Release|x86.ActiveCfg = Release|Any CPU
+		{86B2B78C-27A5-471F-A97E-94814FEEE8D5}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -824,5 +838,6 @@ Global
 		{600092AF-3E63-4F10-AF05-2686F1228D9B} = {D332C5B3-46FA-4CE6-8F85-E0CD793C007B}
 		{E9B0AFE9-50DC-4A91-94B3-D9642B80A48F} = {D332C5B3-46FA-4CE6-8F85-E0CD793C007B}
 		{3EC63C0A-9A69-4FC6-8D14-187A5FF77383} = {D332C5B3-46FA-4CE6-8F85-E0CD793C007B}
+		{86B2B78C-27A5-471F-A97E-94814FEEE8D5} = {D332C5B3-46FA-4CE6-8F85-E0CD793C007B}
 	EndGlobalSection
 EndGlobal

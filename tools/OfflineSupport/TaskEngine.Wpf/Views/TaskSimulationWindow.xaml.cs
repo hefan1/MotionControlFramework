@@ -8,6 +8,7 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using MotionControl.Framework.Wpf.Configuration;
 using MotionControl.TaskEngine.Machine;
+using MotionControl.TaskEngine.Device.InMemory;
 using MotionControl.TaskEngine.Wpf.Simulation;
 
 namespace MotionControl.TaskEngine.Wpf.Views
@@ -17,6 +18,8 @@ namespace MotionControl.TaskEngine.Wpf.Views
     {
         /// <summary>当前独占会话。</summary>
         private readonly TaskMonitorSession _session;
+        /// <summary>此离线窗口只操作会话自己的内存设备。</summary>
+        private readonly InMemoryTaskDevice _device;
         /// <summary>复用的只读监控页面。</summary>
         private readonly TaskMonitorView _monitor;
         /// <summary>只刷新整机按钮状态。</summary>
@@ -56,6 +59,7 @@ namespace MotionControl.TaskEngine.Wpf.Views
         public TaskSimulationWindow(TaskMonitorSession session)
         {
             _session = session;
+            _device = MemoryTaskDeviceAccess.Require(session);
             InitializeComponent();
             _monitor = new TaskMonitorView(session);
             _monitor.ReferenceRequested += OpenReference;
@@ -63,13 +67,13 @@ namespace MotionControl.TaskEngine.Wpf.Views
             var loadStation = session.Machine.GetSnapshot().Stations.FirstOrDefault(station => station.StationId == "load");
             _observedLoadCycles = loadStation?.CompletedCycles ?? 0;
             // 仅当当前设备目录确实包含示例夹紧输出时读取，普通任务不依赖示例 IO 名称。
-            _lastClampOutput = session.Device.Catalog.Outputs.Any(name =>
+            _lastClampOutput = _device.Catalog.Outputs.Any(name =>
                 string.Equals(name, "夹紧输出", StringComparison.OrdinalIgnoreCase))
-                ? session.Device.ReadOutput("夹紧输出")
+                ? _device.ReadOutput("夹紧输出")
                 : (bool?)null;
             _clampFeedbackDueUtc = DateTime.UtcNow;
             AutomaticProductionSignalsCheckBox.Visibility = session.IsExample ? Visibility.Visible : Visibility.Collapsed;
-            foreach (string name in session.Device.Catalog.Inputs)
+            foreach (string name in _device.Catalog.Inputs)
             {
                 if (IsControlButtonInput(name, session.ControlInputConfiguration))
                 {
@@ -81,7 +85,7 @@ namespace MotionControl.TaskEngine.Wpf.Views
                     continue;
                 }
 
-                bool? inputValue = session.Device.ReadInput(name);
+                bool? inputValue = _device.ReadInput(name);
                 var input = new ComboBox { Tag = name, Width = 96, Height = 30,
                     Margin = new Thickness(0), Padding = new Thickness(6, 2, 6, 2),
                     Background = Brushes.White, BorderBrush = new SolidColorBrush(Color.FromRgb(202, 213, 226)),
@@ -104,7 +108,7 @@ namespace MotionControl.TaskEngine.Wpf.Views
                 InputsPanel.Children.Add(inputRow);
             }
             UpdateProductionInputControlAvailability();
-            VariableBox.ItemsSource = session.Device.Catalog.Variables.Keys.ToList();
+            VariableBox.ItemsSource = _device.Catalog.Variables.Keys.ToList();
             if (VariableBox.Items.Count > 0) VariableBox.SelectedIndex = 0;
             VariableBox.SelectionChanged += VariableBox_SelectionChanged;
             _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
@@ -150,8 +154,8 @@ namespace MotionControl.TaskEngine.Wpf.Views
             if (loadStation != null && loadStation.CompletedCycles > _observedLoadCycles)
             {
                 _observedLoadCycles = loadStation.CompletedCycles;
-                if (_session.Device.ReadInput("产品到位") != false)
-                    _session.Device.SetInput("产品到位", false);
+                if (_device.ReadInput("产品到位") != false)
+                    _device.SetInput("产品到位", false);
                 _nextProductArrivalUtc = DateTime.UtcNow.AddMilliseconds(1000);
             }
 
@@ -159,12 +163,12 @@ namespace MotionControl.TaskEngine.Wpf.Views
                 && _nextProductArrivalUtc.HasValue
                 && DateTime.UtcNow >= _nextProductArrivalUtc.Value)
             {
-                if (_session.Device.ReadInput("产品到位") != true)
-                    _session.Device.SetInput("产品到位", true);
+                if (_device.ReadInput("产品到位") != true)
+                    _device.SetInput("产品到位", true);
                 _nextProductArrivalUtc = null;
             }
 
-            bool? clampOutput = _session.Device.ReadOutput("夹紧输出");
+            bool? clampOutput = _device.ReadOutput("夹紧输出");
             if (!clampOutput.HasValue) return;
 
             if (clampOutput != _lastClampOutput)
@@ -174,8 +178,8 @@ namespace MotionControl.TaskEngine.Wpf.Views
             }
 
             if (DateTime.UtcNow >= _clampFeedbackDueUtc
-                && _session.Device.ReadInput("夹紧到位") != clampOutput)
-                _session.Device.SetInput("夹紧到位", clampOutput);
+                && _device.ReadInput("夹紧到位") != clampOutput)
+                _device.SetInput("夹紧到位", clampOutput);
         }
 
         /// <summary>自动信号开启时锁定由场景驱动的输入，关闭后恢复操作员手动选择。</summary>
@@ -199,14 +203,14 @@ namespace MotionControl.TaskEngine.Wpf.Views
             string inputName = (string)button.Tag;
             Command(() =>
             {
-                _session.Device.SetInput(inputName, true);
+                _device.SetInput(inputName, true);
                 try
                 {
                     ExecuteMappedButtonPress(inputName);
                 }
                 finally
                 {
-                    _session.Device.SetInput(inputName, false);
+                    _device.SetInput(inputName, false);
                 }
             }, ControlButtonSuccessKey(inputName));
         }
@@ -248,11 +252,11 @@ namespace MotionControl.TaskEngine.Wpf.Views
             bool? nextValue = selector.SelectedIndex == 0 ? true
                 : selector.SelectedIndex == 1 ? false
                 : (bool?)null;
-            if (_session.Device.ReadInput(inputName) == nextValue) return;
+            if (_device.ReadInput(inputName) == nextValue) return;
 
             bool succeeded = Command(() =>
             {
-                _session.Device.SetInput(inputName, nextValue);
+                _device.SetInput(inputName, nextValue);
                 if (nextValue == true) ExecuteMappedButtonPress(inputName);
             }, "输入状态已更新");
 
@@ -264,7 +268,7 @@ namespace MotionControl.TaskEngine.Wpf.Views
                 RefreshInputStateFeedback();
             }
 
-            bool? currentValue = _session.Device.ReadInput(inputName);
+            bool? currentValue = _device.ReadInput(inputName);
             if (currentValue != nextValue) selector.SelectedIndex = InputStateIndex(currentValue);
         }
 
@@ -309,7 +313,7 @@ namespace MotionControl.TaskEngine.Wpf.Views
                 .SelectMany(row => row.Children.OfType<ComboBox>()))
             {
                 string inputName = (string)selector.Tag;
-                bool? currentValue = _session.Device.ReadInput(inputName);
+                bool? currentValue = _device.ReadInput(inputName);
                 bool optionsNeedRefresh = selector.Items.Count != 3
                     || !Equals(selector.Items[0], _monitor.T("有效"))
                     || !Equals(selector.Items[1], _monitor.T("无效"))
@@ -403,7 +407,7 @@ namespace MotionControl.TaskEngine.Wpf.Views
             if (!(VariableBox.SelectedItem is string name)) return;
 
             string value = VariableValue.Text;
-            if (!Command(() => _session.Device.SetVariable(name, value))) return;
+            if (!Command(() => _device.SetVariable(name, value))) return;
 
             _lastVariableFeedbackName = name;
             _lastVariableFeedbackValue = value;
@@ -435,7 +439,7 @@ namespace MotionControl.TaskEngine.Wpf.Views
         private void RefreshVariableCurrentValue()
         {
             string name = VariableBox.SelectedItem as string;
-            var variable = name == null ? null : _session.Device.ReadVariables().FirstOrDefault(item =>
+            var variable = name == null ? null : _device.ReadVariables().FirstOrDefault(item =>
                 string.Equals(item.Name, name, StringComparison.OrdinalIgnoreCase));
             bool hasValue = variable != null && variable.HasValue;
             VariableCurrentValue.Text = hasValue ? variable.CurrentValue ?? string.Empty : _monitor.T("变量尚未写入");
@@ -453,10 +457,10 @@ namespace MotionControl.TaskEngine.Wpf.Views
                     throw new InvalidOperationException(_monitor.T("运行开始后不能重建内存轴参考"));
                 if (snapshot.State != TaskMachineState.NeedsReset && snapshot.State != TaskMachineState.Ready)
                     throw new InvalidOperationException(_monitor.T("请在首次启动前准备"));
-                foreach (var axis in _session.Device.Catalog.Axes.Values)
+                foreach (var axis in _device.Catalog.Axes.Values)
                 {
                     double position = Math.Max(axis.MinimumPosition ?? 0, Math.Min(0, axis.MaximumPosition ?? 0));
-                    _session.Device.ConfigureAxis(axis.Name, position, true, true);
+                    _device.ConfigureAxis(axis.Name, position, true, true);
                 }
             });
         }
@@ -475,7 +479,7 @@ namespace MotionControl.TaskEngine.Wpf.Views
         private void OpenReference(object sender, TaskReferenceEventArgs e)
         {
             if (!_session.IsExample && ReferenceRequested != null) { ReferenceRequested(this, e); return; }
-            var window = new TaskCatalogReferenceWindow(_session.Device.Catalog, e.Page, e.Name, e.Direction, _monitor.T) { Owner = this };
+            var window = new TaskCatalogReferenceWindow(_device.Catalog, e.Page, e.Name, e.Direction, _monitor.T) { Owner = this };
             window.Show();
         }
 

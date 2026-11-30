@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -34,9 +34,23 @@ namespace MotionControl.TaskMonitor.Checks
     {
         /// <summary>运行独立内存用例，失败时返回非零状态。</summary>
         [STAThread]
-        private static int Main()
+        private static int Main(string[] args)
         {
             int failures = 0;
+            if (args.Length == 1 && args[0] == "--preview-resources")
+            {
+                var application = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+                Check("外部预览窗口样式与中英文资源", PreviewResources, ref failures);
+                application.Shutdown();
+                return failures == 0 ? 0 : 1;
+            }
+            if (args.Length == 1 && args[0] == "--memory-motion-details")
+            {
+                var application = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+                Check("内存轴动作范围提示", MemoryMotionDetails, ref failures);
+                application.Shutdown();
+                return failures == 0 ? 0 : 1;
+            }
             Check("示例任务与未知输入、整机暂停、恢复和关闭", () => ExampleLifecycle().GetAwaiter().GetResult(), ref failures);
             Check("重复子任务调用与未选择分支", () => TreeAssociations().GetAwaiter().GetResult(), ref failures);
             Check("同工位多条并行活动行及暂停覆盖", () => ParallelRows().GetAwaiter().GetResult(), ref failures);
@@ -74,7 +88,7 @@ namespace MotionControl.TaskMonitor.Checks
                 Assert(session.Machine.GetSnapshot().State == TaskMachineState.NeedsReset, "构造自动启动了任务。");
                 session.Machine.Reset(); session.Machine.Start();
                 await Until(() => session.Machine.GetSnapshot().Stations.Any(station => station.Run?.Nodes.Any(node => node.NodeId == "clamped" && node.Diagnostics != null) == true));
-                session.Device.SetInput("夹紧到位", null);
+                MemoryTaskDeviceAccess.Require(session).SetInput("夹紧到位", null);
                 await Until(() => session.Machine.GetSnapshot().Stations.Single(station => station.StationId == "inspect").Run.Nodes.Single(node => node.NodeId == "clamped").Diagnostics.Values[0].Satisfied == null);
                 session.Machine.Pause();
                 var stationSnapshot = session.Machine.GetSnapshot().Stations.Single(station => station.StationId == "inspect");
@@ -86,12 +100,12 @@ namespace MotionControl.TaskMonitor.Checks
                 Assert(TaskStepTree.Flatten(tree).Single(row => row.Node.Id == "clamped").StateText == "Ready", "复位后仍把活动步骤显示成暂停。");
                 TaskStepTree.Update(tree, stationSnapshot.Run, TaskMachineState.Faulted, text => text);
                 Assert(TaskStepTree.Flatten(tree).Single(row => row.Node.Id == "clamped").StateText == "Faulted", "整机故障时没有区分故障暂停状态。");
-                session.Device.SetInput("上料机构安全位", true);
-                session.Device.SetInput("夹紧到位", true);
+                MemoryTaskDeviceAccess.Require(session).SetInput("上料机构安全位", true);
+                MemoryTaskDeviceAccess.Require(session).SetInput("夹紧到位", true);
                 session.Machine.Reset(); session.Machine.Start();
                 await Until(() => session.Machine.GetSnapshot().Stations.Single(station => station.StationId == "inspect").CompletedCycles > 0, 25000);
                 Assert(session.Machine.GetSnapshot().State == TaskMachineState.Running, "示例恢复后出现故障。");
-                await Until(() => session.Device.ReadResources().Any(item => item.State == TaskResourceState.Held));
+                await Until(() => MemoryTaskDeviceAccess.Require(session).ReadResources().Any(item => item.State == TaskResourceState.Held));
                 requireBlockedClose = true;
             }
             finally { await CloseExampleSessionAsync(session, requireBlockedClose); }
@@ -147,7 +161,7 @@ namespace MotionControl.TaskMonitor.Checks
                 Assert(!requireBlockedClose, "资源被占用时关闭未保留待确认状态。");
                 return;
             }
-            var blocked = session.Device.ReadResources().Where(item => item.State == TaskResourceState.Blocked).ToArray();
+            var blocked = MemoryTaskDeviceAccess.Require(session).ReadResources().Where(item => item.State == TaskResourceState.Blocked).ToArray();
             if (blocked.Length == 0) throw closeFailure;
             Assert(session.Machine.GetSnapshot().State != TaskMachineState.Closed, "资源待确认时错误关闭了整机会话。");
             ConfirmMemoryResources(session, blocked);
@@ -157,10 +171,10 @@ namespace MotionControl.TaskMonitor.Checks
         /// <summary>模拟人员清理内存场景；无退出位置配置时只验证示例实际定义的条件，不推断现场安全。</summary>
         private static void ConfirmMemoryResources(TaskMonitorSession session, TaskResourceSnapshot[] blocked)
         {
-            foreach (string output in session.Device.Catalog.Outputs)
+            foreach (string output in MemoryTaskDeviceAccess.Require(session).Catalog.Outputs)
             {
-                session.Device.WriteOutput(output, false);
-                Assert(session.Device.ReadOutput(output) == false, "内存输出未复位：" + output);
+                MemoryTaskDeviceAccess.Require(session).WriteOutput(output, false);
+                Assert(MemoryTaskDeviceAccess.Require(session).ReadOutput(output) == false, "内存输出未复位：" + output);
             }
             var axes = blocked.SelectMany(item => item.Resources)
                 .Where(name => name.StartsWith("Axis:", StringComparison.OrdinalIgnoreCase))
@@ -168,19 +182,19 @@ namespace MotionControl.TaskMonitor.Checks
             Assert(axes.Length > 0, "示例资源没有用于确认的轴。");
             foreach (string axisName in axes)
             {
-                var axis = session.Device.ReadAxis(axisName);
+                var axis = MemoryTaskDeviceAccess.Require(session).ReadAxis(axisName);
                 Assert(!axis.IsBusy && axis.Enabled && axis.Homed && string.IsNullOrEmpty(axis.Alarm),
                     "内存轴未停止、未就绪或有报警：" + axisName);
             }
             // 验证确认入口会拒绝仍有轴报警的区域，然后才模拟修复该报警。
             var first = blocked.First(item => item.Resources.Any(name => name.StartsWith("Axis:", StringComparison.OrdinalIgnoreCase)));
             string firstAxis = first.Resources.First(name => name.StartsWith("Axis:", StringComparison.OrdinalIgnoreCase)).Substring(5);
-            session.Device.SetAxisAlarm(firstAxis, "测试报警");
+            MemoryTaskDeviceAccess.Require(session).SetAxisAlarm(firstAxis, "测试报警");
             string reason;
-            Assert(!session.Device.TryRecoverResources(first.RequestId, "已核实内存场景", out reason), "存在轴报警时错误解除资源隔离。");
-            session.Device.SetAxisAlarm(firstAxis, null);
+            Assert(!MemoryTaskDeviceAccess.Require(session).TryRecoverResources(first.RequestId, "已核实内存场景", out reason), "存在轴报警时错误解除资源隔离。");
+            MemoryTaskDeviceAccess.Require(session).SetAxisAlarm(firstAxis, null);
             foreach (var resource in blocked)
-                Assert(session.Device.TryRecoverResources(resource.RequestId, "内存检查：已复位输出并核对轴停止", out reason),
+                Assert(MemoryTaskDeviceAccess.Require(session).TryRecoverResources(resource.RequestId, "内存检查：已复位输出并核对轴停止", out reason),
                     "确认内存资源失败：" + reason);
         }
 
@@ -232,6 +246,8 @@ namespace MotionControl.TaskMonitor.Checks
         private static void ConstructViews()
         {
             var application = new Application();
+            PreviewResources();
+            MemoryMotionDetails();
             var session = TaskMonitorExample.Create();
             TaskMonitorSession pendingSession = null;
             Window pendingWindow = null;
@@ -395,7 +411,7 @@ namespace MotionControl.TaskMonitor.Checks
                         Enabled = true, Mode = StationTaskMode.Cyclic, CycleIntervalMs = 1
                     } }
                 };
-                pendingSession = new TaskMonitorSession(pendingConfiguration, new[] { pendingTask }, Device(), "内部检查配置", false);
+                pendingSession = new TaskMonitorSession(pendingConfiguration, new[] { pendingTask }, Device(), "内部检查配置", false, null);
                 var pendingView = new TaskMonitorView(pendingSession);
                 ((Expander)pendingView.FindName("TaskFlowExpander")).IsExpanded = true;
                 pendingWindow = new Window { Content = pendingView, Width = 1360, Height = 720, Opacity = 0, ShowInTaskbar = false };
@@ -436,6 +452,57 @@ namespace MotionControl.TaskMonitor.Checks
                 CloseExampleSessionAsync(session, false).GetAwaiter().GetResult();
                 application.Shutdown();
             }
+        }
+
+        /// <summary>不显示窗口，核对迁出后仍能加载正式页面程序集的样式与双语资源。</summary>
+        private static void PreviewResources()
+        {
+            var session = TaskMonitorExample.Create();
+            TaskSimulationWindow window = null;
+            try
+            {
+                window = new TaskSimulationWindow(session);
+                Assert(typeof(TaskSimulationWindow).Assembly != typeof(TaskMonitorView).Assembly, "预览窗口仍位于正式页面程序集。");
+                Assert((string)window.FindResource("任务监控.启动") == "启动", "预览窗口未加载中文资源。");
+                typeof(TaskSimulationWindow).GetMethod("Language_Click", BindingFlags.Instance | BindingFlags.NonPublic)
+                    .Invoke(window, new object[] { window, new RoutedEventArgs() });
+                Assert((string)window.FindResource("任务监控.启动") == "Start", "预览窗口未加载英文资源。");
+            }
+            finally
+            {
+                session.Machine.CloseAsync().GetAwaiter().GetResult();
+                if (window != null)
+                {
+                    ((DispatcherTimer)typeof(TaskSimulationWindow).GetField("_timer", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(window)).Stop();
+                    typeof(TaskSimulationWindow).GetField("_closed", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(window, true);
+                    window.Close();
+                }
+            }
+        }
+
+        /// <summary>离屏验证内存设备的轴命令提示不依赖示例标志，并可切换中英文。</summary>
+        private static void MemoryMotionDetails()
+        {
+            var session = TaskMonitorExample.Create(false);
+            try
+            {
+                Assert(ReferenceEquals(MemoryTaskDeviceAccess.Require(session), session.TaskDevice), "验证入口没有取得会话原有的设备。");
+                var view = new TaskMonitorView(session);
+                var method = typeof(TaskMonitorView).GetMethod("AddMotionDetails", BindingFlags.Instance | BindingFlags.NonPublic);
+                foreach (string language in new[] { "zh-CN", "en-US" })
+                {
+                    view.SetLanguage(language);
+                    foreach (var command in new[] { TaskAxisCommand.Home, TaskAxisCommand.Stop })
+                    {
+                        var fields = new List<TaskDetailField>();
+                        method.Invoke(view, new object[] { new AxisCommandNode { AxisName = "搬运X", Command = command }, fields,
+                            new List<TaskDetailField>(), new List<TaskReferenceEventArgs>() });
+                        string expected = language == "zh-CN" ? "仅内存轴，不模拟厂商回零信号" : "Memory axes only; vendor homing signals are not simulated.";
+                        Assert(fields.Any(field => field.Value == expected), "内存轴动作缺少执行范围提示：" + language + " / " + command);
+                    }
+                }
+            }
+            finally { session.Machine.CloseAsync().GetAwaiter().GetResult(); }
         }
 
         /// <summary>在透明的离屏窗口中走操作员按钮和自动工艺信号，验证真实三工位循环可暂停并续跑。</summary>
@@ -499,20 +566,20 @@ namespace MotionControl.TaskMonitor.Checks
                 long[] beforePhysicalButtons = ProductionCycleCounts(session);
                 ClickButton(physicalPause);
                 Assert(session.Machine.GetSnapshot().State == TaskMachineState.Paused
-                    && session.Device.ReadInput("停止按钮") == false,
+                    && MemoryTaskDeviceAccess.Require(session).ReadInput("停止按钮") == false,
                     "停止 DI 没有暂停整机或信号未自动释放。");
                 ClickButton(physicalReset);
                 Assert(session.Machine.GetSnapshot().State == TaskMachineState.Ready
-                    && session.Device.ReadInput("复位按钮") == false,
+                    && MemoryTaskDeviceAccess.Require(session).ReadInput("复位按钮") == false,
                     "复位 DI 没有将整机复位就绪或信号未自动释放。");
                 ClickButton(physicalStart);
                 Assert(session.Machine.GetSnapshot().State == TaskMachineState.Running
-                    && session.Device.ReadInput("启动按钮") == false,
+                    && MemoryTaskDeviceAccess.Require(session).ReadInput("启动按钮") == false,
                     "启动 DI 没有开始运行或信号未自动释放。");
                 WaitWithDispatcher(() => ProductionCycleCounts(session).Zip(beforePhysicalButtons, (current, prior) => current > prior).All(value => value),
                     30000, "实体 DI 按钮启动后，三个工位没有全部继续生产。");
                 Console.WriteLine("[通过] 操作界面：停止、复位、启动 DI 按钮按瞬时信号执行并自动释放");
-                WaitWithDispatcher(() => session.Device.ReadResources().Any(item => item.State == TaskResourceState.Held),
+                WaitWithDispatcher(() => MemoryTaskDeviceAccess.Require(session).ReadResources().Any(item => item.State == TaskResourceState.Held),
                     5000, "未观察到示例占用资源，无法验证关闭保护。");
                 requireBlockedClose = true;
             }
@@ -525,11 +592,11 @@ namespace MotionControl.TaskMonitor.Checks
                     {
                         var feedback = (TextBlock)window.FindName("CommandFeedback");
                         WaitWithDispatcher(() => window.IsVisible && window.IsEnabled
-                            && session.Device.ReadResources().Any(item => item.State == TaskResourceState.Blocked)
+                            && MemoryTaskDeviceAccess.Require(session).ReadResources().Any(item => item.State == TaskResourceState.Blocked)
                             && feedback.Text.Contains("待确认"), 10000, "资源待确认时窗口没有保留并显示原因。");
                         Assert(session.Machine.GetSnapshot().State != TaskMachineState.Closed,
                             "资源待确认时窗口错误关闭了整机会话。");
-                        ConfirmMemoryResources(session, session.Device.ReadResources().Where(item => item.State == TaskResourceState.Blocked).ToArray());
+                        ConfirmMemoryResources(session, MemoryTaskDeviceAccess.Require(session).ReadResources().Where(item => item.State == TaskResourceState.Blocked).ToArray());
                         window.Close();
                     }
                     WaitWithDispatcher(() => !window.IsVisible
@@ -725,7 +792,7 @@ namespace MotionControl.TaskMonitor.Checks
                     }
                 }
             };
-            var session = new TaskMonitorSession(machineConfiguration, new[] { task }, device, "内存故障恢复检查", false);
+            var session = new TaskMonitorSession(machineConfiguration, new[] { task }, device, "内存故障恢复检查", false, null);
             TaskSimulationWindow window = null;
             try
             {
@@ -809,7 +876,7 @@ namespace MotionControl.TaskMonitor.Checks
                     new StationTaskConfiguration { StationId = "station" + index, Name = name, TaskId = task.TaskId,
                         Enabled = true, Mode = StationTaskMode.Cyclic }).ToList()
             };
-            var session = new TaskMonitorSession(configuration, new[] { initializationTask, task }, Device(), "布局检查", false);
+            var session = new TaskMonitorSession(configuration, new[] { initializationTask, task }, Device(), "布局检查", false, null);
             var view = new TaskMonitorView(session);
             var window = new Window { Content = view, Width = 1360, Height = 430, Opacity = 0, ShowInTaskbar = false };
             try
@@ -950,7 +1017,7 @@ namespace MotionControl.TaskMonitor.Checks
                     new StationTaskConfiguration { StationId = "load", Name = "上料工位", TaskId = load.TaskId, Enabled = true, Mode = StationTaskMode.Once },
                     new StationTaskConfiguration { StationId = "press", Name = "压装工位", TaskId = press.TaskId, Enabled = true, Mode = StationTaskMode.Once } }
             };
-            var session = new TaskMonitorSession(configuration, new[] { initialization, load, press }, device, "多工位故障检查", false);
+            var session = new TaskMonitorSession(configuration, new[] { initialization, load, press }, device, "多工位故障检查", false, null);
             var view = new TaskMonitorView(session);
             var window = new Window { Content = view, Width = 1360, Height = 720, Opacity = 0, ShowInTaskbar = false };
             try
@@ -1002,7 +1069,7 @@ namespace MotionControl.TaskMonitor.Checks
                     new StationTaskConfiguration { StationId = "press", Name = "压装工位", TaskId = "Press", Mode = StationTaskMode.OnRequest,
                         RequestVariable = "Press.Request", CompletedVariable = "Press.Complete" },
                     new StationTaskConfiguration { StationId = "load", Name = "上料工位", TaskId = "Load", Mode = StationTaskMode.Once } } };
-            var session = new TaskMonitorSession(config, new[] { press, load }, device, "等待提示检查", false);
+            var session = new TaskMonitorSession(config, new[] { press, load }, device, "等待提示检查", false, null);
             var view = new TaskMonitorView(session);
             try
             {
