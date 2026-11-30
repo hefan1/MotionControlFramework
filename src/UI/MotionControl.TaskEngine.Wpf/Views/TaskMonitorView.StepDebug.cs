@@ -43,6 +43,7 @@ namespace MotionControl.TaskEngine.Wpf.Views
             StepsTree.Tag = show;
             // 调试视图在工位名称下显示当前动作；查看中由选中行表达，避免挤压步骤名称。
             StationStepColumn.Visibility = show ? Visibility.Collapsed : Visibility.Visible;
+            StationReasonColumn.Visibility = show ? Visibility.Collapsed : Visibility.Visible;
             StepViewedHeader.Visibility = show ? Visibility.Collapsed : Visibility.Visible;
             StepPositionHeader.SetResourceReference(TextBlock.TextProperty, show ? "任务监控.状态" : "任务监控.执行位置列");
             ViewCurrentNodeButton.Visibility = show ? Visibility.Collapsed : Visibility.Visible;

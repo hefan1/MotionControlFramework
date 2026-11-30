@@ -48,6 +48,7 @@ namespace MotionControl.TaskEngine.Wpf.Views
             StationNameColumn.Header = T("工位");
             StationStateColumn.Header = T("状态");
             StationStepColumn.Header = T("步骤");
+            StationReasonColumn.Header = T("等待 / 原因");
         }
 
         /// <summary>切换筛选条件，保留正在查看的工位。</summary>

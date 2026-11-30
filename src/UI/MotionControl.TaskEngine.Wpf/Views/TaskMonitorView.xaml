@@ -165,14 +165,12 @@
            <DataTrigger Binding="{Binding Action}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
           </Style.Triggers></Style></TextBlock.Style>
          </TextBlock>
-         <TextBlock x:Name="StationDetailText" Text="{Binding Detail}" ToolTip="{Binding Detail}" Foreground="#596B7D" TextTrimming="CharacterEllipsis" Margin="0,3,0,0">
-          <TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers>
-           <DataTrigger Binding="{Binding Detail}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
-           <DataTrigger Binding="{Binding Detail}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
-          </Style.Triggers></Style></TextBlock.Style>
-         </TextBlock>
         </StackPanel>
-       </DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn></DataGrid.Columns>
+       </DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
+        <DataGridTemplateColumn x:Name="StationReasonColumn" Width="1.45*" MinWidth="130"><DataGridTemplateColumn.CellTemplate><DataTemplate>
+         <TextBlock Text="{Binding Detail}" ToolTip="{Binding Detail}" Foreground="#596B7D" TextWrapping="Wrap"
+                    TextTrimming="CharacterEllipsis" MaxHeight="42" Margin="5,3" VerticalAlignment="Center"/>
+        </DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn></DataGrid.Columns>
       </DataGrid>
       <TextBlock x:Name="StationEmptyText" Visibility="Collapsed" TextWrapping="Wrap" Foreground="#728399"
                  VerticalAlignment="Center" HorizontalAlignment="Center" Margin="12,55,12,18"/>
