@@ -74,7 +74,11 @@ namespace MotionControl.TaskEngine.Wpf.Views
             if (_viewedStation != null && IsStationVisible(_viewedStation) && StationsGrid.SelectedItem == null)
                 StationsGrid.SelectedItem = _viewedStation;
             int matchingCount = listed.Count(row => MatchesStationFilter(row, _stationFilter));
-            StationMatchCount.Text = matchingCount + " / " + _stations.Count + (_guidanceEnglish ? " stations" : " 个工位");
+            bool includesInitialization = _showStepDebug && _snapshot?.Initialization != null;
+            StationMatchCount.Text = matchingCount + " / " + _stations.Count
+                + (includesInitialization
+                    ? (_guidanceEnglish ? " entries (includes initialization)" : " 项（含初始化）")
+                    : (_guidanceEnglish ? " stations" : " 个工位"));
             StationEmptyText.Text = _stations.Count == 0
                 ? _showStepDebug
                     ? (_guidanceEnglish ? "No station or initialization task is configured." : "未配置工位或初始化任务。")

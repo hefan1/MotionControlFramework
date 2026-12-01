@@ -219,8 +219,8 @@ namespace MotionControl.Host.Wpf.Operation
         private string RecoveryGuidance()
         {
             return _guidanceEnglish
-                ? "Equipment recovery remains unconfirmed. Maintenance must verify the site, retained states and recovery records, and follow the equipment procedures. Alarm reset does not confirm recovery or start production. "
-                : "设备恢复信息仍未确认。由设备维护人员核查现场、保持状态与恢复记录，并按设备规程处理；报警复位不代表恢复确认，也不会启动生产。";
+                ? "Equipment recovery needs review. Maintenance must check the site and recovery records; reset does not start production. Reason: "
+                : "设备恢复待核查，请维护人员核对现场和恢复记录；复位不会启动生产。原因：";
         }
         /// <summary>小范围不区分大小写查找，空搜索显示全部。</summary>
         private static bool Matches(MachineAlarmRecord alarm, string query)
@@ -255,12 +255,17 @@ namespace MotionControl.Host.Wpf.Operation
             var alarm = row.Alarm;
             string stationName = ConfirmedStationName(alarm);
             FlowButton.Content = _guidanceEnglish
-                ? stationName == null ? "View station run" : "Locate alarm station"
-                : stationName == null ? "查看工位运行" : "定位报警工位";
+                ? stationName == null ? "Open run workbench" : "Locate alarm station"
+                : stationName == null ? "查看运行工作台" : "定位报警工位";
             bool hasInput = !alarm.InputAssociationAmbiguous && !string.IsNullOrWhiteSpace(alarm.RelatedInputName);
             IoButton.Content = _guidanceEnglish
                 ? hasInput ? "Locate related input" : "View IO monitor"
                 : hasInput ? "定位关联输入" : "查看 IO 监控";
+            AlarmNavigationHint.Text = stationName != null || hasInput
+                ? (_guidanceEnglish ? "Confirmed stations or inputs can be located; other buttons open the page."
+                    : "已确认关联的工位或输入可定位；其他入口只打开页面。")
+                : (_guidanceEnglish ? "These buttons open pages; no related station or input is confirmed."
+                    : "仅打开页面；当前报警没有可确认的工位或输入关联。");
             CauseTitle.Text = T("2 报警记录状态");
             WhereText.Text = alarm.SourceName;
             CauseText.Text = alarm.Definition.Message

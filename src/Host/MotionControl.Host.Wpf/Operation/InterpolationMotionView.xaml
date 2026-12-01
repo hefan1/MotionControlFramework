@@ -188,7 +188,7 @@
                                 <Canvas x:Name="TrialCanvas" Width="240" Height="160" Background="{StaticResource InterpolationGridBrush}" ClipToBounds="True"/>
                             </Viewbox>
                             <WrapPanel Margin="0,8,0,0">
-                                <Button x:Name="StartTrialButton" Content="试走轨迹" Click="StartTrial_Click" Style="{StaticResource OperatorPage.CardPrimaryButton}"/>
+                                <Button x:Name="StartTrialButton" Content="预演轨迹" Click="StartTrial_Click" Style="{StaticResource OperatorPage.CardPrimaryButton}"/>
                                 <Button x:Name="StopTrialButton" Content="停止预演" Click="StopTrial_Click" Margin="0"/>
                                 <TextBlock Text="实线 加工　虚线 空移" Foreground="{StaticResource OperatorPage.HintTextBrush}" Margin="10,0,0,0" VerticalAlignment="Center"/>
                             </WrapPanel>

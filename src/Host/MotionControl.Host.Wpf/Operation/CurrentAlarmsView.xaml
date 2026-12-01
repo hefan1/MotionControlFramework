@@ -57,8 +57,7 @@
         </ResourceDictionary>
     </UserControl.Resources>
 
-    <TabControl x:Name="AlarmTabs" Margin="14,8,14,12">
-        <TabItem x:Name="CurrentAlarmsTab" Header="{DynamicResource 操作页.当前报警标签}">
+    <Grid Margin="14,8,14,12">
             <Grid Margin="0,8,0,0">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
@@ -184,7 +183,7 @@
                                 </WrapPanel>
                                 <TextBlock x:Name="AlarmScrollHint" Visibility="Collapsed" Margin="5,2" Foreground="#596B7D" TextWrapping="Wrap"
                                            Text="{DynamicResource 操作页.报警处理指导可滚动}"/>
-                                <TextBlock Margin="5,2" Foreground="#596B7D" TextWrapping="Wrap" Text="{DynamicResource 操作页.报警导航仅打开页面}"/>
+                                <TextBlock x:Name="AlarmNavigationHint" Margin="5,2" Foreground="#596B7D" TextWrapping="Wrap"/>
                             </StackPanel>
                             <Grid>
                                 <TextBlock x:Name="DetailsEmptyText" Foreground="#596B7D" TextWrapping="Wrap" Margin="4,4,4,0"/>
@@ -228,23 +227,5 @@
                     </Border>
                 </Grid>
             </Grid>
-        </TabItem>
-
-        <TabItem x:Name="DiagnosticEventsTab" Header="{DynamicResource 操作页.诊断与事件标签}">
-            <ScrollViewer VerticalScrollBarVisibility="Auto">
-                <StackPanel Margin="14">
-                    <Border Background="#F7F9FC" BorderBrush="#D8E2EE" BorderThickness="1" CornerRadius="6" Padding="14">
-                        <StackPanel>
-                            <TextBlock x:Name="DiagnosticEventsUnavailable" Text="{DynamicResource 操作页.事件服务未接入}" FontSize="15"
-                                       FontWeight="SemiBold" Foreground="#40536A" TextWrapping="Wrap"/>
-                            <TextBlock Text="{DynamicResource 操作页.事件服务边界}" Margin="0,10,0,0" Foreground="#596B7D" TextWrapping="Wrap"/>
-                            <Button x:Name="ExportDiagnosticPackageButton" Content="{DynamicResource 操作页.导出支持包未接入}"
-                                    ToolTip="{DynamicResource 操作页.事件服务未接入}" IsEnabled="False" HorizontalAlignment="Left" Margin="0,12,0,0"/>
-                        </StackPanel>
-                    </Border>
-                    <TextBlock Text="{DynamicResource 操作页.事件保留原诊断}" Margin="0,12,0,0" Foreground="#596B7D" TextWrapping="Wrap"/>
-                </StackPanel>
-            </ScrollViewer>
-        </TabItem>
-    </TabControl>
+    </Grid>
 </UserControl>

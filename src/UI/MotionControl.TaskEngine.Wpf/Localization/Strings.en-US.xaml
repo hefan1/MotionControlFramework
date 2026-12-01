@@ -21,6 +21,7 @@
  <sys:String x:Key="任务监控.随整机停机">Stopped with machine</sys:String>
  <sys:String x:Key="任务监控.停稳待确认">Stop unconfirmed</sys:String>
  <sys:String x:Key="任务监控.等待整机恢复">Waiting for machine recovery</sys:String>
+ <sys:String x:Key="任务监控.暂停前记录">Before pause</sys:String>
  <sys:String x:Key="任务监控.当前查看节点">Viewing node</sys:String>
  <sys:String x:Key="任务监控.节点摘要读取失败">Node snapshot unavailable</sys:String>
  <sys:String x:Key="任务监控.没有节点运行快照">No run snapshot for this station</sys:String>

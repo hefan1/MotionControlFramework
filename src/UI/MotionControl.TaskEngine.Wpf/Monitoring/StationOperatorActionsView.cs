@@ -14,7 +14,8 @@ namespace MotionControl.TaskEngine.Wpf.Monitoring
         private readonly IStationOperatorActions _actions;
         private readonly StackPanel _stations = new StackPanel();
         private readonly TextBlock _summary = new TextBlock { TextWrapping = TextWrapping.Wrap };
-        private readonly TextBlock _notice = new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = Brushes.DarkRed };
+        private readonly TextBlock _notice = new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = Brushes.SlateGray };
+        private readonly TextBlock _blockReason = new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = Brushes.SaddleBrown };
         private readonly Button _stop = new Button { MinHeight = 34 };
         private readonly Button _configure;
         private readonly DispatcherTimer _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
@@ -25,9 +26,13 @@ namespace MotionControl.TaskEngine.Wpf.Monitoring
         public StationOperatorActionsView(IStationOperatorActions actions)
         {
             _actions = actions ?? throw new ArgumentNullException(nameof(actions));
+            Resources.MergedDictionaries.Add(new ResourceDictionary
+            {
+                Source = new Uri("/MotionControl.Framework.Wpf;component/Styles/PrototypeStyles.xaml", UriKind.Relative)
+            });
             Background = new SolidColorBrush(Color.FromRgb(243, 246, 250));
             var root = new DockPanel { Margin = new Thickness(14, 8, 14, 12) };
-            var toolbar = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8) };
+            var toolbar = new WrapPanel();
             var load = Button("读取设备流程", async (_, __) => await LoadAsync());
             _configure = Button("配置工位操作", (_, __) => _actions.OpenConfiguration());
             _stop.Content = "停止设备（所有工位）";
@@ -37,13 +42,20 @@ namespace MotionControl.TaskEngine.Wpf.Monitoring
             toolbar.Children.Add(load);
             toolbar.Children.Add(_configure);
             toolbar.Children.Add(_stop);
-            DockPanel.SetDock(toolbar, Dock.Top);
-            root.Children.Add(toolbar);
-            var status = new StackPanel { Margin = new Thickness(0, 0, 0, 10) };
+            var toolbarCard = new Border { Child = toolbar, Background = new SolidColorBrush(Color.FromRgb(247, 249, 252)),
+                BorderBrush = new SolidColorBrush(Color.FromRgb(216, 226, 238)), BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(6), Padding = new Thickness(7), Margin = new Thickness(0, 0, 0, 8) };
+            DockPanel.SetDock(toolbarCard, Dock.Top);
+            root.Children.Add(toolbarCard);
+            var status = new StackPanel();
             status.Children.Add(_summary);
+            status.Children.Add(_blockReason);
             status.Children.Add(_notice);
-            DockPanel.SetDock(status, Dock.Top);
-            root.Children.Add(status);
+            var statusCard = new Border { Child = status, Background = Brushes.White,
+                BorderBrush = new SolidColorBrush(Color.FromRgb(216, 226, 238)), BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(6), Padding = new Thickness(12), Margin = new Thickness(0, 0, 0, 10) };
+            DockPanel.SetDock(statusCard, Dock.Top);
+            root.Children.Add(statusCard);
             var scroll = new ScrollViewer { Content = _stations, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
                 HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
             root.Children.Add(scroll);
@@ -63,24 +75,26 @@ namespace MotionControl.TaskEngine.Wpf.Monitoring
 
         private async Task LoadAsync()
         {
-            try { await _actions.LoadCurrentFlowAsync(); _notice.Text = "设备流程已读取；操作前请核对工位和现场。"; }
-            catch (Exception error) { _notice.Text = error.Message; }
+            try { await _actions.LoadCurrentFlowAsync(); ShowNotice("设备流程已读取；操作前请核对工位和现场。", Brushes.SeaGreen); }
+            catch (Exception error) { ShowNotice(error.Message, Brushes.DarkRed); }
             Refresh(true);
         }
+
+        private void ShowNotice(string text, Brush color) { _notice.Text = text; _notice.Foreground = color; }
 
         private async void Run_Click(object sender, RoutedEventArgs e)
         {
             if (_running || !(sender is Button button) || !(button.Tag is ActionKey key)) return;
             _running = true;
-            _notice.Text = "工位操作已提交，正在等待设备反馈。";
+            ShowNotice("工位操作已提交，正在等待设备反馈。", Brushes.SlateGray);
             Refresh(true);
             try
             {
                 await _actions.RunAsync(key.StationId, key.ActionId,
                     () => Dispatcher.BeginInvoke(new Action(() => Refresh(true))));
-                _notice.Text = "操作完成，轴停稳与资源状态已确认。";
+                ShowNotice("操作完成，轴停稳与资源状态已确认。", Brushes.SeaGreen);
             }
-            catch (Exception error) { _notice.Text = "工位操作未完成：" + error.Message; }
+            catch (Exception error) { ShowNotice("工位操作未完成：" + error.Message, Brushes.DarkRed); }
             finally { _running = false; Refresh(true); }
         }
 
@@ -88,10 +102,10 @@ namespace MotionControl.TaskEngine.Wpf.Monitoring
         {
             if (_stopping) return;
             _stopping = true;
-            _notice.Text = "已请求停止，正在确认轴和工步收尾。";
+            ShowNotice("已请求停止，正在确认轴和工步收尾。", Brushes.SlateGray);
             Refresh(true);
-            try { await _actions.StopAsync(); _notice.Text = "整机停止请求已收尾；请核查现场后再操作。"; }
-            catch (Exception error) { _notice.Text = "停止状态未确认：" + error.Message; }
+            try { await _actions.StopAsync(); ShowNotice("整机停止请求已收尾；请核查现场后再操作。", Brushes.SeaGreen); }
+            catch (Exception error) { ShowNotice("停止状态未确认：" + error.Message, Brushes.DarkRed); }
             finally { _stopping = false; Refresh(true); }
         }
 
@@ -102,19 +116,25 @@ namespace MotionControl.TaskEngine.Wpf.Monitoring
             catch (Exception error)
             {
                 _summary.Text = "工位操作状态读取失败：" + error.Message;
+                _blockReason.Text = string.Empty;
                 _stations.Children.Clear();
+                _lastSignature = null;
                 _stop.IsEnabled = true;
                 return;
             }
             _summary.Text = state.Message;
+            _blockReason.Text = !state.CanStart && !string.IsNullOrWhiteSpace(state.BlockReason)
+                && !string.Equals(state.Message?.Trim(), state.BlockReason.Trim(), StringComparison.Ordinal)
+                ? "暂不可操作：" + state.BlockReason : string.Empty;
             bool canConfigure = _actions.CanConfigure;
             _configure.Visibility = canConfigure ? Visibility.Visible : Visibility.Collapsed;
             bool active = state.Operation?.IsActive == true;
             _stop.IsEnabled = (active || _running) && !_stopping;
-            string signature = state.Message + "|" + canConfigure + "|" + _running + "|" + _stopping + "|" + state.Operation?.StationId
+            string signature = state.Message + "|" + state.EmptyMessage + "|" + state.BlockReason + "|" + state.CanStart
+                + "|" + canConfigure + "|" + _running + "|" + _stopping + "|" + state.Operation?.StationId
                 + "|" + state.Operation?.ActionId + "|" + state.Operation?.ReviewRequired + "|" + state.Operation?.Status
-                + "|" + state.Operation?.Detail
-                + "|" + string.Join(";", state.Stations.Select(station => station.StationId + station.Enabled
+                + "|" + state.Operation?.Detail + "|" + state.Operation?.IsActive
+                + "|" + string.Join(";", state.Stations.Select(station => station.StationId + station.Name + station.Enabled
                     + string.Join(",", station.Actions.Select(action => action.ActionId + action.Name))));
             if (!force && signature == _lastSignature) return;
             _lastSignature = signature;

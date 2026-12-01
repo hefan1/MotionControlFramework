@@ -21,6 +21,7 @@
  <sys:String x:Key="任务监控.随整机停机">随整机停机</sys:String>
  <sys:String x:Key="任务监控.停稳待确认">停稳待确认</sys:String>
  <sys:String x:Key="任务监控.等待整机恢复">等待整机恢复</sys:String>
+ <sys:String x:Key="任务监控.暂停前记录">暂停前记录</sys:String>
  <sys:String x:Key="任务监控.当前查看节点">当前查看节点</sys:String>
  <sys:String x:Key="任务监控.节点摘要读取失败">无法读取节点快照</sys:String>
  <sys:String x:Key="任务监控.没有节点运行快照">所选工位尚无运行快照</sys:String>

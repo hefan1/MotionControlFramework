@@ -155,6 +155,10 @@ namespace MotionControl.TaskEngine.Wpf.Monitoring
                     : WaitingState(leaves, text);
                 Color = "#176BD0";
             }
+            if (machineState != TaskMachineState.Running && machineState != TaskMachineState.Faulted
+                && pause == TaskPauseStatus.Confirmed
+                && snapshot.State == StationTaskState.Executing && !string.IsNullOrWhiteSpace(Detail))
+                Detail = text("暂停前记录") + "：" + Detail;
             State = text(state);
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(string.Empty));
         }

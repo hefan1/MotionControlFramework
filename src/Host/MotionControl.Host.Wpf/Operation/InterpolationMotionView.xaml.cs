@@ -118,6 +118,9 @@ namespace MotionControl.Host.Wpf.Operation
             if (currentRuntime == null || !currentRuntime.IsConnectionSessionCurrent(currentRuntime.ConnectionSessionId))
             { reason = "设备未连接，请先连接设备。"; return false; }
             if (_sampling) { reason = "正在读取轴反馈，请稍后。"; return false; }
+            var group = GroupSelector.SelectedItem as InterpolationCard;
+            if (group == null || group.Card == null || !group.Card.IsConnected)
+            { reason = "请选择已连接的控制器轴组。"; return false; }
             if (!IsCurrentFeedbackContext()) { reason = "设备上下文未确认或已变化，请重新读取。"; return false; }
             var session = _publishedSession;
             if (session?.TaskDevice == null) { reason = "任务会话尚未发布，不能下发插补。请先在任务页装载并发布任务会话。"; return false; }
@@ -127,8 +130,6 @@ namespace MotionControl.Host.Wpf.Operation
             { reason = "当前控制权不属于任务执行入口，不能下发插补。"; return false; }
             if (_runtime.State != MachineRunState.Ready && _runtime.State != MachineRunState.Paused)
             { reason = "仅在就绪或暂停时可开始；当前：" + OperationUi.StateKey(_runtime.State) + "。"; return false; }
-            var group = GroupSelector.SelectedItem as InterpolationCard;
-            if (group == null || group.Card == null || !group.Card.IsConnected) { reason = "请选择已连接的控制器轴组。"; return false; }
             var selected = _rows.Where(row => row.Selected).ToArray();
             if (selected.Length != 2) { reason = "当前仅支持两轴直线插补，请选择两根轴。"; return false; }
             if (selected.Any(row => !row.Observed.HasValue || DateTime.UtcNow - row.SampleTime > TimeSpan.FromSeconds(3)))

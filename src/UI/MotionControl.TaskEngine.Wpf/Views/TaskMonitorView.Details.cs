@@ -118,8 +118,10 @@ namespace MotionControl.TaskEngine.Wpf.Views
             UpdateStationDetails(row);
             ExecutingNodesText.ToolTip = null;
             var run = station?.Run;
+            bool betweenCycles = _snapshot?.State == TaskMachineState.Running
+                && station?.State == StationTaskState.Executing && run?.State == TaskRunState.Completed;
             // 尚未启动的工位没有可保留的运行位置，不能把空快照称为“保留步骤”。
-            bool retained = run != null && (_snapshot?.State != TaskMachineState.Running
+            bool retained = run != null && !betweenCycles && (_snapshot?.State != TaskMachineState.Running
                 || station?.State != StationTaskState.Executing || run.State != TaskRunState.Running);
             StationStepPositionLabel.Text = T(retained ? "保留步骤"
                 : station?.PendingDebugStepId != null ? "待执行步骤" : "当前步骤");
@@ -132,6 +134,9 @@ namespace MotionControl.TaskEngine.Wpf.Views
                 ExecutingNodesText.Text = T("未知");
             else if (run == null)
                 ExecutingNodesText.Text = T("没有节点运行快照");
+            else if (betweenCycles)
+                ExecutingNodesText.Text = string.IsNullOrWhiteSpace(row.Detail)
+                    ? (_guidanceEnglish ? "Cycle completed." : "本周期已完成。") : row.Detail;
             else if (retained || station.PendingDebugStepId != null)
                 ExecutingNodesText.Text = row.Action == "—" || string.IsNullOrWhiteSpace(row.Action)
                     ? T("没有可确认的步骤记录") : row.Action;

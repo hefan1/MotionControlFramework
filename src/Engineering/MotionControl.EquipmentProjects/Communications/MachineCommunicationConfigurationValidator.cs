@@ -46,8 +46,8 @@ namespace MotionControl.EquipmentProjects.Communications
                     issues.Add(prefix + "自定义类型标识无效。");
                 if (item.Transport == "tcp-client" || item.Transport == "tcp-server" || item.Transport == "modbus-tcp")
                 {
-                    if (!ValidName(item.Host) || !Between(item.Port, 1, 65535))
-                        issues.Add(prefix + "主机地址或端口无效。");
+                    if (!ValidName(item.Host)) issues.Add(prefix + "请填写主机或监听地址。");
+                    if (!Between(item.Port, 1, 65535)) issues.Add(prefix + "端口须为 1–65535。");
                 }
                 if (item.Transport == "serial" || item.Transport == "modbus-rtu")
                 {
