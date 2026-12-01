@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using MotionControl.TaskEngine.Execution;
@@ -35,6 +36,12 @@ namespace MotionControl.TaskEngine.Machine
         internal TaskRun AuthorizedDebugRun { get; set; }
         /// <summary>执行器已异常结束，无法保证当前节点进度时禁止直接复位续跑。</summary>
         internal bool Unrecoverable { get; set; }
+        /// <summary>当前正在执行或等待发布完成的请求绑定；故障恢复仍使用同一任务身份。</summary>
+        internal StationAutomaticTaskConfiguration ActiveBinding { get; set; }
+        /// <summary>已发布完成而请求方尚未复归的绑定，不能再次接收同一个高电平。</summary>
+        internal HashSet<string> PendingCompletionBindingIds { get; } = new HashSet<string>(System.StringComparer.OrdinalIgnoreCase);
+        /// <summary>每个绑定完成后的下次可执行时刻，使用单调计时器时基。</summary>
+        internal Dictionary<string, long> NextEligibleTimestamp { get; } = new Dictionary<string, long>(System.StringComparer.OrdinalIgnoreCase);
 
         /// <summary>建立一个清楚的工位记录，没有额外线程或硬件对象。</summary>
         internal StationExecutionControl(TaskMachineController machine, StationTaskConfiguration configuration)

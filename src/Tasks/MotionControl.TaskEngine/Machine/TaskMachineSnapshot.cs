@@ -54,6 +54,12 @@ namespace MotionControl.TaskEngine.Machine
         public string Name { get; }
         /// <summary>本工位执行的任务标识。</summary>
         public string TaskId { get; }
+        /// <summary>多请求工位当前执行或等待发布完成的绑定；没有活动任务时为空。</summary>
+        public string ActiveBindingId { get; }
+        /// <summary>活动绑定引用的任务；单任务工位及等待阶段为空。</summary>
+        public string ActiveTaskId { get; }
+        /// <summary>完成反馈已发布、正在等待请求方复归的绑定标识。</summary>
+        public IReadOnlyList<string> PendingCompletionBindingIds { get; }
         /// <summary>循环或触发方式。</summary>
         public StationTaskMode Mode { get; }
         /// <summary>当前工位阶段，全机暂停状态另看整机 State。</summary>
@@ -82,6 +88,9 @@ namespace MotionControl.TaskEngine.Machine
         {
             StationId = station.Configuration.StationId; Name = station.Configuration.Name;
             TaskId = station.Configuration.TaskId; Mode = station.Configuration.Mode;
+            ActiveBindingId = station.ActiveBinding?.BindingId;
+            ActiveTaskId = station.ActiveBinding?.TaskId;
+            PendingCompletionBindingIds = new List<string>(station.PendingCompletionBindingIds).AsReadOnly();
             State = station.State; CompletedCycles = station.CompletedCycles; Detail = station.Detail;
             PreviousState = station.PreviousState; TransitionReason = station.TransitionReason;
             Run = station.CurrentRun?.GetSnapshot() ?? station.LastRun;

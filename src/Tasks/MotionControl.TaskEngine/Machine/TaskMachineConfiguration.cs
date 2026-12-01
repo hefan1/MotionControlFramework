@@ -43,8 +43,25 @@ namespace MotionControl.TaskEngine.Machine
         public string RequestVariable { get; set; }
         /// <summary>本工位唯一写入的 bool 完成变量；请求方清请求后本工位才清完成。</summary>
         public string CompletedVariable { get; set; }
+        /// <summary>同一工位按请求顺序执行多个任务时的绑定。空值沿用旧版单任务交接；首项须与上方任务及信号一致。</summary>
+        public List<StationAutomaticTaskConfiguration> AutomaticTasks { get; set; }
         /// <summary>操作员手动触发的独立任务按钮；不参加自动周期，也不热更新已装载会话。</summary>
         public List<StationOperatorActionConfiguration> OperatorActions { get; set; } = new List<StationOperatorActionConfiguration>();
+    }
+
+    /// <summary>一个请求触发的自动任务及其独立完成反馈；同一工位一次只执行其中一项。</summary>
+    public sealed class StationAutomaticTaskConfiguration
+    {
+        /// <summary>工位内稳定且唯一的绑定标识，用于保留当前请求身份。</summary>
+        public string BindingId { get; set; }
+        /// <summary>面向操作员显示的任务名称。</summary>
+        public string Name { get; set; }
+        /// <summary>任务库中的定义标识。</summary>
+        public string TaskId { get; set; }
+        /// <summary>请求方保持到完成反馈的布尔变量。</summary>
+        public string RequestVariable { get; set; }
+        /// <summary>本工位发布并在请求复归后清除的布尔变量。</summary>
+        public string CompletedVariable { get; set; }
     }
 
     /// <summary>工位操作按钮只绑定已发布任务，具体运动和互锁由任务及设备项目定义。</summary>

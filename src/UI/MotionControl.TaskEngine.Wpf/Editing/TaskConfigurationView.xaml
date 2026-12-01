@@ -6,9 +6,7 @@
   <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition x:Name="ConfigIssueRow" Height="0"/></Grid.RowDefinitions>
   <Border x:Name="ConfigToolbar" Style="{StaticResource 编辑工具栏}" Margin="0,0,0,11"><WrapPanel>
    <Button x:Name="ApplyButton" Content="{DynamicResource 任务编辑.检查并更新}" Click="CheckAndUpdate_Click" Style="{StaticResource 编辑主要按钮}" ToolTipService.ShowOnDisabled="True"/>
-   <Button x:Name="SaveAndCheckButton" Content="{DynamicResource 任务编辑.保存并检查}" Click="SaveAndCheck_Click"/>
    <Button x:Name="BackupRestoreButton" Content="{DynamicResource 任务编辑.备份与恢复}" Click="BackupRestore_Click"/>
-   <Button x:Name="CurrentFlowButton" Content="{DynamicResource 任务编辑.查看当前流程状态}" Click="CurrentFlow_Click"/>
    <Button x:Name="RebaseDraftButton" Content="{DynamicResource 任务编辑.保留草稿并同步来源}" ToolTip="{DynamicResource 任务编辑.保留草稿并同步来源提示}" ToolTipService.ShowOnDisabled="True" Click="RebaseDraft_Click" Visibility="Collapsed"/>
    <Button x:Name="ReloadRuntimeButton" Content="{DynamicResource 任务编辑.重新载入运行文件}" ToolTip="{DynamicResource 任务编辑.重新载入运行文件提示}" ToolTipService.ShowOnDisabled="True" Click="ReloadRuntimeFiles_Click" Visibility="Collapsed"/>
    <Button x:Name="RecoverButton" Content="{DynamicResource 任务编辑.恢复上次应用}" Click="Recover_Click"/>
@@ -61,6 +59,7 @@
     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="12"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
     <Expander x:Name="SourceDetailsExpander" Header="{DynamicResource 任务编辑.查看版本与来源详情}" Padding="5,2">
      <ScrollViewer MaxHeight="150" VerticalScrollBarVisibility="Auto"><StackPanel>
+      <Button x:Name="SaveAndCheckButton" Content="{DynamicResource 任务编辑.保存并检查}" Click="SaveAndCheck_Click" HorizontalAlignment="Left" Margin="0,0,0,6"/>
       <TextBlock x:Name="SourceSummaryText" TextWrapping="Wrap" Foreground="#596B7D" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
       <TextBlock Text="{DynamicResource 任务编辑.当前编辑摘要}" FontWeight="SemiBold" Margin="0,7,0,0"/>
       <TextBlock x:Name="DraftSummaryText" TextWrapping="Wrap"/>
@@ -75,6 +74,7 @@
     <Border x:Name="RuntimeContextPanel" Grid.Column="2">
      <Expander x:Name="RuntimeDetailsExpander" Header="{DynamicResource 任务编辑.设备与草稿工位详情}" Padding="5,2">
       <ScrollViewer MaxHeight="122" VerticalScrollBarVisibility="Auto"><StackPanel Margin="6,2">
+       <Button x:Name="CurrentFlowButton" Content="{DynamicResource 任务编辑.查看当前流程状态}" Click="CurrentFlow_Click" HorizontalAlignment="Left" Margin="0,0,0,6"/>
        <TextBlock x:Name="RuntimeStateText" FontWeight="SemiBold" Foreground="#26384D"/>
        <ScrollViewer MaxHeight="44" VerticalScrollBarVisibility="Auto"><TextBlock x:Name="RuntimeReadinessText" TextWrapping="Wrap" Margin="0,3,0,0" Foreground="#845B0A" Visibility="Collapsed"/></ScrollViewer>
        <TextBlock x:Name="TaskDraftBoundaryText" TextWrapping="Wrap" Margin="0,2,0,0" Foreground="#845B0A"/>
@@ -111,13 +111,22 @@
         </DockPanel>
         <Border DockPanel.Dock="Top" Style="{StaticResource 编辑工具栏}" Margin="0,0,0,10">
          <WrapPanel>
-          <TextBox x:Name="StationSearchBox" Width="240" MinHeight="36" Margin="3" FontSize="12"
-                   Tag="{DynamicResource 任务编辑.搜索工位或任务}" AutomationProperties.Name="{DynamicResource 任务编辑.搜索工位或任务}"
-                   ToolTip="{DynamicResource 任务编辑.搜索工位或任务}" TextChanged="StationSearchChanged"/>
-          <Button Content="{DynamicResource 任务编辑.新增工位}" Click="AddStation_Click"/>
-          <Button Content="{DynamicResource 任务编辑.移除工位}" Click="RemoveStation_Click"/>
+          <Grid Width="240" Margin="3">
+           <TextBox x:Name="StationSearchBox" MinHeight="36" FontSize="12"
+                    AutomationProperties.Name="{DynamicResource 任务编辑.搜索工位或任务}"
+                    ToolTip="{DynamicResource 任务编辑.搜索工位或任务}" TextChanged="StationSearchChanged"/>
+           <TextBlock Text="{DynamicResource 任务编辑.搜索工位或任务}" Margin="9,0,0,0" VerticalAlignment="Center"
+                      Foreground="#8292A4" IsHitTestVisible="False">
+            <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/>
+             <Style.Triggers><DataTrigger Binding="{Binding Text, ElementName=StationSearchBox}" Value=""><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers>
+            </Style></TextBlock.Style>
+           </TextBlock>
+          </Grid>
+          <Button x:Name="AddStationButton" Content="{DynamicResource 任务编辑.新增工位}" Click="AddStation_Click" ToolTipService.ShowOnDisabled="True"/>
+          <Button x:Name="RemoveStationButton" Content="{DynamicResource 任务编辑.移除工位}" Click="RemoveStation_Click" ToolTipService.ShowOnDisabled="True"/>
          </WrapPanel>
         </Border>
+        <Grid>
         <DataGrid x:Name="StationsGrid" Style="{StaticResource 编辑列表}" IsReadOnly="True" AutoGenerateColumns="False" SelectionChanged="StationSelected">
          <DataGrid.Columns>
           <DataGridTextColumn Binding="{Binding Source.Name}" Width="*" MinWidth="70" ElementStyle="{StaticResource 编辑首列}"/>
@@ -137,28 +146,34 @@
             </Border>
            </DataTemplate></DataGridTemplateColumn.CellTemplate>
           </DataGridTemplateColumn>
-          <DataGridTextColumn Binding="{Binding AppliedVersion}" Width="78" ElementStyle="{StaticResource 编辑正文列}"/>
           <DataGridTemplateColumn Width="90"><DataGridTemplateColumn.CellTemplate><DataTemplate>
            <Button Content="{DynamicResource 任务编辑.编辑任务}" Tag="{Binding Source}" Click="EditStationTask_Click"
-                   Style="{StaticResource 编辑紧凑按钮}" Margin="3,0" HorizontalAlignment="Center"/>
+                   IsEnabled="{Binding CanEditTask}" Style="{StaticResource 编辑紧凑按钮}" Margin="3,0" HorizontalAlignment="Center"/>
           </DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
          </DataGrid.Columns>
         </DataGrid>
+        <TextBlock x:Name="StationEmptyText" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center"
+                   Foreground="#64758A" TextWrapping="Wrap" TextAlignment="Center" Margin="12"/>
+        </Grid>
        </DockPanel>
       </Border>
-      <Border x:Name="StationSettingsCard" Grid.Column="2" Style="{StaticResource 内容边框}">
-       <DockPanel Margin="12">
-        <TextBlock DockPanel.Dock="Top" Style="{StaticResource 编辑卡片标题}" Text="{DynamicResource 任务编辑.选中工位草稿设置}" Margin="0,0,0,10" TextWrapping="Wrap"/>
-        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-         <StackPanel>
+      <ScrollViewer x:Name="StationSettingsCard" Grid.Column="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+       <StackPanel>
+        <Border Style="{StaticResource 内容边框}" Margin="0,0,0,10">
+         <StackPanel Margin="12">
+          <TextBlock Style="{StaticResource 编辑卡片标题}" Text="{DynamicResource 任务编辑.选中工位草稿设置}" Margin="0,0,0,10" TextWrapping="Wrap"/>
+          <TextBlock x:Name="StationSelectionNote" Visibility="Collapsed" Foreground="#496C96" Margin="0,0,0,8" TextWrapping="Wrap"/>
           <StackPanel x:Name="StationDetails"/>
           <Expander x:Name="MachineSettingsExpander" Style="{StaticResource 编辑披露}" Header="{DynamicResource 任务编辑.设备任务选项}" Margin="0,12,0,0">
            <StackPanel x:Name="MachineDetails"/>
           </Expander>
          </StackPanel>
-        </ScrollViewer>
-       </DockPanel>
-      </Border>
+        </Border>
+        <Border x:Name="StationOperatorActionsCard" Style="{StaticResource 内容边框}" Visibility="Collapsed">
+         <StackPanel x:Name="StationOperatorActionsDetails" Margin="12"/>
+        </Border>
+       </StackPanel>
+      </ScrollViewer>
      </Grid>
     </ScrollViewer>
     </Grid>

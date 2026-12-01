@@ -36,6 +36,8 @@ namespace MotionControl.TaskEngine.Execution
         internal bool TimeoutAlarmsReported { get; set; }
         /// <summary>父调用，故障复位后可为仍然活动的步骤重新建立时限。</summary>
         private readonly TaskExecutionScope _parent;
+        /// <summary>所属工位要求的活动请求复核；无多请求工位时为空。</summary>
+        private readonly Action _beforeStep;
         /// <summary>本节点的绝对活动时间截止值，单位毫秒。</summary>
         private double _deadline;
         /// <summary>步骤内异常从运行许可传递至故障锁存期间保留的在途凭证。</summary>
@@ -62,11 +64,12 @@ namespace MotionControl.TaskEngine.Execution
 
         /// <summary>从父调用继承取消和时间边界，并生成独立调用编号。</summary>
         internal TaskExecutionScope(TaskRun run, string taskId, TaskNode node,
-            TaskExecutionScope parent, CancellationToken token)
+            TaskExecutionScope parent, CancellationToken token, Action beforeStep = null)
         {
             Run = run; TaskId = taskId; Node = node; ParentId = parent?.ExecutionId; Token = token;
             ResourceLease = parent?.ResourceLease;
             _parent = parent;
+            _beforeStep = beforeStep;
             _deadline = run.ActiveMilliseconds + node.TimeoutMs;
         }
 
@@ -88,6 +91,7 @@ namespace MotionControl.TaskEngine.Execution
                 try
                 {
                     RequireTimeBudget();
+                    _beforeStep?.Invoke();
                     action();
                 }
                 catch

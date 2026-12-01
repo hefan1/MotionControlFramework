@@ -34,16 +34,30 @@ namespace MotionControl.TaskEngine.Machine
                 await StationExecutionControl.WaitSignalAsync(_initializationPermit.Task, token).ConfigureAwait(false);
                 while (true)
                 {
+                    StationAutomaticTaskConfiguration binding = null;
                     if (station.Configuration.Mode == StationTaskMode.OnRequest)
-                        await WaitRequestAsync(station, token).ConfigureAwait(false);
-                    await RunCycleAsync(station, token).ConfigureAwait(false);
+                    {
+                        if (station.Configuration.AutomaticTasks == null)
+                            await WaitRequestAsync(station, token).ConfigureAwait(false);
+                        else
+                            binding = await WaitMultiRequestAsync(station, token).ConfigureAwait(false);
+                    }
+                    await RunCycleAsync(station, token, binding).ConfigureAwait(false);
                     if (station.Configuration.Mode == StationTaskMode.Once)
                     {
                         await StepAsync(() => { station.TransitionTo(StationTaskState.Completed, "单次工位已完成。"); }, token).ConfigureAwait(false);
                         return;
                     }
                     if (station.Configuration.Mode == StationTaskMode.OnRequest)
-                        await CompleteRequestAsync(station, token).ConfigureAwait(false);
+                    {
+                        if (binding == null)
+                            await CompleteRequestAsync(station, token).ConfigureAwait(false);
+                        else
+                        {
+                            await PublishMultiCompletionAsync(station, binding, token).ConfigureAwait(false);
+                            continue; // 每个绑定独立等待复归与周期间隔，其他请求仍可进入本工位。
+                        }
+                    }
                     await Task.Delay(station.Configuration.CycleIntervalMs, token).ConfigureAwait(false);
                 }
             }
@@ -52,12 +66,22 @@ namespace MotionControl.TaskEngine.Machine
         }
 
         /// <summary>在整机许可内发布一个先暂停的周期，登记完成后才允许执行器推进。</summary>
-        private async Task RunCycleAsync(StationExecutionControl station, CancellationToken token)
+        private async Task RunCycleAsync(StationExecutionControl station, CancellationToken token,
+            StationAutomaticTaskConfiguration binding = null)
         {
             TaskRun run = null;
             await StepAsync(() =>
             {
-                var definition = _library[station.Configuration.TaskId];
+                if (binding != null)
+                {
+                    _device.ReadHandshake(binding.RequestVariable, binding.CompletedVariable,
+                        out bool? request, out bool? completed);
+                    if (request != true || completed != false)
+                        throw new InvalidOperationException("工位 '" + station.Configuration.StationId + "' 的自动任务 '"
+                            + binding.Name + "' 请求或完成反馈在执行前变化，未下发动作。");
+                    station.ActiveBinding = binding;
+                }
+                var definition = _library[binding == null ? station.Configuration.TaskId : binding.TaskId];
                 run = new TaskExecutionEngine(_actions).StartManaged(definition, _device,
                     _library.Values.Where(task => task.TaskId != definition.TaskId), station, token, AlarmService);
                 station.CurrentRun = run;
@@ -65,7 +89,26 @@ namespace MotionControl.TaskEngine.Machine
                 station.Diagnostics = null;
                 run.Resume();
             }, token).ConfigureAwait(false);
-            TaskRunSnapshot result = await run.Completion.ConfigureAwait(false);
+            TaskRunSnapshot result;
+            try
+            {
+                if (binding != null)
+                {
+                    while (!run.Completion.IsCompleted)
+                    {
+                        await MonitorMultiRequestDuringRunAsync(station, binding, token).ConfigureAwait(false);
+                        await Task.WhenAny(run.Completion, Task.Delay(10, token)).ConfigureAwait(false);
+                    }
+                }
+                result = await run.Completion.ConfigureAwait(false);
+            }
+            catch
+            {
+                // 监护或外部取消发生时仍要等执行器停轴并注销设备运行，随后才能交还整机所有权。
+                run.Cancel();
+                await run.Completion.ConfigureAwait(false);
+                throw;
+            }
             token.ThrowIfCancellationRequested();
             if (result.State != TaskRunState.Completed)
                 throw new InvalidOperationException("工位执行器异常终止，不能自动重放整段任务：" + station.Configuration.StationId, result.Error);

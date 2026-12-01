@@ -49,7 +49,8 @@ namespace MotionControl.TaskEngine.Execution
         /// <summary>维护选定节点的调用、时限与故障续跑，直到节点和内部动作全部收尾。</summary>
         private async Task ExecuteNodeAsync(string taskId, TaskNode node, TaskExecutionScope parent, CancellationToken token)
         {
-            var scope = new TaskExecutionScope(_run, taskId, node, parent, token);
+            var scope = new TaskExecutionScope(_run, taskId, node, parent, token,
+                _station == null ? (Action)null : () => _station.Machine.RequireActiveMultiRequest(_station));
             bool registered = false;
             bool bodyCompleted = false;
             while (true)
@@ -90,9 +91,9 @@ namespace MotionControl.TaskEngine.Execution
                         scope.CompleteFailureHandoff();
                         throw failure;
                     }
-                    if (!registered || _run.ExpansionLimitHit)
+                    if (!registered || _run.ExpansionLimitHit || error is MultiRequestHandshakeException)
                     {
-                        // 规模上限等不可恢复故障必须先锁存工位，再放行可能并发的暂停屏障。
+                        // 活动请求变化及规模上限不能重进可能已执行一半的节点，先锁存工位再收尾。
                         Task failedStop;
                         try { failedStop = _station.Machine.ReportWorkerFailureAsync(_station, failure); }
                         finally { scope.CompleteFailureHandoff(); }

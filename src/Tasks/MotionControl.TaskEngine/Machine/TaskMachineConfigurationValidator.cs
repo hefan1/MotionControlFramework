@@ -58,8 +58,11 @@ namespace MotionControl.TaskEngine.Machine
             var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var signalNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var automaticTaskIds = new HashSet<string>(configuration.Stations
-                .Where(station => station != null && !string.IsNullOrWhiteSpace(station.TaskId))
-                .Select(station => station.TaskId), StringComparer.OrdinalIgnoreCase);
+                .Where(station => station != null)
+                .SelectMany(station => station.AutomaticTasks == null
+                    ? new[] { station.TaskId }
+                    : station.AutomaticTasks.Where(binding => binding != null).Select(binding => binding.TaskId))
+                .Where(taskId => !string.IsNullOrWhiteSpace(taskId)), StringComparer.OrdinalIgnoreCase);
             foreach (StationTaskConfiguration station in configuration.Stations)
             {
                 if (station == null) { errors.Add("工位记录不能为空。"); continue; }
@@ -73,16 +76,39 @@ namespace MotionControl.TaskEngine.Machine
                     errors.Add(prefix + "不能把初始化任务同时作为自动工位任务。");
                 if (!Enum.IsDefined(typeof(StationTaskMode), station.Mode)) errors.Add(prefix + "运行方式无效。");
                 if (station.CycleIntervalMs < 1 || station.CycleIntervalMs > 60000) errors.Add(prefix + "周期间隔必须为 1–60000 ms。");
-                if (station.Mode == StationTaskMode.OnRequest)
+                if (station.AutomaticTasks != null)
                 {
-                    foreach (string name in new[] { station.RequestVariable, station.CompletedVariable })
+                    if (station.Mode != StationTaskMode.OnRequest)
+                        errors.Add(prefix + "多个自动任务只能用于请求触发工位。");
+                    if (station.AutomaticTasks.Count < 2 || station.AutomaticTasks.Count > 32)
+                        errors.Add(prefix + "多个自动任务必须配置 2 到 32 项；单任务请使用原有工位字段。");
+                    var first = station.AutomaticTasks.FirstOrDefault();
+                    if (first == null || !string.Equals(first.TaskId, station.TaskId, StringComparison.Ordinal)
+                        || !string.Equals(first.RequestVariable, station.RequestVariable, StringComparison.Ordinal)
+                        || !string.Equals(first.CompletedVariable, station.CompletedVariable, StringComparison.Ordinal))
+                        errors.Add(prefix + "首个自动任务必须与工位任务及请求、完成变量一致。");
+                    var bindingIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    var bindingNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    foreach (StationAutomaticTaskConfiguration binding in station.AutomaticTasks)
                     {
-                        DeviceVariableType type;
-                        if (!ValidName(name) || !catalog.Variables.TryGetValue(name, out type) || type != DeviceVariableType.Boolean)
-                            errors.Add(prefix + "交接信号必须引用已有 bool 变量：" + name);
-                        else if (!signalNames.Add(name)) errors.Add(prefix + "交接信号重复或被多个触发工位共用：" + name);
+                        if (binding == null) { errors.Add(prefix + "自动任务绑定不能为空。"); continue; }
+                        string bindingPrefix = prefix + "自动任务 " + binding.BindingId + "：";
+                        if (!ValidName(binding.BindingId) || !bindingIds.Add(binding.BindingId))
+                            errors.Add(bindingPrefix + "绑定标识无效或重复。");
+                        if (!ValidName(binding.Name) || !bindingNames.Add(binding.Name))
+                            errors.Add(bindingPrefix + "显示名称无效或重复。");
+                        if (!ValidName(binding.TaskId) || !library.ContainsKey(binding.TaskId))
+                            errors.Add(bindingPrefix + "任务未加载：" + binding.TaskId);
+                        if (!string.IsNullOrWhiteSpace(configuration.InitializationTaskId)
+                            && string.Equals(binding.TaskId, configuration.InitializationTaskId, StringComparison.OrdinalIgnoreCase))
+                            errors.Add(bindingPrefix + "不能把初始化任务同时作为自动工位任务。");
+                        ValidateHandshakeSignals(bindingPrefix, binding.RequestVariable, binding.CompletedVariable,
+                            catalog, signalNames, errors);
                     }
                 }
+                else if (station.Mode == StationTaskMode.OnRequest)
+                    ValidateHandshakeSignals(prefix, station.RequestVariable, station.CompletedVariable,
+                        catalog, signalNames, errors);
                 else if (station.RequestVariable != null || station.CompletedVariable != null)
                     errors.Add(prefix + "单次/循环工位不能填写请求交接变量。");
 
@@ -108,8 +134,61 @@ namespace MotionControl.TaskEngine.Machine
                         errors.Add(prefix + "按钮「" + action.Name + "」不能直接绑定自动生产或整机初始化任务；请定义独立的单次任务。");
                 }
             }
+            var multiCompletionSignals = new HashSet<string>(configuration.Stations.Where(station => station?.AutomaticTasks != null)
+                .SelectMany(station => station.AutomaticTasks.Where(binding => binding != null)
+                    .Select(binding => binding.CompletedVariable))
+                .Where(ValidName), StringComparer.OrdinalIgnoreCase);
+            if (multiCompletionSignals.Count != 0)
+                foreach (TaskDefinition task in library.Values)
+                    foreach (string written in WrittenVariables(task.Root).Where(multiCompletionSignals.Contains).Distinct(StringComparer.OrdinalIgnoreCase))
+                        errors.Add("任务 " + task.TaskId + " 不能直接写多自动任务完成变量 " + written + "；完成反馈只由工位交接发布。");
             if (!configuration.Stations.Any(station => station != null && station.Enabled)) errors.Add("至少启用一个自动工位。");
             return errors.AsReadOnly();
+        }
+
+        /// <summary>枚举任务节点可静态识别的变量写入；具名设备动作的副作用由设备项目保证。</summary>
+        private static IEnumerable<string> WrittenVariables(TaskNode root)
+        {
+            var pending = new Stack<TaskNode>();
+            var visited = new HashSet<TaskNode>();
+            if (root != null) pending.Push(root);
+            while (pending.Count != 0)
+            {
+                TaskNode node = pending.Pop();
+                if (node == null || !visited.Add(node)) continue;
+                if (node is SetVariableNode assignment) yield return assignment.VariableName;
+                else if (node is ReadInputNode input) yield return input.VariableName;
+                else if (node is ReadInputWordNode word) yield return word.TargetVariable;
+                else if (node is WaitExclusiveInputsNode pair)
+                {
+                    yield return pair.FirstVariableName;
+                    yield return pair.SecondVariableName;
+                }
+                if (node is SequenceNode sequence && sequence.Children != null)
+                    foreach (TaskNode child in sequence.Children) pending.Push(child);
+                else if (node is ParallelGroupNode parallel && parallel.Branches != null)
+                    foreach (TaskNode child in parallel.Branches) pending.Push(child);
+                else if (node is ResourceScopeNode scope) pending.Push(scope.Body);
+                else if (node is ConditionBranchNode branch)
+                {
+                    pending.Push(branch.WhenTrue);
+                    if (branch.WhenFalse != null) pending.Push(branch.WhenFalse);
+                }
+            }
+        }
+
+        /// <summary>一台设备的所有请求和完成变量只能由一个绑定占用。</summary>
+        private static void ValidateHandshakeSignals(string prefix, string requestVariable, string completedVariable,
+            TaskResourceCatalog catalog, ISet<string> signalNames, ICollection<string> errors)
+        {
+            foreach (string name in new[] { requestVariable, completedVariable })
+            {
+                DeviceVariableType type;
+                if (!ValidName(name) || !catalog.Variables.TryGetValue(name, out type) || type != DeviceVariableType.Boolean)
+                    errors.Add(prefix + "交接信号必须引用已有 bool 变量：" + name);
+                else if (!signalNames.Add(name))
+                    errors.Add(prefix + "交接信号重复或被多个自动任务共用：" + name);
+            }
         }
 
         /// <summary>引用名称不做静默修剪。</summary>

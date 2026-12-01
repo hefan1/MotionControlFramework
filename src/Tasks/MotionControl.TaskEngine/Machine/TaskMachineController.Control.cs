@@ -107,6 +107,8 @@ namespace MotionControl.TaskEngine.Machine
                 if (HasUnsettledPauseWork())
                     throw new InvalidOperationException("任务停止或故障处理仍未确认收尾，不能启动。");
                 EnsurePreparationCompletedForStart();
+                if (_workersStarted) ValidateMultiRequestResumeState();
+                else ValidateMultiRequestInitialState();
                 var startGate = AlarmService as IMachineAlarmStartGate;
                 if (startGate == null)
                     throw new InvalidOperationException("报警服务不支持原子检查并发放启动许可，不能启动任务。");
@@ -123,8 +125,12 @@ namespace MotionControl.TaskEngine.Machine
         private void ValidateStartState(bool stepDebug)
         {
             RequireOpen();
+            if (stepDebug && _configuration.Stations.Any(station => station.Enabled && station.AutomaticTasks != null))
+                throw new InvalidOperationException("多自动任务暂不支持流程单步；请使用正常运行并逐项查看工位状态。");
             if (_operatorActionRun != null || _operatorActionReviewRequired)
                 throw new InvalidOperationException("工位操作正在执行或待核查，不能启动自动任务。");
+            if (_stations.Any(station => station.Unrecoverable))
+                throw new InvalidOperationException("工位执行器已异常退出，不能在旧会话中续跑；请先核查并重建任务会话。");
             if (_state != TaskMachineState.Ready) throw new InvalidOperationException("必须先复位到就绪状态再启动。");
             if (_workersStarted && _isStepDebug != stepDebug)
                 throw new InvalidOperationException("当前任务会话已启动，须结束并重新读取任务后才能切换运行方式。");

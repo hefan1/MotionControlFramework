@@ -158,11 +158,13 @@ namespace MotionControl.TaskEngine.Wpf.Views
             UpdateStationOperatorActions(confirmed ? row : null);
             if (row == null) return;
 
-            string taskId = row.Snapshot.TaskId;
+            string taskId = DisplayedTaskId(row.Snapshot);
             string taskName = taskId != null && _session.Library.TryGetValue(taskId, out var task)
                 ? task.Name + " [" + taskId + "]" : T("未提供");
             string sessionSummary = confirmed ? _session.PublishedMetadata?.FormatSummary(_guidanceEnglish) : null;
-            StationSourceText.Text = taskName + "\n" + row.Id + " · " + row.Mode
+            string primaryTask = !string.Equals(taskId, row.Snapshot.TaskId, StringComparison.OrdinalIgnoreCase)
+                ? "\n" + (_guidanceEnglish ? "Primary task: " : "工位主任务：") + row.Snapshot.TaskId : string.Empty;
+            StationSourceText.Text = taskName + primaryTask + "\n" + row.Id + " · " + row.Mode
                 + (sessionSummary == null ? string.Empty : "\n" + sessionSummary);
 
             if (HandshakeCard.Visibility == Visibility.Visible || !confirmed) return;

@@ -29,8 +29,9 @@ namespace MotionControl.TaskEngine.Wpf.Views
         private bool _sessionIdentityCurrent = true;
         /// <summary>稳定的工位行集合。</summary>
         private readonly ObservableCollection<TaskStationRow> _stations = new ObservableCollection<TaskStationRow>();
-        /// <summary>当前工位定义树，换工位时才重建。</summary>
+        /// <summary>当前工位定义树；同工位切换请求任务时也要重建。</summary>
         private IReadOnlyList<TaskStepRow> _steps = new TaskStepRow[0];
+        private string _viewedTaskId;
         /// <summary>用于关联资源和工位的最新整机快照。</summary>
         private TaskMachineSnapshot _snapshot;
         /// <summary>页面显示时刷新，卸载后停止。</summary>
@@ -239,14 +240,16 @@ namespace MotionControl.TaskEngine.Wpf.Views
                     _viewedStation = null;
                     _selected = null;
                     _steps = new TaskStepRow[0];
+                    _viewedTaskId = null;
                     StepsTree.ItemsSource = _steps;
                     StationsGrid.SelectedItem = null;
                 }
                 foreach (var station in stations)
                 {
                     var row = _stations.FirstOrDefault(item => item.Id == station.StationId);
-                    string taskName = station.TaskId != null && _session.Library.TryGetValue(station.TaskId, out var task)
-                        && !string.IsNullOrWhiteSpace(task.Name) ? task.Name : station.TaskId;
+                    string displayedTaskId = DisplayedTaskId(station);
+                    string taskName = displayedTaskId != null && _session.Library.TryGetValue(displayedTaskId, out var task)
+                        && !string.IsNullOrWhiteSpace(task.Name) ? task.Name : displayedTaskId;
                     if (row == null) { row = new TaskStationRow(station.StationId) { TaskName = taskName }; row.Update(station, _snapshot.State, T); _stations.Add(row); }
                     else { row.TaskName = taskName; row.Update(station, _snapshot.State, T); }
                 }
@@ -324,12 +327,13 @@ namespace MotionControl.TaskEngine.Wpf.Views
             if (!(StationsGrid.SelectedItem is TaskStationRow station)) return;
             if (ReferenceEquals(_viewedStation, station)) return;
             _viewedStation = station;
-            _steps = TaskStepTree.Build(station.Snapshot.TaskId, _session.Library);
+            _viewedTaskId = DisplayedTaskId(station.Snapshot);
+            _steps = TaskStepTree.Build(_viewedTaskId, _session.Library);
             RefreshStepTypes();
             _selected = null;
             StepsTree.ItemsSource = _steps;
             SetFollowExecution(true);
-            StepsTitle.Text = station.Name + " · " + T("运行步骤");
+            UpdateStepsTitle(station);
             RefreshStationFilters();
             RefreshSteps();
         }
@@ -342,6 +346,16 @@ namespace MotionControl.TaskEngine.Wpf.Views
                 UpdateStepDebugControls();
                 UpdateNodeSummary(null);
                 return;
+            }
+            string taskId = DisplayedTaskId(station.Snapshot);
+            if (!string.Equals(_viewedTaskId, taskId, StringComparison.OrdinalIgnoreCase))
+            {
+                _viewedTaskId = taskId;
+                _steps = TaskStepTree.Build(taskId, _session.Library);
+                RefreshStepTypes();
+                _selected = null;
+                StepsTree.ItemsSource = _steps;
+                UpdateStepsTitle(station);
             }
             TaskStepTree.Update(_steps, station.Snapshot.Run, _snapshot.State, T);
             foreach (TaskStepRow row in TaskStepTree.Flatten(_steps)) row.SetPositionAvailable(_sessionIdentityCurrent);
@@ -594,8 +608,18 @@ namespace MotionControl.TaskEngine.Wpf.Views
             UpdateStationColumnHeaders();
             RefreshStepTypes();
             if (_viewedStation is TaskStationRow station)
-                StepsTitle.Text = station.Name + " · " + T("运行步骤");
+                UpdateStepsTitle(station);
             Refresh();
+        }
+
+        /// <summary>多请求工位优先显示当前绑定；空闲时保留最近一次执行的步骤定义。</summary>
+        private static string DisplayedTaskId(StationTaskSnapshot station)
+        { return station.ActiveTaskId ?? station.Run?.TaskId ?? station.TaskId; }
+
+        private void UpdateStepsTitle(TaskStationRow station)
+        {
+            bool differentTask = !string.Equals(DisplayedTaskId(station.Snapshot), station.Snapshot.TaskId, StringComparison.OrdinalIgnoreCase);
+            StepsTitle.Text = station.Name + " · " + (differentTask ? station.TaskName + " · " : string.Empty) + T("运行步骤");
         }
     }
 

@@ -20,7 +20,13 @@ namespace MotionControl.TaskEngine.Machine
             foreach (string preparationTaskId in _preparationChecks.Keys)
                 CollectTaskAxes(preparationTaskId, positioningAxes, homeCommandAxes, visitedTasks);
             foreach (StationExecutionControl station in _stations.Where(item => item.Configuration.Enabled))
-                CollectTaskAxes(station.Configuration.TaskId, positioningAxes, homeCommandAxes, visitedTasks);
+            {
+                if (station.Configuration.AutomaticTasks == null)
+                    CollectTaskAxes(station.Configuration.TaskId, positioningAxes, homeCommandAxes, visitedTasks);
+                else
+                    foreach (StationAutomaticTaskConfiguration binding in station.Configuration.AutomaticTasks)
+                        CollectTaskAxes(binding.TaskId, positioningAxes, homeCommandAxes, visitedTasks);
+            }
 
             return positioningAxes.Where(axis => !homeCommandAxes.Contains(axis))
                 .OrderBy(axis => axis, StringComparer.OrdinalIgnoreCase).ToArray();

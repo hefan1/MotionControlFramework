@@ -84,8 +84,11 @@ namespace MotionControl.TaskEngine.Machine
 
         /// <summary>分别保存请求与完成两个对象；未实际读取的阶段不补造布尔值。</summary>
         private static TaskStepDiagnostics DescribeHandshake(StationExecutionControl station, bool? request,
-            bool? completed, bool expectedRequest, bool expectedCompletion, bool sampled, string reasonCode, string sampleError = null)
+            bool? completed, bool expectedRequest, bool expectedCompletion, bool sampled, string reasonCode,
+            string sampleError = null, string requestVariable = null, string completedVariable = null)
         {
+            requestVariable = requestVariable ?? station.Configuration.RequestVariable;
+            completedVariable = completedVariable ?? station.Configuration.CompletedVariable;
             StationValueQuality requestQuality = sampleError != null ? StationValueQuality.ReadFailed : !sampled ? StationValueQuality.NotProvided
                 : request.HasValue ? StationValueQuality.Good : StationValueQuality.Unknown;
             StationValueQuality completedQuality = sampleError != null ? StationValueQuality.ReadFailed : !sampled ? StationValueQuality.NotProvided
@@ -93,12 +96,12 @@ namespace MotionControl.TaskEngine.Machine
             string detail = sampleError ?? station.Detail;
             var items = new[] {
                 new StationWaitItem(StationWaitKind.Handshake, reasonCode, StationObjectKind.Variable,
-                    station.Configuration.RequestVariable, station.Configuration.RequestVariable,
+                    requestVariable, requestVariable,
                     expectedRequest.ToString(), request?.ToString(), requestQuality,
                     sampled && request.HasValue ? (bool?)(request.Value == expectedRequest) : null,
                     description: detail),
                 new StationWaitItem(StationWaitKind.Handshake, reasonCode, StationObjectKind.Variable,
-                    station.Configuration.CompletedVariable, station.Configuration.CompletedVariable,
+                    completedVariable, completedVariable,
                     expectedCompletion.ToString(), completed?.ToString(), completedQuality,
                     sampled && completed.HasValue ? (bool?)(completed.Value == expectedCompletion) : null, description: detail) };
             return new TaskStepDiagnostics(detail, waitKind: StationWaitKind.Handshake,

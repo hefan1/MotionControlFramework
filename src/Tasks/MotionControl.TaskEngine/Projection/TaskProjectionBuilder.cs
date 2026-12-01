@@ -112,14 +112,28 @@ namespace MotionControl.TaskEngine.Projection
                     string id = station.StationId;
                     string path = "Station/" + Segment(id);
                     Row(id, null, null, path, "Station", id, "已定位", station.Name);
-                    if (station.Mode == StationTaskMode.OnRequest)
+                    if (station.AutomaticTasks != null)
+                    {
+                        for (int bindingIndex = 0; bindingIndex < station.AutomaticTasks.Count; bindingIndex++)
+                        {
+                            StationAutomaticTaskConfiguration binding = station.AutomaticTasks[bindingIndex];
+                            string bindingPath = path + "/AutomaticTasks[" + bindingIndex + "]";
+                            if (binding == null) { issues.Add(bindingPath + "：自动任务绑定缺失。"); continue; }
+                            Row(id, null, null, bindingPath, "AutomaticTask", binding.BindingId,
+                                string.IsNullOrWhiteSpace(binding.BindingId) ? "绑定标识缺失" : "已定位", binding.Name);
+                            Handshake(bindingPath + "/RequestVariable", binding.RequestVariable);
+                            Handshake(bindingPath + "/CompletedVariable", binding.CompletedVariable);
+                            ExpandTask(id, null, null, bindingPath, binding.TaskId, 0);
+                        }
+                    }
+                    else if (station.Mode == StationTaskMode.OnRequest)
                     {
                         Handshake(path + "/RequestVariable", station.RequestVariable);
                         Handshake(path + "/CompletedVariable", station.CompletedVariable);
                     }
                     else if (station.RequestVariable != null || station.CompletedVariable != null)
                         issues.Add(path + "：当前工位模式不使用 RequestVariable/CompletedVariable，已填写的交接信号未关联。");
-                    ExpandTask(id, null, null, path, station.TaskId, 0);
+                    if (station.AutomaticTasks == null) ExpandTask(id, null, null, path, station.TaskId, 0);
 
                     // 工位交接需要已定义的布尔变量；目标存在与类型正确分别检查。
                     void Handshake(string fieldPath, string name)

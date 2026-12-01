@@ -22,6 +22,20 @@ namespace MotionControl.TaskEngine.Editing
                 if (string.Equals(station.TaskId, taskId, StringComparison.OrdinalIgnoreCase))
                     references.Add(new TaskWorkspaceTaskReference(TaskWorkspaceReferenceKind.ProductionStation, station.StationId,
                         station.Name, taskId, "Parameters/TaskMachine.json/stations[" + index + "].taskId"));
+                if (station.AutomaticTasks != null)
+                {
+                    for (int bindingIndex = 0; bindingIndex < station.AutomaticTasks.Count; bindingIndex++)
+                    {
+                        StationAutomaticTaskConfiguration binding = station.AutomaticTasks[bindingIndex];
+                        if (binding == null) throw new InvalidDataException("自动任务绑定列表包含空项，不能确认任务引用：" + station.StationId);
+                        if (bindingIndex == 0 && string.Equals(binding.TaskId, station.TaskId, StringComparison.OrdinalIgnoreCase))
+                            continue; // 首项已用旧字段登记；草稿短暂不一致时仍须保留异常首项的删除保护。
+                        if (string.Equals(binding.TaskId, taskId, StringComparison.OrdinalIgnoreCase))
+                            references.Add(new TaskWorkspaceTaskReference(TaskWorkspaceReferenceKind.ProductionStation,
+                                station.StationId, station.Name + " / " + binding.Name, taskId,
+                                "Parameters/TaskMachine.json/stations[" + index + "].automaticTasks[" + bindingIndex + "].taskId"));
+                    }
+                }
                 if (station.OperatorActions == null) throw new InvalidDataException("工位操作列表为空，不能确认任务引用：" + station.StationId);
                 for (int actionIndex = 0; actionIndex < station.OperatorActions.Count; actionIndex++)
                 {
