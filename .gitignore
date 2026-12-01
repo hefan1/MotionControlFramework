@@ -3,6 +3,7 @@
 **/tmp/
 /.migration/
 /artifacts/
+/.artifacts/
 /.dotnet/
 /.v2-*/
 *.user
