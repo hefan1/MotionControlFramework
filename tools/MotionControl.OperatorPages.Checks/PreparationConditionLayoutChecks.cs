@@ -41,7 +41,7 @@ namespace MotionControl.OperatorPages.Checks
                 name => destination = name);
             page.SetLanguage(language);
             page.SetRuntime(runtime);
-            page.SetAutomaticStartReadiness(string.Concat(Enumerable.Repeat("另一条长原因 / Another long reason. ", 75)) + "END2", false);
+            page.SetAutomaticStartReadiness(string.Concat(Enumerable.Repeat("另一条长原因 / Another long reason. ", 75)) + "END2", false, true);
             ((Button)page.FindName("StartConditionsButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             var list = (ListBox)page.FindName("StartConditionsList");
             void Layout()

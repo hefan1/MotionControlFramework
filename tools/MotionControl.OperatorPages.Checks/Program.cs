@@ -80,6 +80,11 @@ namespace MotionControl.OperatorPages.Checks
                 Check("设备工程拒绝原因和防重", EquipmentProjectPageChecks.Run, ref failures);
                 Check("准备范围与点击拒绝", PreparationDependencyPreviewChecks.Run, ref failures);
                 Check("初始化预览、取消与过期确认", () => RunUiAsync(PreparationDependencyPreviewChecks.RunConfirmationAsync), ref failures);
+                Check("重连后清料方案刷新", PreparationPageStateChecks.Run, ref failures);
+                Check("准备完成后启动条件横幅", PreparationPageStateChecks.RunReadinessBanner, ref failures);
+                Check("准备工位筛选保留详情", PreparationPageStateChecks.RunSelectionOutsideFilter, ref failures);
+                Check("准备完成后停机报警横幅", PreparationPageStateChecks.RunAlarmedBanner, ref failures);
+                Check("准备步骤刷新不抢滚动", PreparationPageStateChecks.RunStepScrollStability, ref failures);
                 Check("断连状态准备拒绝", StartConditionsObservationChecks.Run, ref failures);
                 Check("清料状态准备拒绝", TaskRunPageChecks.Run, ref failures);
                 app.Shutdown();
@@ -214,6 +219,11 @@ namespace MotionControl.OperatorPages.Checks
             Check("启动条件摘要的只读导航", PreparationStartConditionsChecks.Run, ref failures);
             Check("启动条件部分观察与上下文隔离", StartConditionsObservationChecks.Run, ref failures);
             Check("设备准备依赖顺序预览", PreparationDependencyPreviewChecks.Run, ref failures);
+            Check("重连后清料方案刷新", PreparationPageStateChecks.Run, ref failures);
+            Check("准备完成后启动条件横幅", PreparationPageStateChecks.RunReadinessBanner, ref failures);
+            Check("准备工位筛选保留详情", PreparationPageStateChecks.RunSelectionOutsideFilter, ref failures);
+            Check("准备完成后停机报警横幅", PreparationPageStateChecks.RunAlarmedBanner, ref failures);
+            Check("准备步骤刷新不抢滚动", PreparationPageStateChecks.RunStepScrollStability, ref failures);
             Check("准备提交期间配置变化与按需装载", () => RunUiAsync(PreparationDependencyPreviewChecks.RunSubmissionAsync), ref failures);
             Check("V1.8 设备准备响应式布局", V18OperatorLayoutChecks.CheckPreparation, ref failures);
             Check("V1.8 设备总览响应式布局", V18OperatorLayoutChecks.CheckOverview, ref failures);

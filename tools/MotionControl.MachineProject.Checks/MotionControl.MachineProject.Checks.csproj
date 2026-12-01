@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup><OutputType>Exe</OutputType><AssemblyName>MotionControl.MachineProject.Checks</AssemblyName></PropertyGroup>
   <ItemGroup>
+    <Compile Include="$(MotionControlProductionRoot)/src/Host/MotionControl.Host.Wpf/Recovery/AlarmContinuityStore.cs" Link="AlarmContinuityStore.cs" />
     <ProjectReference Include="$(MotionControlProductionRoot)/src/Engineering/MotionControl.EquipmentProjects/MotionControl.EquipmentProjects.csproj" />
     <ProjectReference Include="$(MotionControlProductionRoot)\src\Tasks\MotionControl.TaskEngine\MotionControl.TaskEngine.csproj" />
   </ItemGroup>

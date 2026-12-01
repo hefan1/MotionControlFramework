@@ -71,6 +71,9 @@ namespace MotionControl.TaskPreparation.Checks
                 displayAssociated["stations"][0]["stationIds"] = new JArray("Production");
                 File.WriteAllText(preparationPath, displayAssociated.ToString());
                 var preparation = TaskStationPreparationLoader.Load(new MachineConfigurationStore(root), "Machine01", machine, device, library);
+                var stepFeedback = (IPreparationStepFeedback)preparation[0];
+                Ensure(stepFeedback.ReadPreparationStepReport().Availability == PreparationStepAvailability.NotStarted,
+                    "尚未执行的准备项错误显示旧步骤记录。");
                 Ensure(preparation.Count == 2 && preparation[1].Dependencies.Single() == preparation[0].StationId, "工位依赖没有正确加载。");
                 Ensure(preparation[0].StationId != "Production", "显示关联错误改变了准备项的运行标识。");
                 var definition = (preparation[0] as IPreparationDefinitionPreview)?.DefinitionSummary;
@@ -97,15 +100,27 @@ namespace MotionControl.TaskPreparation.Checks
                 device.SetInput("上料到位", false);
 
                 device.SetInput("焊接完成", true);
+                string cancelledRunId;
                 using (var cancel = new CancellationTokenSource())
                 {
                     var entered = new TaskCompletionSource<string>();
                     Task running = preparation[0].ExecuteAsync(new DirectProgress(value => { if (value.Action.Contains("反馈")) entered.TrySetResult(value.Action); }), cancel.Token);
                     await Bounded(entered.Task);
                     Ensure(await entered.Task == "等待焊接完成反馈复位", "准备进度没有定位到实际等待的末端步骤。");
+                    var activeReport = stepFeedback.ReadPreparationStepReport();
+                    Ensure(activeReport.Availability == PreparationStepAvailability.Available
+                        && !string.IsNullOrWhiteSpace(activeReport.RunId)
+                        && activeReport.Steps.Any(step => step.State == PreparationStepState.Waiting),
+                        "执行中的准备任务未公开真实等待节点。");
                     Throws(() => machine.Start(), "准备运行期间允许生产启动。");
                     cancel.Cancel();
                     await ThrowsAsync(() => running, "取消准备没有返回中断结果。");
+                    var cancelledReport = stepFeedback.ReadPreparationStepReport();
+                    Ensure(cancelledReport.Availability == PreparationStepAvailability.Available
+                        && cancelledReport.RunState == PreparationStepRunState.Cancelled
+                        && cancelledReport.RunId == activeReport.RunId,
+                        "停止后未保留本次任务的真实终态记录。");
+                    cancelledRunId = cancelledReport.RunId;
                 }
                 Ensure(device.ReadAxis("Weld_Z").AcceptedCommands == 0, "等待反馈期间错误发送回零。");
                 // 反馈复位等待期间新来料，回零前应再次检查，不能沿用准备开始时的无料结果。
@@ -114,6 +129,11 @@ namespace MotionControl.TaskPreparation.Checks
                     new DirectProgress(value => { if (value.Action.Contains("反馈")) waitingFeedback.TrySetResult(value.Action); }),
                     CancellationToken.None);
                 await Bounded(waitingFeedback.Task);
+                var retryReport = stepFeedback.ReadPreparationStepReport();
+                Ensure(retryReport.Availability == PreparationStepAvailability.Available
+                    && retryReport.RunId != cancelledRunId
+                    && retryReport.RunState == PreparationStepRunState.Running,
+                    "重试准备沿用了上一次取消的步骤记录。");
                 device.SetInput("上料到位", true);
                 device.SetInput("焊接完成", false);
                 await ThrowsAsync(() => interruptedByMaterial, "反馈等待期间来料后仍允许回零。");
@@ -121,6 +141,11 @@ namespace MotionControl.TaskPreparation.Checks
                 device.SetInput("上料到位", false);
                 device.SetInput("焊接完成", true);
                 await ThrowsAsync(() => preparation[0].ExecuteAsync(null, CancellationToken.None), "反馈超时被当成准备完成。");
+                var failedReport = stepFeedback.ReadPreparationStepReport();
+                Ensure(failedReport.Availability == PreparationStepAvailability.Available
+                    && failedReport.RunState == PreparationStepRunState.Failed
+                    && failedReport.Steps.Any(step => step.State == PreparationStepState.Failed),
+                    "超时失败未保留真实失败步骤。");
                 Throws(() => machine.Start(), "准备失败后允许生产启动。");
                 device.SetInput("焊接完成", false);
                 foreach (IStationPreparation item in preparation)
@@ -129,6 +154,12 @@ namespace MotionControl.TaskPreparation.Checks
                     await Bounded(item.ExecuteAsync(null, CancellationToken.None));
                     await item.ValidateReadyAsync(CancellationToken.None);
                 }
+                var completedReport = stepFeedback.ReadPreparationStepReport();
+                Ensure(completedReport.Availability == PreparationStepAvailability.Available
+                    && completedReport.RunState == PreparationStepRunState.Completed
+                    && completedReport.RunId != failedReport.RunId
+                    && completedReport.Steps.Any(step => step.State == PreparationStepState.Completed),
+                    "重新准备完成后未替换失败步骤记录。");
                 Ensure(machine.GetSnapshot().Stations.All(item => item.CompletedCycles == 0 && item.Run == null), "准备结束后自动启动了生产。");
                 Ensure(device.ReadAxis("Weld_Z").Homed && device.ReadAxis("Press_Z").Homed, "实际回零结果未完成。");
                 device.SetInput("压装完成", true);

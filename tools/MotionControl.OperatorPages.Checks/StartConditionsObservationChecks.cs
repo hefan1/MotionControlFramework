@@ -27,7 +27,7 @@ namespace MotionControl.OperatorPages.Checks
             page.SetLanguage("zh-CN");
             page.SetRuntime(null);
             ((Button)page.FindName("StartConditionsButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            page.SetAutomaticStartReadiness(null, false);
+            page.SetAutomaticStartReadiness(null, false, false);
             var message = (TextBlock)page.FindName("StartConditionsMessage");
             var list = (ListBox)page.FindName("StartConditionsList");
             var table = list as ListView;
@@ -39,7 +39,7 @@ namespace MotionControl.OperatorPages.Checks
             Assert(sampleTime != null && (string)sampleTime.GetValue(list.Items[0]) == "未提供", "缺少真实设备采样时间时必须显示未提供。");
             Assert(message.Text.Contains("覆盖不完整") && message.Text.Contains("设备采样时间"), "缺少覆盖与时间边界。");
             Assert(list.Items.Count == 2 && list.Items.Cast<object>().All(item => item.ToString().Contains("未知")), "空运行时连接和报警应显示未知。");
-            page.SetAutomaticStartReadiness("obsolete blocker", false);
+            page.SetAutomaticStartReadiness("obsolete blocker", false, false);
             page.SetRuntime(null);
             ((Button)page.FindName("StartConditionsButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Assert(!list.Items.Cast<object>().Any(item => item.ToString().Contains("obsolete blocker")), "换上下文保留旧 Host 原因。");
@@ -59,7 +59,7 @@ namespace MotionControl.OperatorPages.Checks
             var sessionField = typeof(MachineRuntime).GetField("_connectionSessionId", BindingFlags.NonPublic | BindingFlags.Instance);
             sessionField.SetValue(runtime, Guid.NewGuid());
             page.SetRuntime(runtime);
-            page.SetAutomaticStartReadiness(null, false);
+            page.SetAutomaticStartReadiness(null, false, false);
             var ownerField = typeof(MachineRuntime).GetField("_controlOwner", BindingFlags.NonPublic | BindingFlags.Instance);
             object originalOwner = ownerField.GetValue(runtime);
             try
@@ -78,7 +78,7 @@ namespace MotionControl.OperatorPages.Checks
             var station = list.Items.Cast<object>().Single(item => (string)item.GetType().GetProperty("Key").GetValue(item) == "preparation/StableStation42");
             Assert((string)station.GetType().GetProperty("ObjectId").GetValue(station) == "StableStation42" && station.ToString().Contains("不满足"), "准备状态未保留真实对象ID或未准备结论。");
             sessionField.SetValue(runtime, null);
-            page.SetAutomaticStartReadiness("obsolete blocker", false);
+            page.SetAutomaticStartReadiness("obsolete blocker", false, false);
             Assert(card.IsConnected && list.Items.Count == 2 && list.Items.Cast<object>().All(item => item.ToString().Contains("未知"))
                 && ((Button)page.FindName("PrepareAllButton")).IsEnabled, "连接未知时入口或条件显示不正确。");
             ((Button)page.FindName("PrepareAllButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));

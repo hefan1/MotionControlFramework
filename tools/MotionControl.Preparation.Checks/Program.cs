@@ -48,6 +48,7 @@ namespace MotionControl.Preparation.Checks
             await PreparationPreflightMarkerAsync();
             await StopBeforeStartPermitAsync();
             await StopWhileIdentityGateBlockedAsync();
+            await PreparationStepFeedbackChecksAsync();
         }
 
         /// <summary>会话锁迟滞时停止登记不能被启动线程间接阻塞，旧许可随后必须被拒绝。</summary>
