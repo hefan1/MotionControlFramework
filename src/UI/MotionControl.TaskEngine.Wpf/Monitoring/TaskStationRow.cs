@@ -108,6 +108,8 @@ namespace MotionControl.TaskEngine.Wpf.Monitoring
                 ? snapshot.Run.PauseStatus : TaskPauseStatus.NotPaused;
             if (snapshot.State == StationTaskState.Executing && snapshot.Run?.State == TaskRunState.Paused && pause == TaskPauseStatus.NotPaused)
                 pause = TaskPauseStatus.Pending;
+            if (machineState == TaskMachineState.Faulted && pause == TaskPauseStatus.Pending)
+                NeedsAttention = true;
             if (pause == TaskPauseStatus.Failed)
             {
                 NeedsAttention = true;

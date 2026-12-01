@@ -20,7 +20,7 @@
 ## 验证结果与边界
 
 - `dotnet build src/Host/MotionControl.Host.Wpf/MotionControl.Host.Wpf.csproj -c Release -v:quiet`：0 警告、0 错误。
-- 验证工具 `MotionControl.Workbench.Checks`：整机故障下不同工位状态、需处理筛选、故障／暂停／停止／完成的步骤记录、从未运行工位标题，以及未选工位的空状态均通过。
+- 验证工具 `MotionControl.Workbench.Checks`：整机故障下不同工位状态、需处理筛选、故障／暂停／停止／完成的步骤记录、从未运行工位标题，以及未选工位的空状态均通过。其他工位已确认停稳时不显示旧运动描述；尚未确认停稳时进入「需处理」筛选。
 - 正式 Release Host exe 使用独立工程 `artifacts/smoke/RunWorkbenchUi-20261201`（13 轴、4 工位、19 项任务）打开，核对了窗口标题与进程路径；连接本机软件控制器并读取正式任务会话成功。屏幕上核对了四工位列表、选中工位详情、状态筛选 `0 / 4` 后仍保留选中详情，以及切换到焊接工位后的详情联动。任务装载后的空工具条已消失，未运行工位标题为「当前步骤」。
 - 初次读取失败是这份新建隔离工程携带四个未登记的样例参数文件；文件已移至该工程的 `TestFixtureSourceBackup/Parameters`，来源配置未改，随后正式 Host 任务读取成功。
 - 该独立工程连接后提示 `ALARM_HANDOFF_UNCONFIRMED`，恢复证据待现场核查。未清除该证据，也未为截图强行启动自动生产。因此本轮正式窗口没有运行中多工位、报警恢复的同状态截图；这些状态由组件检查覆盖，不能当作正式 Host 生产循环验收。
