@@ -241,6 +241,8 @@
     <sys:String x:Key="状态暂停中">暂停中</sys:String>
     <sys:String x:Key="状态已暂停">已暂停</sys:String>
     <sys:String x:Key="状态已停止">已停止</sys:String>
+    <sys:String x:Key="状态已停止资源待核查">已停止 · 资源待核查</sys:String>
+    <sys:String x:Key="停机资源待核查说明">停止流程已收尾，轴停稳；任务资源仍待现场核查，请查看工位操作。</sys:String>
     <sys:String x:Key="状态报警">报警</sys:String>
     <sys:String x:Key="尚未配置轴">当前设备没有配置逻辑轴。完成轴映射后，本页会显示手动点动、回零和定位操作。</sys:String>
     <sys:String x:Key="当前位置">位置</sys:String>

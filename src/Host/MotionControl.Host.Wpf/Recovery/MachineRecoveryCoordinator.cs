@@ -127,7 +127,7 @@ namespace MotionControl.Host.Wpf.Recovery
             try
             {
                 if (_recoveryStore.HasUnfinishedAutomaticRun())
-                    RecoveryBlockReason = "上次设备运行或准备动作未确认安全停止，设备与在制品状态未知。请联系维护人员核对现场和恢复记录；禁止直接清除运行标记。";
+                    RecoveryBlockReason = "上次设备运行或准备留下待核查记录。即使上次已受控停机并关闭任务，当前轴、夹具和在制品状态仍须重新确认；若上次异常退出，还须核对轴是否停稳。请按设备规程核查现场、清料或初始化；禁止直接清除运行标记。";
             }
             catch (Exception error)
             {

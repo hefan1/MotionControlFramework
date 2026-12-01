@@ -852,11 +852,16 @@ namespace MotionControl.Host.Wpf
                 : state == MachineRunState.Ready && !string.IsNullOrWhiteSpace(_automaticStartBlockReason)
                     ? "状态启动条件未满足"
                     : GetMachineStateResourceKey(state);
+            bool resourcesNeedReview = state == MachineRunState.Stopped && _machineRuntime != null
+                && _machineRuntime.GetTaskResourceRecoveryState() != TaskResourceRecoveryState.Clear;
+            if (resourcesNeedReview) stateResourceKey = "状态已停止资源待核查";
             string stateText = GetLocalizedText(stateResourceKey);
 
             CurrentMachineState.SetResourceReference(TextBlock.TextProperty, stateResourceKey);
             HeaderMessage.Text = GetLocalizedText("设备状态标题") + stateText;
-            HeaderMessage.ToolTip = state == actualState ? _machineRuntime?.StateReason : null;
+            string stateReason = state == actualState ? _machineRuntime?.StateReason : null;
+            if (resourcesNeedReview) stateReason = GetLocalizedText("停机资源待核查说明");
+            HeaderMessage.ToolTip = stateReason;
             UpdateAutomaticStartReadinessPages();
             var taskLauncher = _taskMonitorPage as Tasks.TaskMonitorLauncher;
             taskLauncher?.RefreshMachineStateReason();

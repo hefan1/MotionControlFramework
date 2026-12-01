@@ -149,7 +149,7 @@ namespace MotionControl.Framework.Runtime.Machine
                     _productionStopSession = null;
                 }
                 ApplyStateTransition(nextState, nextState == MachineRunState.Ready
-                    ? "整机复位完成" : "流程和资源已收尾，所有映射轴反馈停稳");
+                    ? "整机复位完成" : "停止流程已收尾，所有映射轴反馈停稳");
             }
 
             void GuardedCommit()
