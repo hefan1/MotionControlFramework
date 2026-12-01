@@ -1,4 +1,5 @@
 using MotionControl.TaskEngine.Device.Actions;
+using MotionControl.GantryActions;
 
 namespace MotionControl.Host.Wpf
 {
@@ -11,6 +12,7 @@ namespace MotionControl.Host.Wpf
         internal static DeviceActionRegistry Create()
         {
             var actions = new DeviceActionRegistry();
+            GantryGripActions.Register(actions);
             return actions;
         }
     }

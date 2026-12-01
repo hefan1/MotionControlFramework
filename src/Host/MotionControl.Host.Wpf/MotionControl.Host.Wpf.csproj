@@ -21,6 +21,8 @@
     <ProjectReference Include="..\..\Adapters\MotionCards\Googol\Gen\Adapter\MotionControl.Adapter.MotionCard.Googol.Gen.csproj" />
     <ProjectReference Include="..\..\Adapters\MotionCards\ZMotion\Adapter\MotionControl.Adapter.MotionCard.ZMotion.csproj" />
     <ProjectReference Include="..\..\Adapters\MotionCards\Virtual\Adapter\MotionControl.Adapter.MotionCard.Virtual.csproj" />
+    <!-- 本隔离设备构建显式引用设备专属动作；通用 Host 项目不包含此引用。 -->
+    <ProjectReference Include="$(MotionControlValidationRoot)\tools\MotionControl.GantryActions\MotionControl.GantryActions.csproj" />
     <ProjectReference Include="$(MotionControlValidationRoot)\tools\MotionControl.VirtualController\MotionControl.VirtualController.csproj"
                       ReferenceOutputAssembly="false" Condition="'$(MotionControlIncludeVirtualController)' == 'true'" />
   </ItemGroup>
