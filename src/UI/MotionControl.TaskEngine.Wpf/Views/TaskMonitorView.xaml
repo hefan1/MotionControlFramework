@@ -188,7 +188,7 @@
         <TextBlock x:Name="StationDetailsState" Foreground="{Binding Color, FallbackValue=#596B7D}" FontSize="11" TextWrapping="Wrap" MaxWidth="130"/>
        </Border>
        <StackPanel>
-        <TextBlock Text="{DynamicResource 任务监控.当前执行节点}" FontSize="11" Foreground="#596B7D"/>
+        <TextBlock x:Name="StationStepPositionLabel" Text="{DynamicResource 任务监控.当前步骤}" FontSize="11" Foreground="#596B7D"/>
         <TextBlock x:Name="ExecutingNodesText" TextWrapping="Wrap" FontWeight="SemiBold" Margin="0,3,0,0"/>
        </StackPanel>
       </DockPanel>

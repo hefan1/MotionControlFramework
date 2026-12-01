@@ -81,6 +81,8 @@ namespace MotionControl.Host.Wpf.Tasks
         private readonly WrapPanel _nextStepButtons;
         /// <summary>尚未读取会话时提供明确的设备流程装载入口；装载本身不启动设备。</summary>
         private readonly Button _loadButton;
+        /// <summary>工作台读取会话后隐藏空的任务工具条，工位筛选留在监控页。</summary>
+        private readonly Border _toolbarCard;
         private readonly Button _preparationNavigationButton;
         private readonly Button _stationActionsNavigationButton;
         /// <summary>运行工作台已有整机摘要和侧栏导航；工位区仅保留工位相关信息。</summary>
@@ -314,12 +316,13 @@ namespace MotionControl.Host.Wpf.Tasks
             DockPanel.SetDock(toolbar, Dock.Left);
             toolbarLayout.Children.Add(toolbar);
             toolbarLayout.Children.Add(_runStatus);
-            root.Children.Add(new Border
+            _toolbarCard = new Border
             {
                 Child = toolbarLayout, Background = Brush("#F7F9FC"), BorderBrush = Brush("#D8E2EE"),
                 BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(5),
                 Padding = new Thickness(7, 4, 7, 4), Margin = new Thickness(0, 0, 0, 8)
-            });
+            };
+            root.Children.Add(_toolbarCard);
 
             var summary = new StackPanel();
             _machineStateReason = new TextBlock { TextWrapping = TextWrapping.Wrap,
@@ -469,7 +472,8 @@ namespace MotionControl.Host.Wpf.Tasks
                 : !string.IsNullOrWhiteSpace(_runtime?.RecoveryBlockReason)
                     ? PageText("任务尚未读取；设备恢复信息待确认，请先核查现场和设备准备页的恢复诊断。", "Tasks are not loaded; recovery requires inspection. Check the equipment and recovery diagnostics on the preparation page first.")
                     : PageText("任务尚未读取。读取后可在此查看工位步骤与运行状态。", "Tasks are not loaded. Load tasks to view station steps and run status.");
-            if (_workbenchPresentation && _session == null && string.IsNullOrWhiteSpace(_runtime?.RecoveryBlockReason))
+            // 整机摘要已经给出失联与恢复引导；工位行保留“流程未读取”，避免重复一整段提示。
+            if (_workbenchPresentation && _session == null)
                 _emptyState.Visibility = Visibility.Collapsed;
             UpdateRunStatus();
             UpdateCommandAvailability();
@@ -1073,6 +1077,9 @@ namespace MotionControl.Host.Wpf.Tasks
             _recoverResourcesButton.Visibility = hasBlockedResources ? Visibility.Visible : Visibility.Collapsed;
             _recoverResourcesButton.IsEnabled = hasBlockedResources && connected && taskState == TaskMachineState.Stopped
                 && !_commandInProgress && !_runtime.IsPreparing;
+            _toolbarCard.Visibility = _workbenchPresentation && _loadButton.Visibility != Visibility.Visible
+                && _recoverResourcesButton.Visibility != Visibility.Visible && _stepDebugEntry.Visibility != Visibility.Visible
+                ? Visibility.Collapsed : Visibility.Visible;
             UpdateNextAction(connected, taskState, hasBlockedResources);
             RefreshContextVisibility(connected, taskState, hasBlockedResources);
             _host.RefreshMachineStateDisplay();

@@ -117,19 +117,24 @@ namespace MotionControl.TaskEngine.Wpf.Views
             UpdateHandshake(station);
             UpdateStationDetails(row);
             ExecutingNodesText.ToolTip = null;
+            var run = station?.Run;
+            // 尚未启动的工位没有可保留的运行位置，不能把空快照称为“保留步骤”。
+            bool retained = run != null && (_snapshot?.State != TaskMachineState.Running
+                || station?.State != StationTaskState.Executing || run.State != TaskRunState.Running);
+            StationStepPositionLabel.Text = T(retained ? "保留步骤"
+                : station?.PendingDebugStepId != null ? "待执行步骤" : "当前步骤");
             if (_refreshFailed)
             {
                 ExecutingNodesText.Text = ViewedNodeText.Text = T("节点摘要读取失败");
                 return;
             }
-            var run = station?.Run;
             if (!_sessionIdentityCurrent)
                 ExecutingNodesText.Text = T("未知");
             else if (run == null)
                 ExecutingNodesText.Text = T("没有节点运行快照");
-            else if (_snapshot?.State != TaskMachineState.Running || station.State != StationTaskState.Executing
-                || run.State != TaskRunState.Running)
-                ExecutingNodesText.Text = T("留存运行快照");
+            else if (retained || station.PendingDebugStepId != null)
+                ExecutingNodesText.Text = row.Action == "—" || string.IsNullOrWhiteSpace(row.Action)
+                    ? T("没有可确认的步骤记录") : row.Action;
             else
             {
                 var active = run.Nodes.Where(n => n.State == TaskNodeState.Running || n.State == TaskNodeState.Moving

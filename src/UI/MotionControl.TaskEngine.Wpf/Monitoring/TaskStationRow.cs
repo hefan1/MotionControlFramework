@@ -1,4 +1,5 @@
 ﻿using System.ComponentModel;
+using System.Collections.Generic;
 using System.Linq;
 using System;
 using MotionControl.Framework.Contracts.Flow;
@@ -65,8 +66,27 @@ namespace MotionControl.TaskEngine.Wpf.Monitoring
                 ? snapshot.Run?.Nodes.Where(node => node.State == TaskNodeState.Failed).ToList() : null;
             if (failed != null)
                 failed = failed.Where(node => !failed.Any(child => child.ParentExecutionId == node.ExecutionId)).ToList();
+            // 已完成或终止的节点仅是最后的步骤记录，供核查而不表示正在执行或可续跑。
+            List<TaskNodeSnapshot> retained = null;
+            if ((snapshot.State == StationTaskState.Stopped || snapshot.State == StationTaskState.Completed)
+                && snapshot.Run != null)
+            {
+                var parentIds = new HashSet<string>(
+                    snapshot.Run.Nodes.Select(node => node.ParentExecutionId).Where(id => id != null), StringComparer.Ordinal);
+                retained = snapshot.Run.Nodes.Where(node => !parentIds.Contains(node.ExecutionId)).ToList();
+                var cancelled = snapshot.State == StationTaskState.Stopped
+                    ? retained.Where(node => node.State == TaskNodeState.Cancelled || node.State == TaskNodeState.Failed).ToList()
+                    : new List<TaskNodeSnapshot>();
+                if (cancelled.Count > 0) retained = cancelled;
+                else
+                {
+                    var lastCompleted = retained.LastOrDefault(node => node.State == TaskNodeState.Completed);
+                    retained = lastCompleted == null ? null : new List<TaskNodeSnapshot> { lastCompleted };
+                }
+            }
             Action = failed != null && failed.Count > 0 ? string.Join(" / ", failed.Select(node => node.Name))
-                : leaves != null && leaves.Count > 0 ? string.Join(" / ", leaves.Select(node => node.Name)) : "—";
+                : leaves != null && leaves.Count > 0 ? string.Join(" / ", leaves.Select(node => node.Name))
+                : retained != null && retained.Count > 0 ? string.Join(" / ", retained.Select(node => node.Name)) : "—";
             EngineeringDetail = failed != null && failed.Count > 0
                 ? string.Join("；", failed.Select(node => node.Detail)) : snapshot.Detail;
             Detail = failed != null && failed.Count > 0
@@ -107,10 +127,22 @@ namespace MotionControl.TaskEngine.Wpf.Monitoring
             else if (snapshot.State == StationTaskState.Completed) { state = "已完成"; Color = "#16824B"; }
             else if (snapshot.State == StationTaskState.Stopped) state = "已终止";
             else if (snapshot.State == StationTaskState.Executing && snapshot.Run?.State == TaskRunState.Cancelling) { state = "停止中，等待动作收尾"; Color = "#946200"; }
-            else if (machineState == TaskMachineState.Faulted || machineState == TaskMachineState.NeedsReset)
+            else if (machineState == TaskMachineState.Faulted)
+            {
+                // 整机故障由具体故障工位或设备级报警承担，不能把其他工位也标成自身故障。
+                // 在途动作只有确认停稳后才称为随整机停机；原步骤和等待诊断仍保留供核查。
+                bool stopUnconfirmed = snapshot.State == StationTaskState.Executing && pause != TaskPauseStatus.Confirmed;
+                state = stopUnconfirmed ? "停稳待确认" : "随整机停机";
+                Color = stopUnconfirmed ? "#946200" : "#596B7D";
+                NeedsAttention |= stopUnconfirmed;
+                if (!stopUnconfirmed)
+                    Detail = text("等待整机恢复") + (snapshot.State == StationTaskState.Executing || string.IsNullOrWhiteSpace(Detail)
+                        ? string.Empty : " · " + Detail);
+            }
+            else if (machineState == TaskMachineState.NeedsReset)
             {
                 state = machineState.ToString();
-                Color = machineState == TaskMachineState.NeedsReset ? "#946200" : "#B42318";
+                Color = "#946200";
             }
             else if (machineState != TaskMachineState.Running) state = machineState.ToString();
             else if (waitingForDebug) state = "等待单步许可";
