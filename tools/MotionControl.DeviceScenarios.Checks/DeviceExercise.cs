@@ -28,10 +28,10 @@ namespace MotionControl.DeviceScenarios.Checks
     /// <summary>正式Host装载入口与实际Virtual适配器的设备级检查；窗口交互由父任务另行验收。</summary>
     internal static class DeviceExercise
     {
-        internal static async Task RunAsync(string root, string exe, int cycles)
+        internal static async Task RunAsync(string root, string exe, int cycles, DeviceActionRegistry actions = null)
         {
-            DeviceProject.Check(root);
-            var controller = new DeviceController(root, exe);
+            DeviceProject.Check(root, actions);
+            var controller = new DeviceController(root, exe, actions: actions);
             var scenario = controller.Scenario; var store = new MachineConfigurationStore(root);
             var axisDefinitions = store.LoadJson<JObject>(DeviceProject.MachineId, "HardwareConfig/AxisParameters.json")["axes"].ToObject<List<AxisHardwareDefinition>>();
             var io = store.LoadJson<JObject>(DeviceProject.MachineId, "HardwareConfig/IoMapping.json");
@@ -62,8 +62,8 @@ namespace MotionControl.DeviceScenarios.Checks
                 variableDocument.Validate(); var variables = new DeviceVariableStore(variableDocument.Variables);
                 var loader = typeof(MainWindow).Assembly.GetType("MotionControl.Host.Wpf.Tasks.HostTaskSessionLoader", true);
                 session = Invoke<TaskMonitorSession>(loader, "Load", store, DeviceProject.MachineId, cards, card, variables, runtime,
-                    runtime.ConnectionSessionId.Value, new DeviceActionRegistry());
-                runtime.ConfigurePreparations(Invoke<IReadOnlyList<IStationPreparation>>(loader, "LoadPreparations", store, DeviceProject.MachineId, session));
+                    runtime.ConnectionSessionId.Value, actions ?? new DeviceActionRegistry());
+                runtime.ConfigurePreparations(Invoke<IReadOnlyList<IStationPreparation>>(loader, "LoadPreparations", store, DeviceProject.MachineId, session, actions));
                 session.Publish(DeviceProject.MachineId);
                 Require(!session.IsExample && session.TaskDevice is MachineTaskDevice, "正式装载退回了离线设备。");
                 await Bounded(runtime.PrepareAsync("DeviceReady", CancellationToken.None), 30000);

@@ -151,6 +151,10 @@ namespace MotionControl.MachineDevice.Checks
                     return;
                 }
                 await machine.CloseForShutdownAsync().ConfigureAwait(false);
+                int readsBeforeCapture = io.OutputReads;
+                var verifiedOutputs = await runtime.CaptureShutdownOutputsAsync(new[] { "Vacuum" }, CancellationToken.None).ConfigureAwait(false);
+                Ensure(verifiedOutputs.Count == 1 && verifiedOutputs["Vacuum"] && io.OutputReads == readsBeforeCapture + 2,
+                    "退出输出快照没有复用两次稳定读取，或丢失实际夹持输出。");
                 // 已封存后常规关闭只能复用成功结果，不能删除日志或提前归还控制权。
                 Task sealedClose = machine.CloseForShutdownAsync();
                 Ensure(ReferenceEquals(sealedClose, machine.CloseAsync()), "两种关闭入口未复用已成功的封存结果。");

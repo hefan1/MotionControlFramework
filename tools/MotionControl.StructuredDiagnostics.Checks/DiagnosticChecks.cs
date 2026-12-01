@@ -50,6 +50,27 @@ namespace MotionControl.StructuredDiagnostics.Checks
             var waits = new[] { first, second, resource };
             string rendered = StationOperatorPresentation.DescribeWaitItems(waits, true, Fixtures.Text);
             Fixtures.Require(waits.All(item => rendered.Contains(item.ObjectId)), "多项等待没有全部显示，或对象名称被拆分。");
+            Fixtures.Require(rendered.Contains("区域;Camera=1：尚未取得")
+                && !rendered.Contains("区域;Camera=1：期望")
+                && !rendered.Contains("区域;Camera=1：采样"),
+                "共享资源申请被误显示为硬件采样或反馈质量。");
+            var pendingCard = StationOperatorPresentation.DescribeWaitCard(resource, Fixtures.Text);
+            Fixtures.Require(pendingCard.Name == resource.ObjectId && pendingCard.ExpectedLabel == "占用申请"
+                && pendingCard.ActualLabel == "取得情况" && pendingCard.Actual == "尚未取得"
+                && pendingCard.ResultLabel == "活动时限" && pendingCard.Result == "未提供",
+                "等待卡片没有保留资源标识，或把未取得伪装成采样值。");
+            var timedResource = new StationWaitItem(StationWaitKind.Resource, "resource.acquire_group", StationObjectKind.Resource,
+                "Axis:Conveyor_R", "Axis:Conveyor_R", "取得资源占用", "已取得", StationValueQuality.Good,
+                satisfied: true, timeoutMilliseconds: 60000);
+            var heldCard = StationOperatorPresentation.DescribeWaitCard(timedResource, Fixtures.Text);
+            Fixtures.Require(heldCard.Name == "Axis:Conveyor_R" && heldCard.Actual == "已取得"
+                && heldCard.Result == "60000 ms"
+                && StationOperatorPresentation.DescribeWaitItem(timedResource, Fixtures.Text).Contains("活动时限 60000 ms"),
+                "已取得资源或活动时限没有正确呈现。");
+            var inputCard = StationOperatorPresentation.DescribeWaitCard(first, Fixtures.Text);
+            Fixtures.Require(inputCard.ExpectedLabel == "目标或期望" && inputCard.ActualLabel == "采样值"
+                && inputCard.ResultLabel == "采样状态" && inputCard.Actual == "未提供",
+                "资源等待的显示分支改变了输入的采样反馈。");
             Fixtures.Require(OperationSnapshot.FindSingleWaitingInput(waits, true) == null,
                 "多对象等待错误地选择了唯一输入。");
             Fixtures.Require(OperationSnapshot.FindSingleWaitingInput(new[] { first }, false) == null,

@@ -3,6 +3,8 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using Newtonsoft.Json.Linq;
+using MotionControl.GantryActions;
+using MotionControl.TaskEngine.Device.Actions;
 
 namespace MotionControl.DeviceScenarios.Checks
 {
@@ -15,8 +17,14 @@ namespace MotionControl.DeviceScenarios.Checks
             {
                 if (args.Length == 4 && args[0] == "create" && int.TryParse(args[3], out int port))
                     DeviceProject.Create(ScenarioDefinition.Create(args[1]), args[2], port);
+                else if (args.Length == 3 && args[0] == "create-gantry-action" && int.TryParse(args[2], out int actionPort))
+                    GantryActionProject.Create(args[1], actionPort);
                 else if (args.Length == 2 && args[0] == "check") DeviceProject.Check(args[1]);
                 else if (args.Length == 3 && args[0] == "serve") DeviceController.Serve(args[1], args[2]);
+                else if (args.Length == 3 && args[0] == "serve-gantry-action")
+                    DeviceController.Serve(args[1], args[2], actions: GantryActionRegistry());
+                else if (args.Length == 3 && args[0] == "recover-gantry-action")
+                    GantryActionRecovery.Run(args[1], args[2], GantryActionRegistry());
                 else if (args.Length == 3 && args[0] == "attach") DeviceController.Serve(args[1], args[2], true);
                 else if (args.Length == 3 && args[0] == "verify-transport") DeviceController.VerifyTransport(args[1], args[2]);
                 else if (args.Length == 4 && args[0] == "recover-buffer")
@@ -29,10 +37,23 @@ namespace MotionControl.DeviceScenarios.Checks
                     if (cycles < 2 || cycles > 200) throw new ArgumentOutOfRangeException("cycles", "循环数为2至200。");
                     DeviceExercise.RunAsync(args[1], args[2], cycles).GetAwaiter().GetResult();
                 }
-                else throw new ArgumentException("create <gantry|buffer|path> <new-root> <port> | check <root> | serve|attach <root> <Release-controller-exe> | exercise <root> <Release-controller-exe> [cycles]");
+                else if ((args.Length == 3 || args.Length == 4) && args[0] == "exercise-gantry-action")
+                {
+                    int cycles = args.Length == 4 ? int.Parse(args[3]) : 5;
+                    if (cycles < 2 || cycles > 200) throw new ArgumentOutOfRangeException("cycles", "循环数为2至200。");
+                    DeviceExercise.RunAsync(args[1], args[2], cycles, GantryActionRegistry()).GetAwaiter().GetResult();
+                }
+                else throw new ArgumentException("create <gantry|buffer|path> <new-root> <port> | create-gantry-action <new-root> <port> | check <root> | serve|attach <root> <Release-controller-exe> | exercise <root> <Release-controller-exe> [cycles]");
                 return 0;
             }
             catch (Exception error) { Console.Error.WriteLine(error); return 1; }
+        }
+
+        internal static DeviceActionRegistry GantryActionRegistry()
+        {
+            var actions = new DeviceActionRegistry();
+            GantryGripActions.Register(actions);
+            return actions;
         }
     }
 

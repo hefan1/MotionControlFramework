@@ -10,6 +10,7 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using MotionControl.Framework.Runtime.Configuration;
+using MotionControl.TaskEngine.Device.Actions;
 using Newtonsoft.Json.Linq;
 
 namespace MotionControl.DeviceScenarios.Checks
@@ -37,9 +38,9 @@ namespace MotionControl.DeviceScenarios.Checks
         private bool _toolActive;
         private readonly List<JObject> _toolEdges = new List<JObject>();
 
-        internal DeviceController(string root, string exe, bool attach = false)
+        internal DeviceController(string root, string exe, bool attach = false, DeviceActionRegistry actions = null)
         {
-            DeviceProject.Check(root); Root = root; Scenario = DeviceProject.Read(root);
+            DeviceProject.Check(root, actions); Root = root; Scenario = DeviceProject.Read(root);
             Exe = Path.GetFullPath(exe);
             if (!File.Exists(Exe) || Path.GetFileName(Exe) != "MotionControl.VirtualController.exe"
                 || Exe.IndexOf(Path.DirectorySeparatorChar + "Release" + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) < 0)
@@ -335,11 +336,11 @@ namespace MotionControl.DeviceScenarios.Checks
                 Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar).ToUpperInvariant() + "|" + id))).Replace("-", "").ToLowerInvariant();
         }
 
-        internal static void Serve(string root, string exe, bool attach = false)
+        internal static void Serve(string root, string exe, bool attach = false, DeviceActionRegistry actions = null)
         {
             string end = Path.Combine(root, "StopDeviceScenario.flag");
             if (File.Exists(end)) throw new IOException("本工程已有结束标记，请使用新的独立工程。");
-            var controller = new DeviceController(root, exe, attach);
+            var controller = new DeviceController(root, exe, attach, actions);
             try
             {
                 if (attach) controller.ResumeExistingModel();

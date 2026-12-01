@@ -44,6 +44,7 @@ namespace MotionControl.StructuredDiagnostics.Checks
             switch (key)
             {
                 case "等待对象采样格式": return "{0}：期望 {1}；实际 {2}；{3}";
+                case "资源等待摘要格式": return "{0}：{1}";
                 case "等待项时限格式": return "活动时限 {0} ms";
                 case "结构化等待超时格式": return "等待超时：活动时限 {0}";
                 case "毫秒格式": return "{0} ms";

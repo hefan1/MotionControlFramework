@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>MotionControl.GantryActions.Checks</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../MotionControl.GantryActions/MotionControl.GantryActions.csproj" />
+    <ProjectReference Include="$(MotionControlProductionRoot)/src/Core/MotionControl.Framework.Runtime/MotionControl.Framework.Runtime.csproj" />
+    <ProjectReference Include="$(MotionControlProductionRoot)/src/Tasks/MotionControl.TaskEngine/MotionControl.TaskEngine.csproj" />
+  </ItemGroup>
+</Project>

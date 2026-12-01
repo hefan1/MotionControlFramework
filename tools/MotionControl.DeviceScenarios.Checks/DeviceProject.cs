@@ -11,6 +11,7 @@ using MotionControl.Framework.Runtime.Alarms;
 using MotionControl.Framework.Runtime.Configuration;
 using MotionControl.Framework.Runtime.Variables;
 using MotionControl.Host.Wpf;
+using MotionControl.TaskEngine.Device.Actions;
 using MotionControl.TaskEngine.Definitions;
 using MotionControl.TaskEngine.Device;
 using MotionControl.TaskEngine.Editing;
@@ -98,12 +99,12 @@ namespace MotionControl.DeviceScenarios.Checks
             return ScenarioDefinition.Create((string)marker["scenario"]);
         }
 
-        internal static void Check(string root)
+        internal static void Check(string root, DeviceActionRegistry actions = null)
         {
             var scenario = Read(root); var store = new MachineConfigurationStore(root);
             if (!string.Equals(MachineProjectCreationService.ReadProjectRoot(Path.Combine(root, "EquipmentProject.json")), Path.GetFullPath(root), StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException("工程根身份不一致。");
-            var workspace = new TaskWorkspaceStore(store, Capabilities(store)); var active = workspace.Load(MachineId, false);
+            var workspace = new TaskWorkspaceStore(store, Capabilities(store), actions); var active = workspace.Load(MachineId, false);
             RequireNoErrors(workspace.Check(active));
             if (!active.Machine.Stations.Select(station => station.StationId).SequenceEqual(scenario.Stations.Select(station => station.StationId)))
                 throw new InvalidDataException("设备工位与本验收场景不一致，不能继续运行原夹具。");
@@ -117,21 +118,22 @@ namespace MotionControl.DeviceScenarios.Checks
             foreach (var pair in scenario.Outputs) RequireIo((JArray)io["digitalOutputs"], pair.Key, pair.Value);
             if (new TaskStationPreparationStore(store).Load(MachineId).Stations.Single().TaskId != "PrepareDevice")
                 throw new InvalidDataException("准备配置不一致。");
-            new MachineProjectPackageService(store, MachineId, new[] { "Virtual" }, resolveTaskCapabilities: backend => Capabilities(store),
+            new MachineProjectPackageService(store, MachineId, new[] { "Virtual" }, actionRegistry: actions,
+                resolveTaskCapabilities: backend => Capabilities(store),
                 validateCard: card => card.AxisCount == 4 && card.CardCount == 1 && card.Backend == "Virtual" && card.AdapterType == "Virtual"
                     ? null : "场景控制器选择已变化。").ValidateTaskOnlyProject();
-            RejectUnsupportedInterlock(store);
+            RejectUnsupportedInterlock(store, actions);
             Console.WriteLine("PASS: " + scenario.Name + " v2工程、任务、准备与轴IO引用。");
         }
 
         /// <summary>只修改内存副本作负控，确认正式检查和应用均拒绝尚未实现的资源互锁。</summary>
-        private static void RejectUnsupportedInterlock(MachineConfigurationStore store)
+        private static void RejectUnsupportedInterlock(MachineConfigurationStore store, DeviceActionRegistry actions)
         {
             var capabilities = Capabilities(store);
             if (capabilities.SupportsAxisGroupMove || capabilities.SupportsInterlockConditions
                 || !capabilities.SupportsCoordinatedMotion || !capabilities.SupportsCoordinatedPathMotion)
                 throw new InvalidOperationException("当前Virtual能力边界变化，请重新审阅设备验收夹具。");
-            var workspace = new TaskWorkspaceStore(store, capabilities); var copy = workspace.Load(MachineId, false);
+            var workspace = new TaskWorkspaceStore(store, capabilities, actions); var copy = workspace.Load(MachineId, false);
             string before = workspace.ComputeSignature(MachineId);
             var scope = copy.Tasks.SelectMany(task => Scopes(task.Definition.Root)).First();
             string axis = scope.Resources.First(resource => resource.StartsWith("Axis:", StringComparison.Ordinal)).Substring(5);

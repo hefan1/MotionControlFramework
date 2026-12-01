@@ -161,6 +161,12 @@ namespace MotionControl.OperatorPages.Checks
                 app.Shutdown();
                 return failures == 0 ? 0 : 1;
             }
+            if (args.Length == 1 && args[0] == "--multicard-host-boundary")
+            {
+                Check("正式 Host 明确拒绝双卡且不连接首卡", HostMultiCardBoundaryChecks.Run, ref failures);
+                app.Shutdown();
+                return failures == 0 ? 0 : 1;
+            }
             if (args.Length == 1 && args[0] == "--current-alarms-layout")
             {
                 Check("V1.8 当前报警布局与断连状态", V18CurrentAlarmsLayoutChecks.Run, ref failures);
@@ -190,6 +196,7 @@ namespace MotionControl.OperatorPages.Checks
             if (args.Length == 1 && args[0] == "--shutdown-retry")
             {
                 Check("退出重试原关闭", () => RunUiAsync(BoundTaskLoadChecks.RunShutdownRetryCheckAsync), ref failures);
+                Check("Blocked 关闭后核查及退出交接", () => RunUiAsync(BoundTaskLoadChecks.RunBlockedInspectionAndShutdownRetryAsync), ref failures);
                 app.Shutdown();
                 return failures == 0 ? 0 : 1;
             }
@@ -211,6 +218,7 @@ namespace MotionControl.OperatorPages.Checks
             Check("连接上下文撤销与监控收尾", () => RunUiAsync(ConnectionContextGuardChecks.RunAsync), ref failures);
             Check("运行与准备页面来源隔离", () => RunUiAsync(PublicationDisplayIsolationChecks.RunAsync), ref failures);
             Check("退出重试原关闭", () => RunUiAsync(BoundTaskLoadChecks.RunShutdownRetryCheckAsync), ref failures);
+            Check("Blocked 关闭后核查及退出交接", () => RunUiAsync(BoundTaskLoadChecks.RunBlockedInspectionAndShutdownRetryAsync), ref failures);
             Check("退出原上下文保护", () => RunUiAsync(BoundTaskLoadChecks.RunHostShutdownChecksAsync), ref failures);
             Check("任务入口关闭超时与迟到完成", LauncherCloseTimeoutChecks.Run, ref failures);
             Check("未知状态、真实Runtime来源和无硬件调用", RuntimeSource, ref failures);
@@ -248,6 +256,7 @@ namespace MotionControl.OperatorPages.Checks
             Check("IO 反馈关联持久化与无效配置", IoFeedbackAssociationChecks.Run, ref failures);
             Check("IO 关联反馈显示与独立读取", IoFeedbackMonitorChecks.Run, ref failures);
             Check("控制器后端选择与设备映射保护", HostBackendSelectionChecks.Run, ref failures);
+            Check("正式 Host 明确拒绝双卡且不连接首卡", HostMultiCardBoundaryChecks.Run, ref failures);
             Check("重复连接通知与过期通知不替换运行时", HostConnectionSynchronizationChecks.Run, ref failures);
             Check("Host导航和返回原页面", HostNavigation, ref failures);
             Check("设备准备运行与配置入口", PreparationWorkspaceChecks.Run, ref failures);

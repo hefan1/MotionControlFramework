@@ -33,6 +33,11 @@ namespace MotionControl.MachineDevice.Checks
         private static int Main(string[] args)
         {
             int failures = 0;
+            if (args.Length == 1 && args[0] == "--shutdown-output-snapshot")
+            {
+                Run("退出核验直接留下真实逻辑 DO 观察", () => ShutdownHandoffScenarioAsync("成功").GetAwaiter().GetResult(), ref failures);
+                return failures == 0 ? 0 : 1;
+            }
             if (args.Length == 1 && args[0] == "--shutdown-close-selection")
             {
                 Run("已释放资源应常规关闭，不能误用Blocked交接", () => ReleasedResourcesUseNormalCloseAsync().GetAwaiter().GetResult(), ref failures);

@@ -2,5 +2,6 @@
   <PropertyGroup><OutputType>Exe</OutputType><UseWPF>true</UseWPF></PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="$(MotionControlProductionRoot)/src/Host/MotionControl.Host.Wpf/MotionControl.Host.Wpf.csproj" />
+    <ProjectReference Include="../MotionControl.GantryActions/MotionControl.GantryActions.csproj" />
   </ItemGroup>
 </Project>
