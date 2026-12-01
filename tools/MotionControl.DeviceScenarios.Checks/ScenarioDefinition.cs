@@ -52,12 +52,13 @@ namespace MotionControl.DeviceScenarios.Checks
         {
             Name = "双轴龙门上下料"; Axes = new[] { "Gantry_X", "Gantry_Z" }; CompletedStation = "Gantry";
             Actuator("Grip", 4); Material("GripPart", 6); Regions.Add("TransferArea");
-            var cycle = Scope("占用龙门作业区", "TransferArea", Sequence("取料、让位、放料",
-                Wait("SourcePresent", true, 10000), Move("Gantry_Z", 10), Output("Grip", true), Pair("Grip", true),
+            var cycle = Sequence("等待来料并执行龙门搬运", Wait("SourcePresent", true, 10000),
+                Scope("占用龙门作业区", "TransferArea", Sequence("取料、让位、放料",
+                Move("Gantry_Z", 10), Output("Grip", true), Pair("Grip", true),
                 Pair("GripPart", true), Move("Gantry_Z", 0),
                 At("Gantry_Z", 0), Move("Gantry_X", 20),
                 Move("Gantry_Z", 10), Output("Grip", false), Pair("Grip", false), Pair("GripPart", false),
-                Move("Gantry_Z", 0), At("Gantry_Z", 0), Move("Gantry_X", 0), Gap()));
+                Move("Gantry_Z", 0), At("Gantry_Z", 0), Move("Gantry_X", 0))), Gap(3000));
             AddStation("Gantry", Name, cycle);
         }
 
@@ -141,7 +142,8 @@ namespace MotionControl.DeviceScenarios.Checks
                 Body = body is SequenceNode ? body : Sequence(name, body),
                 TimeoutMs = 90000 };
         }
-        private DelayNode Gap() => new DelayNode { Id = Id(), Name = "等待下一周期间隔", Milliseconds = 120, TimeoutMs = 1000 };
+        private DelayNode Gap(int milliseconds = 120) => new DelayNode { Id = Id(), Name = "等待下一周期间隔",
+            Milliseconds = milliseconds, TimeoutMs = Math.Max(1000, milliseconds + 1000) };
         private void AddStation(string id, string name, TaskNode body)
         {
             Tasks.Add(new TaskDefinition { TaskId = id + "Cycle", Name = name + "循环", Root = Sequence(name + "生产循环", body) });

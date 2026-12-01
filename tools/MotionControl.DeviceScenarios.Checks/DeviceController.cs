@@ -157,7 +157,13 @@ namespace MotionControl.DeviceScenarios.Checks
                     if (!_gripLoaded && At(0, 0) && At(1, 10) && Input(4) && !Input(5) && Input(1))
                     { _gripLoaded = true; SetMaterial("GripPart", true); }
                     if (_gripLoaded && At(0, 20) && At(1, 10) && Input(5) && !Input(4))
-                    { _gripLoaded = false; _transfers++; SetMaterial("GripPart", false); }
+                    {
+                        _gripLoaded = false;
+                        _transfers++;
+                        SetMaterial("GripPart", false);
+                        File.WriteAllText(Path.Combine(Root, "DeviceModelProgress.json"),
+                            new JObject { ["transfers"] = _transfers, ["observedAtUtc"] = DateTimeOffset.UtcNow }.ToString());
+                    }
                 }
                 else if (Scenario.Key == "buffer")
                 {

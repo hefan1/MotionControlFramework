@@ -52,6 +52,7 @@ namespace MotionControl.GantryActions
             if (closed == true || released == false)
                 return DeviceActionResult.Unconfirmed("夹爪输出与松开到位反馈不一致，未下发夹紧。");
 
+            token.ThrowIfCancellationRequested();
             device.WriteOutput(OutputName, true);
             DateTime deadline = DateTime.UtcNow.AddMilliseconds(1800);
             while (DateTime.UtcNow < deadline)
