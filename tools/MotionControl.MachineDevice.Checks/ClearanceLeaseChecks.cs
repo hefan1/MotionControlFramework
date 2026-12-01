@@ -18,7 +18,10 @@ namespace MotionControl.MachineDevice.Checks
         private static void MachineClearanceLifecycleChecks()
         {
             foreach (string scenario in new[] { "完成", "状态订阅异常", "恢复订阅异常", "停止", "急停", "记录时停止", "记录时报警", "核查写入失败", "核查后变化", "取消重入", "取消回调失败" })
-                MachineClearanceLifecycleScenarioAsync(scenario).GetAwaiter().GetResult();
+            {
+                try { MachineClearanceLifecycleScenarioAsync(scenario).GetAwaiter().GetResult(); }
+                catch (Exception error) { throw new InvalidOperationException("清料场景 '" + scenario + "' 未通过。", error); }
+            }
             ClearanceIsolationErrorIsNotHiddenAsync().GetAwaiter().GetResult();
             PendingClearanceCannotRecoverAsync().GetAwaiter().GetResult();
             ClearanceRecordFailureBlocksStartAsync().GetAwaiter().GetResult();
@@ -307,31 +310,45 @@ namespace MotionControl.MachineDevice.Checks
             string root = Path.Combine(Path.GetTempPath(), "mcf-clearance-pending-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(root);
             var stopGate = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            MotionControl.TaskEngine.MachineDevice.MachineTaskDevice device = null;
+            MachineRuntime runtime = null;
+            Task pause = null;
             try
             {
                 var axis = new FakeAxis("X") { IgnoresCancellation = true, StopGate = stopGate };
-                var device = CreateDevice(axis, new FakeLogicalIo { InputValue = true }, out _, out MachineRuntime runtime,
-                    journal: new TaskResourceJournal(root, "M1"), pauseTimeout: TimeSpan.FromMilliseconds(100));
+                device = CreateDevice(axis, new FakeLogicalIo { InputValue = true }, out _, out runtime,
+                    journal: new TaskResourceJournal(root, "M1"), pauseTimeout: TimeSpan.FromSeconds(5));
                 runtime.SetClearanceRecordCallbacks(() => { }, () => { }, value => { });
                 runtime.ConfigureControlledClearanceProfiles(new[] { TestClearanceProfile() });
                 await runtime.ConnectAsync(CancellationToken.None);
                 await runtime.ResetAsync(CancellationToken.None);
                 device.ClaimMachine(new object());
                 var blocked = device.Resources.Enqueue("old", "T", "工位", "n", "动作", "e", new[] { "Axis:X" });
-                Ensure(SpinWait.SpinUntil(() => device.Resources.TryAcquire(blocked, out _), 5000), "资源记录未完成。");
+                await WaitForAsync(() => device.Resources.TryAcquire(blocked, out _), "资源记录未完成。");
                 device.Resources.Block(blocked, "待确认");
                 await runtime.StartControlledClearanceAsync("test", CancellationToken.None);
-                Ensure(SpinWait.SpinUntil(() => axis.Moving, 5000), "清料轴命令未启动。");
-                try { await runtime.PauseAsync(CancellationToken.None); } catch (TimeoutException) { }
+                await WaitForAsync(() => axis.Moving, "清料轴命令未启动。");
+                // 用停止门控制迟到边界，不把真实磁盘启动写入也压缩到100ms。
+                pause = runtime.PauseAsync(CancellationToken.None);
+                await WaitForAsync(() => axis.StopCalls > 0, "清料停止没有到达驱动。");
+                Ensure(!pause.IsCompleted, "停止门未放行，暂停却已确认完成。");
                 ExpectMessage(() => runtime.ConfirmControlledClearanceRecoveryAsync("确认", CancellationToken.None)
-                    .GetAwaiter().GetResult(), "仍在执行或收尾");
+                    .GetAwaiter().GetResult(), "仍在收尾");
                 Ensure(runtime.IsClearing && !device.Resources.Recover(blocked), "迟到停止时丢失隔离。");
                 stopGate.TrySetResult(true);
+                try { await pause; } catch (InvalidOperationException) { }
                 try { await runtime.ClearanceCompletion; } catch (InvalidOperationException) { }
                 await runtime.ConfirmControlledClearanceRecoveryAsync("现场已核实", CancellationToken.None);
                 Ensure(!runtime.IsClearing && device.ReadResources().Count == 1, "迟到停止结束后恢复未保留原隔离。");
             }
-            finally { stopGate.TrySetResult(true); Directory.Delete(root, true); }
+            finally
+            {
+                stopGate.TrySetResult(true);
+                if (pause != null) try { await pause; } catch (InvalidOperationException) { }
+                if (runtime != null) try { await runtime.ClearanceCompletion; } catch (InvalidOperationException) { }
+                if (device != null) await SettleClearanceTestWritesAsync(device.Resources);
+                Directory.Delete(root, true);
+            }
         }
 
         /// <summary>持久记录和隔离锁存同时失败时，两者都必须向调用方报告。</summary>
@@ -381,7 +398,7 @@ namespace MotionControl.MachineDevice.Checks
                 var io = new FakeLogicalIo { InputValue = true };
                 var safety = new FakeSafetyStatus();
                 device = CreateDevice(axis, io, out _, out MachineRuntime runtime,
-                    journal: new TaskResourceJournal(root, "M1"), safety: safety, pauseTimeout: TimeSpan.FromMilliseconds(500));
+                    journal: new TaskResourceJournal(root, "M1"), safety: safety, pauseTimeout: TimeSpan.FromSeconds(5));
                 int before = 0, after = 0;
                 MotionControl.Framework.Contracts.Alarms.MachineAlarmDefinition testAlarm = null;
                 bool failInspection = scenario == "核查写入失败";
@@ -417,12 +434,12 @@ namespace MotionControl.MachineDevice.Checks
                 var machineOwner = new object();
                 device.ClaimMachine(machineOwner);
                 var blocked = device.Resources.Enqueue("old", "T", "工位", "n", "动作", "e", new[] { "Axis:X" });
-                Ensure(SpinWait.SpinUntil(() => device.Resources.TryAcquire(blocked, out _), 5000), "资源记录未完成。");
+                await WaitForAsync(() => device.Resources.TryAcquire(blocked, out _), "资源记录未完成。");
                 device.Resources.Block(blocked, "待确认");
                 ExpectMessage(() => runtime.StartControlledClearanceAsync("missing", CancellationToken.None).GetAwaiter().GetResult(), "未注册");
                 ExpectMessage(() => runtime.ConfigureControlledClearanceProfiles(new[] { TestClearanceProfile() }), "只能在控制器断开");
                 await runtime.StartControlledClearanceAsync("test", CancellationToken.None);
-                Ensure(SpinWait.SpinUntil(() => axis.Moving, 5000), "清料轴命令未启动。");
+                await WaitForAsync(() => axis.Moving, "清料轴命令未启动。");
                 Ensure(runtime.IsClearing && runtime.IsPreparing && before == 1, "清料未占用整机状态或未先记录。");
                 Ensure(!device.Resources.Recover(blocked), "清料期间释放了旧隔离。");
                 if (scenario == "取消重入" || scenario == "取消回调失败")
@@ -440,7 +457,7 @@ namespace MotionControl.MachineDevice.Checks
                 if (scenario.StartsWith("记录时"))
                 {
                     axis.Complete();
-                    Ensure(recordEntered.Wait(TimeSpan.FromSeconds(5)), "未进入结束记录。");
+                    await WaitForAsync(() => recordEntered.IsSet, "未进入结束记录。");
                     Task stop = null;
                     if (scenario == "记录时停止") stop = runtime.StopControlledClearanceAsync();
                     else
@@ -449,7 +466,7 @@ namespace MotionControl.MachineDevice.Checks
                             "CLEARANCE_TEST", "清料测试", MotionControl.Framework.Contracts.Alarms.MachineAlarmKind.StopMachine);
                         runtime.AlarmService.ReportCondition(testAlarm, "测试", true, "记录期间报警");
                     }
-                    Ensure(SpinWait.SpinUntil(() => axis.StopCalls > 0, 5000), "记录期间未立即发出停止。");
+                    await WaitForAsync(() => axis.StopCalls > 0, "记录期间未立即发出停止。");
                     Ensure(!device.Resources.Recover(blocked), "结束记录期间提前释放隔离。");
                     finishRecord.Set();
                     if (stop != null) try { await stop; } catch (InvalidOperationException) { }
@@ -492,7 +509,7 @@ namespace MotionControl.MachineDevice.Checks
                     if (scenario == "急停")
                     {
                         safety.Active = true;
-                        Ensure(SpinWait.SpinUntil(() => runtime.State == MachineRunState.Alarmed && axis.StopCalls > 0, 5000),
+                        await WaitForAsync(() => runtime.State == MachineRunState.Alarmed && axis.StopCalls > 0,
                             "急停没有触发清料受控停止。");
                     }
                     else
@@ -509,7 +526,7 @@ namespace MotionControl.MachineDevice.Checks
                 }
                 if (!successScenario)
                 {
-                    Ensure(SpinWait.SpinUntil(() => runtime.IsClearanceStopSettled, 5000),
+                    await WaitForAsync(() => runtime.IsClearanceStopSettled,
                         "清料停止、取消回调或原始设备调用仍未完成，不能开始核查断言。");
                     Ensure(runtime.IsClearing && !device.Resources.Recover(blocked), "停止结算后原隔离被释放。");
                     safety.Active = false;
@@ -748,7 +765,9 @@ namespace MotionControl.MachineDevice.Checks
                 var journal = new TaskResourceJournal(root, "M1");
                 var persisted = new TaskResourceCoordinator(new[] { "Axis:X", "Axis:Y" }, journal);
                 var request = persisted.Enqueue("old", "T", "工位", "n", "动作", "e", new[] { "Axis:X" });
-                Ensure(SpinWait.SpinUntil(() => persisted.TryAcquire(request, out _), 5000), "原资源记录未完成。 ");
+                bool acquired = persisted.TryAcquire(request, out _);
+                persisted.SettleJournalWritesAsync().GetAwaiter().GetResult();
+                Ensure(acquired || persisted.TryAcquire(request, out _), "原资源记录完成后仍未取得资源。 ");
                 persisted.Block(request, "待确认");
                 var persistedLease = persisted.BeginClearance(new[] { request.Id }, new[] { "Axis:X", "Axis:Y" });
                 persistedLease.JournalWrite.GetAwaiter().GetResult();

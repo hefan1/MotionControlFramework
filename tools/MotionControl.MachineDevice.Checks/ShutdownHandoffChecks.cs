@@ -21,6 +21,54 @@ namespace MotionControl.MachineDevice.Checks
         {
             foreach (string scenario in new[] { "成功", "断卡失败", "断连未知", "读取失败", "读取迟到", "输出变化", "记录损坏", "调用在途", "输出在途" })
                 ShutdownHandoffScenarioAsync(scenario).GetAwaiter().GetResult();
+            ReleasedResourcesUseNormalCloseAsync().GetAwaiter().GetResult();
+        }
+
+        /// <summary>任务正常释放资源后没有Blocked可交接，应按正式Host常规关闭并清理本会话记录。</summary>
+        private static async Task ReleasedResourcesUseNormalCloseAsync()
+        {
+            string root = Path.Combine(Path.GetTempPath(), "mcf-normal-shutdown-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(root);
+            MotionControl.TaskEngine.MachineDevice.MachineTaskDevice device = null;
+            try
+            {
+                device = CreateDevice(new FakeAxis("X"), new FakeLogicalIo(), out _, out MachineRuntime runtime,
+                    journal: new TaskResourceJournal(root, "M1"));
+                await runtime.ConnectAsync(CancellationToken.None);
+                var task = new TaskDefinition { TaskId = "exit", Name = "正常退出", Root = new SequenceNode {
+                    Id = "root", Name = "步骤", Children = new List<TaskNode> {
+                        new DelayNode { Id = "wait", Name = "等待", Milliseconds = 1 } } } };
+                var configuration = new TaskMachineConfiguration { MachineId = "M1", Name = "正常退出",
+                    Stations = new List<StationTaskConfiguration> { new StationTaskConfiguration {
+                        StationId = "S", Name = "工位", TaskId = "exit", Enabled = true, Mode = StationTaskMode.Once } } };
+                var machine = new TaskMachineController(configuration, new[] { task }, device, runtime.AlarmService);
+                var request = device.Resources.Enqueue("run", "exit", "工位", "wait", "已完成动作", "call", new[] { "Axis:X" });
+                if (!device.Resources.TryAcquire(request, out string resourceReason))
+                {
+                    // 本例验证关闭分流，不限制真实磁盘准备速度；明确等待已发起的写入，再复核取得。
+                    await device.Resources.SettleJournalWritesAsync();
+                    Ensure(device.Resources.TryAcquire(request, out resourceReason), "正常资源未取得：" + resourceReason);
+                }
+                device.Resources.Release(request);
+                Ensure(device.ReadResources().Count == 0 && TaskResourceJournal.Inspect(root, "M1") != null,
+                    "未建立已释放资源及待清理会话记录的真实边界。");
+                await runtime.BeginShutdownAsync(CancellationToken.None);
+                await machine.AbortAsync();
+                // 重现旧工具误用：空资源不能伪装成Blocked交接；拒绝后控制权与记录仍须保留。
+                ExpectMessage(() => machine.CloseForShutdownAsync().GetAwaiter().GetResult(), "未结算、未隔离或未持久保存");
+                Ensure(runtime.IsTaskEngineControlClaimed && !runtime.IsShutdownSealed
+                    && TaskResourceJournal.Inspect(root, "M1") != null, "错误关闭分支丢失控制权或资源证据。");
+                await machine.CloseAsync();
+                Ensure(!runtime.IsTaskEngineControlClaimed && TaskResourceJournal.Inspect(root, "M1") == null,
+                    "正常关闭没有归还控制权或清理本会话记录。");
+                await runtime.DisconnectAsync(CancellationToken.None);
+                Ensure(runtime.State == MachineRunState.Disconnected, "正常空闲会话未完成断卡。");
+            }
+            finally
+            {
+                if (device != null) await device.Resources.SettleJournalWritesAsync();
+                Directory.Delete(root, true);
+            }
         }
 
         /// <summary>每次使用独立临时设备，验证未确认状态不能意外释放。</summary>
@@ -28,11 +76,12 @@ namespace MotionControl.MachineDevice.Checks
         {
             string root = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "mcf-exit-handoff-" + Guid.NewGuid().ToString("N")));
             Directory.CreateDirectory(root);
+            MotionControl.TaskEngine.MachineDevice.MachineTaskDevice device = null;
             try
             {
                 var axis = new FakeAxis("X");
                 var io = new FakeLogicalIo();
-                var device = CreateDevice(axis, io, out _, out MachineRuntime runtime,
+                device = CreateDevice(axis, io, out _, out MachineRuntime runtime,
                     journal: new TaskResourceJournal(root, "M1"), outputPreserved: scenario != "断连未知",
                     disconnectError: scenario == "断卡失败" ? new IOException("控制器断开失败") : null);
                 await runtime.ConnectAsync(CancellationToken.None).ConfigureAwait(false);
@@ -43,7 +92,7 @@ namespace MotionControl.MachineDevice.Checks
                         StationId = "S", Name = "工位", TaskId = "exit", Enabled = true, Mode = StationTaskMode.Once } } };
                 var machine = new TaskMachineController(config, new[] { task }, device, runtime.AlarmService);
                 var request = device.Resources.Enqueue("run", "task", "工位", "node", "待确认", "call", new[] { "Axis:X" });
-                Ensure(SpinWait.SpinUntil(() => device.Resources.TryAcquire(request, out _), 5000), "隔离记录未保存。");
+                await WaitForAsync(() => device.Resources.TryAcquire(request, out _), "隔离记录未保存。");
                 device.Resources.Block(request, "现场待确认");
                 await io.WriteOutputAsync("Vacuum", true, CancellationToken.None).ConfigureAwait(false);
                 Task delayedWrite = null;
@@ -131,6 +180,8 @@ namespace MotionControl.MachineDevice.Checks
             }
             finally
             {
+                // 准入超时不会取消已开始的磁盘写入；确认收尾后再删除本测试目录。
+                if (device != null) await device.Resources.SettleJournalWritesAsync();
                 string temp = Path.GetFullPath(Path.GetTempPath());
                 if (root.StartsWith(temp, StringComparison.OrdinalIgnoreCase) && Directory.Exists(root)) Directory.Delete(root, true);
             }

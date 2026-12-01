@@ -391,6 +391,8 @@ namespace MotionControl.TaskEngine.Checks
             internal bool FailInputRead;
             /// <summary>注入后端输出读取失败。</summary>
             internal bool FailOutputRead;
+            /// <summary>在请求已受理后模拟交接反馈读取故障。</summary>
+            internal bool FailHandshakeRead;
             /// <summary>是否延迟并失败正常的轴收尾。</summary>
             internal bool DelayMoveFinish;
             /// <summary>是否阻塞轴动作接受，模拟停轴回调迟到登记。</summary>
@@ -485,7 +487,11 @@ namespace MotionControl.TaskEngine.Checks
                 await _inner.ConfirmStoppedAsync(name, token).ConfigureAwait(false);
             }
             /// <summary>读取握手状态。</summary>
-            public void ReadHandshake(string request, string completed, out bool? requested, out bool? done) => _inner.ReadHandshake(request, completed, out requested, out done);
+            public void ReadHandshake(string request, string completed, out bool? requested, out bool? done)
+            {
+                if (FailHandshakeRead) throw new InvalidOperationException("交接反馈读取失败：" + request);
+                _inner.ReadHandshake(request, completed, out requested, out done);
+            }
             /// <summary>发布握手完成。</summary>
             public bool TryPublishCompletion(string request, string completed) => _inner.TryPublishCompletion(request, completed);
             /// <summary>复归握手完成。</summary>

@@ -33,6 +33,16 @@ namespace MotionControl.MachineDevice.Checks
         private static int Main(string[] args)
         {
             int failures = 0;
+            if (args.Length == 1 && args[0] == "--shutdown-close-selection")
+            {
+                Run("已释放资源应常规关闭，不能误用Blocked交接", () => ReleasedResourcesUseNormalCloseAsync().GetAwaiter().GetResult(), ref failures);
+                return failures == 0 ? 0 : 1;
+            }
+            if (args.Length == 1 && args[0] == "--safety-monitor-reset")
+            {
+                RunSafetyMonitorResetChecks(ref failures);
+                return failures == 0 ? 0 : 1;
+            }
             if (args.Length == 1 && args[0] == "--pause-cancellation-race")
             {
                 RunPauseCancellationChecks(ref failures);
@@ -104,6 +114,7 @@ namespace MotionControl.MachineDevice.Checks
             Run("停止先于状态读取且调用令牌取消仍发出", StopBeforeStatusRead, ref failures);
             Run("动作接收失败或空凭证立即隔离", BeginFailureIsIsolated, ref failures);
             Run("整机停止通过真实任务设备暂停并保留核查门禁", ProductionStopUsesTaskOwner, ref failures);
+            RunSafetyMonitorResetChecks(ref failures);
             Run("任务运行许可发布前停止不得启动工位", StopBeforeTaskStartPermit, ref failures);
             Run("任务持权后启动提示核对真实轴反馈", TaskStartReadinessUsesTaskOwner, ref failures);
             Run("任务轴停止失败时整机保持报警和核查门禁", ProductionStopFailureIsNotConfirmed, ref failures);

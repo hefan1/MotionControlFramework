@@ -44,6 +44,12 @@ namespace MotionControl.OperatorPages.Checks
             var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
             app.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("/MotionControl.Host.Wpf;component/Localization/Strings.zh-CN.xaml", UriKind.Relative) });
             int failures = 0;
+            if (args.Contains("--multi-device-operator-guidance"))
+            {
+                Check("多设备机构准备定位与并行等待", () => RunUiAsync(MultiDeviceOperatorGuidanceChecks.RunAsync), ref failures);
+                app.Shutdown();
+                return failures == 0 ? 0 : 1;
+            }
             if (args.Length == 1 && args[0] == "--connection-context-guards")
             {
                 Check("连接上下文撤销与监控收尾", () => RunUiAsync(ConnectionContextGuardChecks.RunAsync), ref failures);
@@ -201,6 +207,7 @@ namespace MotionControl.OperatorPages.Checks
             }
             Check("在途任务装载关闭", () => RunUiAsync(BoundTaskLoadChecks.RunPendingLoadChecksAsync), ref failures);
             Check("任务配置完整来源观察与输入保留", () => RunUiAsync(TaskSourceObservationChecks.RunAsync), ref failures);
+            Check("多设备机构准备定位与并行等待", () => RunUiAsync(MultiDeviceOperatorGuidanceChecks.RunAsync), ref failures);
             Check("连接上下文撤销与监控收尾", () => RunUiAsync(ConnectionContextGuardChecks.RunAsync), ref failures);
             Check("运行与准备页面来源隔离", () => RunUiAsync(PublicationDisplayIsolationChecks.RunAsync), ref failures);
             Check("退出重试原关闭", () => RunUiAsync(BoundTaskLoadChecks.RunShutdownRetryCheckAsync), ref failures);

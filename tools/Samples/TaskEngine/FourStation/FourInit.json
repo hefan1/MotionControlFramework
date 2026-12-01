@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "taskId": "FourInit",
-  "name": "初始化工位交接信号",
-  "revision": 1,
+  "name": "初始化工位请求信号",
+  "revision": 2,
   "root": {
     "kind": "Sequence",
     "id": "FourInitRoot",
-    "name": "初始化工位交接信号",
+    "name": "初始化工位请求信号",
     "timeoutMs": 180000,
     "children": [
       {
@@ -15,18 +15,6 @@
         "name": "清除PressRequest交接信号",
         "timeoutMs": 30000,
         "variableName": "Press.Request",
-        "value": {
-          "source": "Constant",
-          "dataType": "Boolean",
-          "constant": "false"
-        }
-      },
-      {
-        "kind": "SetVariable",
-        "id": "initPressComplete",
-        "name": "清除PressComplete交接信号",
-        "timeoutMs": 30000,
-        "variableName": "Press.Complete",
         "value": {
           "source": "Constant",
           "dataType": "Boolean",
@@ -47,34 +35,10 @@
       },
       {
         "kind": "SetVariable",
-        "id": "initInspectComplete",
-        "name": "清除InspectComplete交接信号",
-        "timeoutMs": 30000,
-        "variableName": "Inspect.Complete",
-        "value": {
-          "source": "Constant",
-          "dataType": "Boolean",
-          "constant": "false"
-        }
-      },
-      {
-        "kind": "SetVariable",
         "id": "initUnloadRequest",
         "name": "清除UnloadRequest交接信号",
         "timeoutMs": 30000,
         "variableName": "Unload.Request",
-        "value": {
-          "source": "Constant",
-          "dataType": "Boolean",
-          "constant": "false"
-        }
-      },
-      {
-        "kind": "SetVariable",
-        "id": "initUnloadComplete",
-        "name": "清除UnloadComplete交接信号",
-        "timeoutMs": 30000,
-        "variableName": "Unload.Complete",
         "value": {
           "source": "Constant",
           "dataType": "Boolean",
