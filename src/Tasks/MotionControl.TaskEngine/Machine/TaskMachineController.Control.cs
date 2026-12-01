@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.ExceptionServices;
 using System.Threading;
 using System.Threading.Tasks;
 using MotionControl.Framework.Contracts.Alarms;
@@ -296,6 +297,11 @@ namespace MotionControl.TaskEngine.Machine
         /// <summary>把共享报警服务的新停机报警送入任务整机并停止当前运动。</summary>
         private async void AlarmService_StopAlarmRaised(object sender, MachineAlarmRaisedEventArgs eventArgs)
         {
+            // 此事件来自本任务机已收尾的具名动作故障；Runtime 仍收到报警并锁存整机，
+            // 但本任务机不应再次对同一故障执行暂停收尾或增加第二条工位故障。
+            if (eventArgs.Alarm.Definition.Code == DeviceActionFailureAlarmCode
+                && eventArgs.Alarm.SourceConditionKey?.StartsWith("task-node:", StringComparison.Ordinal) == true)
+                return;
             try
             {
                 await HandleAlarmServiceStopAsync(eventArgs.Alarm.Definition.Code,
@@ -326,7 +332,8 @@ namespace MotionControl.TaskEngine.Machine
         }
 
         /// <summary>动作已局部收尾，保存故障步骤并暂停全部其他工位；执行器在锁外等待恢复许可。</summary>
-        internal async Task<Task> ReportNodeFaultAsync(StationExecutionControl station, TaskExecutionException error)
+        internal async Task<Task> ReportNodeFaultAsync(StationExecutionControl station, TaskExecutionException error,
+            DeviceActionNode deviceAction = null)
         {
             TaskRun[] runs;
             Task permit;
@@ -341,23 +348,63 @@ namespace MotionControl.TaskEngine.Machine
                 permit = station.RecoveryPermit.Task;
             }
 
+            Exception stopFailure = null;
             try
             {
                 await StopPausedRunsAsync(runs).ConfigureAwait(false);
                 lock (_sync)
                     if (_state == TaskMachineState.Pausing || _state == TaskMachineState.Paused) _state = TaskMachineState.Faulted;
             }
-            catch
+            catch (Exception failure)
             {
+                stopFailure = failure;
                 lock (_sync)
                 {
                     _pauseSettlementUnconfirmed = true;
                     if (_state != TaskMachineState.Stopped && _state != TaskMachineState.Closed) _state = TaskMachineState.Faulted;
                 }
-                throw;
             }
             finally { EndPauseSettlement(); }
+            // 即使其他工位停轴失败，也须保留具名动作的报警；原停轴异常和未确认门禁不丢失。
+            if (deviceAction != null)
+            {
+                try { ReportDeviceActionFailureAlarm(station, error, deviceAction, stopFailure); }
+                catch (Exception alarmFailure) when (stopFailure != null)
+                {
+                    throw new AggregateException("具名动作故障后停轴和报警记录均未确认。", stopFailure, alarmFailure);
+                }
+            }
+            if (stopFailure != null) ExceptionDispatchInfo.Capture(stopFailure).Throw();
             return permit;
+        }
+
+        private const string DeviceActionFailureAlarmCode = "TASK_DEVICE_ACTION_FAILED";
+
+        /// <summary>把受控具名动作的失败事件写入共享报警服务，供当前报警和工步导航读取。</summary>
+        private void ReportDeviceActionFailureAlarm(StationExecutionControl station, TaskExecutionException error,
+            DeviceActionNode action, Exception stopFailure)
+        {
+            var definition = new MachineAlarmDefinition(DeviceActionFailureAlarmCode, "具名设备动作执行失败",
+                MachineAlarmKind.StopMachine,
+                "核对该动作涉及的轴、输出、输入反馈及资源保持状态，并确认机构已停稳。",
+                "排除原因并核查现场；待确认资源须按设备规程处理。复位不会自动重发已中断的动作。");
+            string detail = "任务 " + error.TaskId + " / 步骤 " + action.Name + " (" + error.NodeId
+                + ") / 动作 " + action.ActionId + "：" + error.Cause;
+            if (stopFailure != null)
+                detail += "；停稳未确认：" + stopFailure.GetBaseException().Message;
+            string source = station.Configuration.Name;
+            string conditionKey = "task-node:" + error.ExecutionId;
+            var contextual = AlarmService as IMachineAlarmConditionContextService;
+            if (contextual != null)
+            {
+                contextual.ReportConditionGroup(new[] { definition }, source, true, detail, conditionKey, null);
+                contextual.ReportConditionGroup(new[] { definition }, source, false, detail, conditionKey, null);
+            }
+            else
+            {
+                AlarmService.ReportCondition(definition, source, true, detail);
+                AlarmService.ReportCondition(definition, source, false, detail);
+            }
         }
 
         /// <summary>检查已冻结操作、停止回调、资源记录及隔离；调用方必须持有整机锁。</summary>

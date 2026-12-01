@@ -50,6 +50,8 @@ namespace MotionControl.TaskEngine.Execution
         internal bool CoordinatedMotionInterrupted { get; set; }
         /// <summary>具名动作被暂停或取消中断后，不能在故障恢复时自动重发。</summary>
         internal bool DeviceActionInterrupted { get; set; }
+        /// <summary>暂停已请求且 handler 明确确认停止；保留工步，但不生成设备动作故障报警。</summary>
+        internal bool DeviceActionStoppedForPause { get; set; }
 
         /// <summary>当前节点拥有最早截止时间且已经超时；父级更早超时仍由父节点处理。</summary>
         internal bool IsOwnTimeoutOwnerExpired

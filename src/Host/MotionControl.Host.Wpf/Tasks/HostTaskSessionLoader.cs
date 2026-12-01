@@ -42,9 +42,9 @@ namespace MotionControl.Host.Wpf.Tasks
 
         /// <summary>只在调用方已持有会话引用后装配其工位准备定义，不修改 Runtime。</summary>
         internal static IReadOnlyList<IStationPreparation> LoadPreparations(MachineConfigurationStore store, string machineId,
-            TaskMonitorSession session)
+            TaskMonitorSession session, DeviceActionRegistry actions)
         {
-            return TaskStationPreparationLoader.Load(store, machineId, session.Machine, session.TaskDevice, session.Library);
+            return TaskStationPreparationLoader.Load(store, machineId, session.Machine, session.TaskDevice, session.Library, actions);
         }
     }
 }

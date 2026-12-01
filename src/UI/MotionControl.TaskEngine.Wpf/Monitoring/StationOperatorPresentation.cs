@@ -70,6 +70,15 @@ namespace MotionControl.TaskEngine.Wpf.Monitoring
         public static string DescribeWaitItem(StationWaitItem item, Func<string, string> text)
         {
             if (item == null) return text("等待诊断未提供");
+            if (item.Kind == StationWaitKind.Resource)
+            {
+                string ownership = text(item.Satisfied == true ? "已取得" : "尚未取得");
+                string resource = string.Format(text("资源等待摘要格式"),
+                    item.ObjectName ?? item.ObjectId ?? text("未提供"), ownership);
+                return item.TimeoutMilliseconds.HasValue
+                    ? resource + " · " + string.Format(text("等待项时限格式"), item.TimeoutMilliseconds.Value)
+                    : resource;
+            }
             string result = text(WaitKindKey(item.Kind)) + " · "
                 + string.Format(text("等待对象采样格式"), item.ObjectName ?? item.ObjectId ?? text("未提供"),
                     DescribeValue(item, item.Expected, false, text), DescribeValue(item, item.Actual, true, text),
@@ -77,6 +86,21 @@ namespace MotionControl.TaskEngine.Wpf.Monitoring
             if (item.TimeoutMilliseconds.HasValue)
                 result += " · " + string.Format(text("等待项时限格式"), item.TimeoutMilliseconds.Value);
             return result;
+        }
+
+        /// <summary>资源申请是调度状态，不把它的未取得误写为设备采样质量。</summary>
+        public static StationWaitCardRow DescribeWaitCard(StationWaitItem item, Func<string, string> text)
+        {
+            string name = item.ObjectName ?? item.ObjectId ?? text("未提供");
+            if (item.Kind == StationWaitKind.Resource)
+                return new StationWaitCardRow(name, text("占用申请"),
+                    text(item.Expected ?? "取得资源占用"), text("取得情况"),
+                    text(item.Satisfied == true ? "已取得" : "尚未取得"), text("活动时限"),
+                    item.TimeoutMilliseconds.HasValue ? item.TimeoutMilliseconds.Value + " ms" : text("未提供"));
+            return new StationWaitCardRow(name, text("目标或期望"), DescribeValue(item, item.Expected, false, text),
+                text("采样值"), DescribeValue(item, item.Actual, true, text), text("采样状态"),
+                text(QualityKey(item.Quality))
+                    + (item.TimeoutMilliseconds.HasValue ? " · " + string.Format(text("等待项时限格式"), item.TimeoutMilliseconds.Value) : ""));
         }
 
         /// <summary>仅已声明的信号转换布尔显示；有效数值追加来源给出的单位，未知值不追加单位。</summary>
@@ -92,6 +116,33 @@ namespace MotionControl.TaskEngine.Wpf.Monitoring
             bool boolean;
             if (signal && bool.TryParse(value, out boolean)) return text(boolean ? "有效" : "无效");
             return string.IsNullOrWhiteSpace(item.Unit) ? value : value + " " + item.Unit;
+        }
+    }
+
+    /// <summary>工位等待卡片的只读列名和值，资源申请与设备反馈分别呈现。</summary>
+    public sealed class StationWaitCardRow
+    {
+        /// <summary>等待对象的设备定义名称或稳定标识。</summary>
+        public string Name { get; }
+        /// <summary>第一列标题。</summary>
+        public string ExpectedLabel { get; }
+        /// <summary>申请目标或条件期望。</summary>
+        public string Expected { get; }
+        /// <summary>第二列标题。</summary>
+        public string ActualLabel { get; }
+        /// <summary>本次取得情况或已采样值。</summary>
+        public string Actual { get; }
+        /// <summary>第三列标题。</summary>
+        public string ResultLabel { get; }
+        /// <summary>活动时限或反馈质量。</summary>
+        public string Result { get; }
+
+        /// <summary>保存已经本地化的卡片文字，不读取设备状态。</summary>
+        public StationWaitCardRow(string name, string expectedLabel, string expected,
+            string actualLabel, string actual, string resultLabel, string result)
+        {
+            Name = name; ExpectedLabel = expectedLabel; Expected = expected;
+            ActualLabel = actualLabel; Actual = actual; ResultLabel = resultLabel; Result = result;
         }
     }
 }

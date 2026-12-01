@@ -36,6 +36,6 @@ dotnet build MotionControlFramework.sln -c Release
 
 正式程序为 `src/Host/MotionControl.Host.Wpf/bin/Release/net48/MotionControl.Host.Wpf.exe`。默认构建在存在同级验证工具源码时附带本机软件控制器；无实物卡时可用它调试正式 Host。正运动原生运行库是单独部署项，未安装时不影响任务和软件控制器模块构建。
 
-验证工具和离线历史示例位于同级 `MotionControlFramework-验证工具`，不参与生产路径。构建、内存检查、正式 Host 窗口操作和控制器反馈应分别记录；软件模型结果不等于实体设备的机械、电气和安全回路验收。与本轮变更无关的 13 轴长时间生产验收需单独进行。
+验证工具和离线历史示例位于同级 `MotionControlFramework-验证工具`，不参与生产路径。构建、内存检查、正式 Host 窗口操作和控制器反馈应分别记录；软件模型结果不等于实体设备的机械、电气和安全回路验收。[多类设备验证记录](docs/ai/2026-12-02-multi-device-verification.md) 区分了正式 WPF 窗口和后台 API 的十三轴结果。
 
 开发规则见 [AGENTS.md](AGENTS.md)。维护旧会话或配置前，请先保留现场证据；不要用删除恢复文件或强制结束程序代替安全停机。

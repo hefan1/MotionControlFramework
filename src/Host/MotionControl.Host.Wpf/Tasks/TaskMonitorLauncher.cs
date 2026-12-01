@@ -123,6 +123,8 @@ namespace MotionControl.Host.Wpf.Tasks
         private long _publishedPreparationVersion = -1;
         /// <summary>任务关闭期间不再将其作为可提交准备的会话。</summary>
         private bool _closingTaskSession;
+        /// <summary>仅实际关闭任务已失败且收尾结束时允许原会话现场核查；超时仍禁止。</summary>
+        private bool _failedCloseSettledForReview;
         /// <summary>同一会话的 Host 收尾任务，供并发关闭入口共同等待。</summary>
         private Task _sessionCloseTask;
         private bool _sessionClosePreservesBlocked;
@@ -155,7 +157,7 @@ namespace MotionControl.Host.Wpf.Tasks
         internal bool HasPublishedPreparationSession(MachineRuntime runtime, Guid? session)
         {
             var device = _session?.TaskDevice as MotionControl.TaskEngine.MachineDevice.MachineTaskDevice;
-            return !_closingTaskSession && IsControllerConnected() && runtime != null
+            return !_closingTaskSession && _sessionCloseTask?.IsFaulted != true && IsControllerConnected() && runtime != null
                 && ReferenceEquals(runtime, _runtime) && runtime.IsConnectionSessionCurrent(session)
                 && device?.BoundConnectionSessionId == session
                 && runtime.PreparationConfigurationVersion == _publishedPreparationVersion;
@@ -184,6 +186,18 @@ namespace MotionControl.Host.Wpf.Tasks
             }
         }
 
+        /// <summary>关闭失败后的原会话仅供现场资源核查，不恢复准备提交或任务动作资格。</summary>
+        private bool HasCurrentResourceInspectionSession(TaskMonitorSession session, MachineRuntime runtime, Guid? connection)
+        {
+            var device = session?.TaskDevice as MotionControl.TaskEngine.MachineDevice.MachineTaskDevice;
+            return ReferenceEquals(_session, session) && ReferenceEquals(_runtime, runtime)
+                && runtime != null && runtime.ControlOwner == MachineControlOwner.TaskEngine
+                && runtime.IsTaskEngineControlClaimed && runtime.IsConnectionSessionCurrent(connection)
+                && device?.BoundConnectionSessionId == connection
+                && runtime.PreparationConfigurationVersion == _publishedPreparationVersion
+                && (!_closingTaskSession || (_failedCloseSettledForReview && _sessionCloseTask?.IsFaulted == true));
+        }
+
         /// <summary>核对同一任务会话已完成暂停和故障处理；只读，不发设备命令。</summary>
         internal bool IsTaskSessionSettled(object session)
         {
@@ -200,7 +214,7 @@ namespace MotionControl.Host.Wpf.Tasks
         {
             get
             {
-                if (!IsControllerConnected() || _session == null || _commandInProgress
+                if (!IsControllerConnected() || _session == null || _commandInProgress || _sessionCloseTask?.IsFaulted == true
                     || _runtime == null || _runtime.State != MachineRunState.Ready || !_runtime.IsPrepared
                     || _runtime.ProductionStopReviewRequired || !string.IsNullOrWhiteSpace(_runtime.RecoveryBlockReason)
                     || !string.IsNullOrWhiteSpace(_recoveryStartBlockReason?.Invoke())) return false;
@@ -218,7 +232,7 @@ namespace MotionControl.Host.Wpf.Tasks
         /// <summary>任务生产运行中才允许从顶部发起保留工步的受控暂停。</summary>
         internal bool CanPauseFromHost
         {
-            get { return _session != null && !_commandInProgress
+            get { return _session != null && !_commandInProgress && _sessionCloseTask?.IsFaulted != true
                 && _runtime != null && _runtime.State == MachineRunState.Running
                 && _session.Machine.GetSnapshot().State == TaskMachineState.Running; }
         }
@@ -228,7 +242,7 @@ namespace MotionControl.Host.Wpf.Tasks
         {
             get
             {
-                if (_session == null || _commandInProgress || _runtime == null) return false;
+                if (_session == null || _commandInProgress || _runtime == null || _sessionCloseTask?.IsFaulted == true) return false;
                 var state = _session.Machine.GetSnapshot().State;
                 return (_runtime.State == MachineRunState.Running && state == TaskMachineState.Running)
                     || (_runtime.State == MachineRunState.Paused && state == TaskMachineState.Paused);
@@ -240,7 +254,8 @@ namespace MotionControl.Host.Wpf.Tasks
         {
             get
             {
-                if (_session == null || _commandInProgress || _runtime == null || _runtime.IsPreparing) return false;
+                if (_session == null || _commandInProgress || _runtime == null || _runtime.IsPreparing
+                    || _sessionCloseTask?.IsFaulted == true) return false;
                 var state = _session.Machine.GetSnapshot().State;
                 return state == TaskMachineState.NeedsReset || state == TaskMachineState.Paused || state == TaskMachineState.Faulted;
             }
@@ -256,6 +271,7 @@ namespace MotionControl.Host.Wpf.Tasks
             if (!string.IsNullOrWhiteSpace(recoveryReason)) return recoveryReason;
             if (_session == null) return "请先进入任务运行页读取当前任务。";
             if (_commandInProgress) return "任务命令正在执行，请稍候。";
+            if (_sessionCloseTask?.IsFaulted == true) return "任务关闭未完成；只允许核查待确认资源或重试关闭会话。";
             if (_runtime != null && !_runtime.IsPrepared) return "请先在设备准备页完成工位回零。";
             var snapshot = _session.Machine.GetSnapshot();
             if (snapshot.IsStepDebug && !stepDebug) return GetText("流程调试请在原页继续");
@@ -528,14 +544,13 @@ namespace MotionControl.Host.Wpf.Tasks
             var runtime = _runtime;
             // 固定本次连接身份，即使断开后很快重连也不能复用原窗口的核查结果。
             Guid? connectionSession = runtime.ConnectionSessionId;
-            if (session.Machine.GetSnapshot().State != TaskMachineState.Stopped || runtime.IsPreparing) return;
+            if (!HasCurrentResourceInspectionSession(session, runtime, connectionSession)
+                || session.Machine.GetSnapshot().State != TaskMachineState.Stopped || runtime.IsPreparing) return;
             _commandInProgress = true; UpdateCommandAvailability();
             try
             {
                 var dialog = new ResourceRecoveryDialog(session.TaskDevice,
-                    () => ReferenceEquals(_session, session) && ReferenceEquals(_runtime, runtime)
-                        && runtime.IsConnectionSessionCurrent(connectionSession)
-                        && HasPublishedPreparationSession(runtime, connectionSession)
+                    () => HasCurrentResourceInspectionSession(session, runtime, connectionSession)
                         && IsControllerConnected() && !runtime.IsPreparing
                         && runtime.State != MachineRunState.Running && runtime.State != MachineRunState.Pausing
                         && session.Machine.GetSnapshot().State == TaskMachineState.Stopped,
@@ -789,13 +804,23 @@ namespace MotionControl.Host.Wpf.Tasks
         /// <summary>应用退出先处理未发布或关闭中的会话；正常任务才执行终止，不跳过持权与资源检查。</summary>
         internal async Task StopTaskSessionForShutdownAsync()
         {
-            if (_session == null || _closingTaskSession)
+            if (_commandInProgress) throw new InvalidOperationException("任务命令正在执行，请等待结束后重试关闭。");
+            if (_session == null)
             {
-                // 尚未发布也可能已经持权；关闭失败后沿用原模式重试，不能重入已撤销的 Abort 入口。
                 await CloseTaskSessionAsync(_sessionClosePreservesBlocked).ConfigureAwait(true);
                 return;
             }
-            if (_commandInProgress) throw new InvalidOperationException("任务命令正在执行，请等待结束后重试关闭。");
+            if (_closingTaskSession || _sessionCloseTask?.IsFaulted == true)
+            {
+                // 已撤销任务命令后不再重入 Abort；退出时重新核对资源并升级为保留隔离的交接。
+                // 执行中的关闭只能等待原任务，不能并发切换关闭方式。
+                bool preserveBlocked = _sessionClosePreservesBlocked;
+                if (_sessionCloseTask == null || _sessionCloseTask.IsCompleted)
+                    preserveBlocked |= _session.TaskDevice.ReadResources()
+                        .Any(resource => resource.State == TaskResourceState.Blocked);
+                await CloseTaskSessionAsync(preserveBlocked).ConfigureAwait(true);
+                return;
+            }
             _commandInProgress = true;
             UpdateCommandAvailability();
             try { await StopTaskSessionCoreAsync(true).ConfigureAwait(true); }
@@ -813,9 +838,13 @@ namespace MotionControl.Host.Wpf.Tasks
         {
             TaskMonitorSession session = _session;
             if (session == null) return;
-            var operations = RequireTaskOperations();
-            await WaitForShutdownSettlementAsync(operations.AbortAsync(), "任务终止").ConfigureAwait(true);
-            operations.EnsureCurrent();
+            if (_sessionCloseTask?.IsFaulted != true)
+            {
+                var operations = RequireTaskOperations();
+                await WaitForShutdownSettlementAsync(operations.AbortAsync(), "任务终止").ConfigureAwait(true);
+                operations.EnsureCurrent();
+            }
+            // 上一次关闭失败后任务命令已撤销，仍可在现场核查后重试关闭当前会话。
             bool preserveBlocked = allowBlockedHandoff && session.TaskDevice.ReadResources()
                 .Any(resource => resource.State == TaskResourceState.Blocked);
             await CloseTaskSessionAsync(preserveBlocked).ConfigureAwait(true);
@@ -876,19 +905,24 @@ namespace MotionControl.Host.Wpf.Tasks
 
             _stateTimer.Stop();
             _closingTaskSession = true;
+            _failedCloseSettledForReview = false;
             _taskOperations?.Invalidate();
             // 关闭期间可能长时间等待，立即撤销旧身份，不依赖已经停止的计时器。
             RefreshSessionSource();
             _monitor?.Refresh();
+            Task close = null;
             try
             {
-                Task close = preserveBlockedForShutdown ? session.Machine.CloseForShutdownAsync() : session.Machine.CloseAsync();
+                close = preserveBlockedForShutdown ? session.Machine.CloseForShutdownAsync() : session.Machine.CloseAsync();
                 // 超时后只观察执行器结果，禁止迟到续体清除仍需现场核查的会话。
                 await WaitForShutdownSettlementAsync(close, "任务会话关闭").ConfigureAwait(true);
             }
             catch
             {
-                // 关闭失败或超时后会话可能仍在收尾；保持准备范围不可提交，直至重试关闭成功。
+                // 仅实际关闭任务已失败时允许当前会话的现场资源核查。
+                // 超时而后台仍在关闭时继续隔离；准备提交和任务动作入口始终保持失效。
+                if (close != null && (close.IsFaulted || close.IsCanceled))
+                    _failedCloseSettledForReview = true;
                 _stateTimer.Start();
                 throw;
             }
@@ -907,6 +941,7 @@ namespace MotionControl.Host.Wpf.Tasks
             _taskOperations = null;
             _publishedPreparationVersion = -1;
             _closingTaskSession = false;
+            _failedCloseSettledForReview = false;
             _monitor = null;
             _monitorContent.Content = null;
             _taskSource = null;
@@ -1049,20 +1084,23 @@ namespace MotionControl.Host.Wpf.Tasks
             bool hasBlockedResources = snapshot != null && snapshot.Resources.Any(item => item.State == TaskResourceState.Blocked);
             _loadButton.IsEnabled = connected && _session == null && !_commandInProgress && !_runtime.IsPreparing;
             _loadButton.Visibility = _session == null ? Visibility.Visible : Visibility.Collapsed;
-            _resetButton.IsEnabled = connected && taskState.HasValue && !_commandInProgress && !_runtime.ProductionStopReviewRequired
+            _resetButton.IsEnabled = connected && taskState.HasValue && !_commandInProgress && _sessionCloseTask?.IsFaulted != true && !_runtime.ProductionStopReviewRequired
                 && taskState != TaskMachineState.Running && taskState != TaskMachineState.Pausing
                 && _runtime.State != MachineRunState.Running && _runtime.State != MachineRunState.Pausing && !_runtime.IsPreparing;
             _startButton.IsEnabled = connected && taskState == TaskMachineState.Ready && !snapshot.IsStepDebug && !_commandInProgress
+                && _sessionCloseTask?.IsFaulted != true
                 && _runtime.State == MachineRunState.Ready && _runtime.IsPrepared && !_runtime.ProductionStopReviewRequired
                 && string.IsNullOrWhiteSpace(_runtime.RecoveryBlockReason)
                 && string.IsNullOrWhiteSpace(_recoveryStartBlockReason?.Invoke());
             RefreshStepDebugEntry(snapshot);
-            _pauseButton.IsEnabled = taskState == TaskMachineState.Running && !_commandInProgress && !_runtime.ProductionStopReviewRequired;
+            _pauseButton.IsEnabled = taskState == TaskMachineState.Running && !_commandInProgress
+                && _sessionCloseTask?.IsFaulted != true && !_runtime.ProductionStopReviewRequired;
             _stopButton.IsEnabled = _session != null && !_commandInProgress && !_runtime.IsPreparing
                 && (!_runtime.ProductionStopReviewRequired || _runtime.State == MachineRunState.Stopped);
             _recoverResourcesButton.Visibility = hasBlockedResources ? Visibility.Visible : Visibility.Collapsed;
             _recoverResourcesButton.IsEnabled = hasBlockedResources && connected && taskState == TaskMachineState.Stopped
-                && !_commandInProgress && !_runtime.IsPreparing;
+                && !_commandInProgress && !_runtime.IsPreparing
+                && (!_closingTaskSession || _failedCloseSettledForReview);
             _toolbarCard.Visibility = _workbenchPresentation && _loadButton.Visibility != Visibility.Visible
                 && _recoverResourcesButton.Visibility != Visibility.Visible && _stepDebugEntry.Visibility != Visibility.Visible
                 ? Visibility.Collapsed : Visibility.Visible;

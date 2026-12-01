@@ -6,6 +6,7 @@ using MotionControl.Framework.Contracts.Preparation;
 using MotionControl.Framework.Runtime.Configuration;
 using MotionControl.TaskEngine.Definitions;
 using MotionControl.TaskEngine.Device;
+using MotionControl.TaskEngine.Device.Actions;
 using MotionControl.TaskEngine.Machine;
 using MotionControl.TaskEngine.Preparation;
 using MotionControl.TaskEngine.Validation;
@@ -20,7 +21,8 @@ namespace MotionControl.TaskEngine.MachineDevice.Preparation
 
         /// <summary>先复用编辑和导入使用的完整校验，再登记准备项目；不按准备名称绑定生产工位。</summary>
         public static IReadOnlyList<IStationPreparation> Load(MachineConfigurationStore store, string machineId,
-            TaskMachineController machine, ITaskDevice device, IReadOnlyDictionary<string, TaskDefinition> library)
+            TaskMachineController machine, ITaskDevice device, IReadOnlyDictionary<string, TaskDefinition> library,
+            DeviceActionRegistry actions = null)
         {
             if (store == null || machine == null || device == null || library == null)
                 throw new ArgumentNullException("准备装配依赖不能为空。");
@@ -28,7 +30,7 @@ namespace MotionControl.TaskEngine.MachineDevice.Preparation
             if (configuration == null) return new List<IStationPreparation>().AsReadOnly();
 
             var errors = TaskStationPreparationValidator.Validate(configuration, device.Catalog, library.Values,
-                machine.GetSnapshot().Stations.Select(station => station.StationId))
+                machine.GetSnapshot().Stations.Select(station => station.StationId), actions)
                 .Where(issue => issue.Severity == TaskIssueSeverity.Error).ToList();
             if (errors.Count > 0) throw new InvalidDataException("设备准备配置校验失败：\n" + string.Join("\n", errors));
 

@@ -1,8 +1,10 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using MotionControl.Framework.Contracts.Motion;
+using MotionControl.Framework.Contracts.Configuration;
 using MotionControl.Framework.Runtime.Machine;
 using MotionControl.Host.Wpf.Recovery;
 using MotionControl.Host.Wpf.Tasks;
@@ -84,14 +86,25 @@ namespace MotionControl.Host.Wpf
                 throw new InvalidOperationException("任务仍有装载或关闭未完成，不能保存退出记录。");
             if (_connection.DigitalOutputs == null)
                 throw new InvalidOperationException("控制卡输出映射未确认，不能保存退出记录。");
-            string[] outputs = _connection.DigitalOutputs.Select(point => point.Name).ToArray();
-            await _runtime.VerifyShutdownOutputsAsync(outputs, CancellationToken.None).ConfigureAwait(true);
+            if (_recovery == null) throw new InvalidOperationException("设备恢复保存服务未就绪，退出输出证据没有保存。");
+            // 绑定本次连接的映射副本，避免异步读取期间界面配置被编辑后把值贴到另一通道。
+            DigitalIoHardwareDefinition[] mappedOutputs = _connection.DigitalOutputs.Select(point =>
+                new DigitalIoHardwareDefinition
+                {
+                    Name = point.Name, ControllerId = point.ControllerId,
+                    Channel = point.Channel, ActiveHigh = point.ActiveHigh
+                }).ToArray();
+            var verified = await _runtime.CaptureShutdownOutputsAsync(
+                mappedOutputs.Select(point => point.Name), CancellationToken.None).ConfigureAwait(true);
+            DateTime sampledAtUtc = DateTime.UtcNow;
             RequireConnectedContext();
+            RequireSameOutputMappings(mappedOutputs);
+            if (!_connectionSession.HasValue)
+                throw new InvalidOperationException("控制器连接代次未知，退出输出证据没有保存。");
+            _recovery.RecordShutdownOutputs(_card.ControllerId, _connectionSession.Value,
+                sampledAtUtc, mappedOutputs, verified);
             if (!_preserveRecoveryFiles)
-            {
-                if (_recovery == null) throw new InvalidOperationException("设备恢复保存服务未就绪，退出记录没有保存。");
                 _recovery.SaveForShutdown(_runtime, _runtime.State == MachineRunState.Paused);
-            }
         }
 
         /// <summary>失败时只请求原 Runtime 解除门禁；换代后保留保护，绝不操作后来安装的新 Runtime。</summary>
@@ -124,6 +137,30 @@ namespace MotionControl.Host.Wpf
                 || !ReferenceEquals(_connection.ConnectedMotionCard, _card)
                 || !_runtime.IsConnectionSessionCurrent(_connectionSession))
                 throw new InvalidOperationException("控制卡连接状态未知，无法核对断卡后的输出保持状态。");
+        }
+
+        /// <summary>读数只可归属到读取开始时的映射，退出期间改变通道或极性时拒绝保存。</summary>
+        private void RequireSameOutputMappings(IReadOnlyList<DigitalIoHardwareDefinition> original)
+        {
+            if (!SameOutputMappings(original, _connection.DigitalOutputs))
+                throw new InvalidOperationException("退出期间输出映射已变化，不能把旧读数保存为当前通道状态。");
+        }
+
+        /// <summary>名称、卡、通道与极性必须保持本次采样开始时的对应关系。</summary>
+        private static bool SameOutputMappings(IReadOnlyList<DigitalIoHardwareDefinition> original,
+            IReadOnlyList<DigitalIoHardwareDefinition> current)
+        {
+            if (original == null || current == null || current.Count != original.Count) return false;
+            for (int index = 0; index < original.Count; index++)
+            {
+                DigitalIoHardwareDefinition before = original[index], now = current[index];
+                if (before == null || now == null
+                    || !string.Equals(before.Name, now.Name, StringComparison.OrdinalIgnoreCase)
+                    || !string.Equals(before.ControllerId, now.ControllerId, StringComparison.OrdinalIgnoreCase)
+                    || before.Channel != now.Channel || before.ActiveHigh != now.ActiveHigh)
+                    return false;
+            }
+            return true;
         }
     }
 }

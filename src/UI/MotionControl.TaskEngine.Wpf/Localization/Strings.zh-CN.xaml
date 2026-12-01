@@ -274,6 +274,13 @@
  <sys:String x:Key="任务监控.采样读取失败">采样读取失败</sys:String>
  <sys:String x:Key="任务监控.当前无等待项">当前无等待项</sys:String>
  <sys:String x:Key="任务监控.等待对象采样格式">{0}：期望 {1}；实际 {2}；{3}</sys:String>
+ <sys:String x:Key="任务监控.资源等待摘要格式">{0}：{1}</sys:String>
+ <sys:String x:Key="任务监控.占用申请">占用申请</sys:String>
+ <sys:String x:Key="任务监控.取得资源占用">取得资源占用</sys:String>
+ <sys:String x:Key="任务监控.取得情况">取得情况</sys:String>
+ <sys:String x:Key="任务监控.已取得">已取得</sys:String>
+ <sys:String x:Key="任务监控.尚未取得">尚未取得</sys:String>
+ <sys:String x:Key="任务监控.活动时限">活动时限</sys:String>
  <sys:String x:Key="任务监控.等待项时限格式">活动时限 {0} ms</sys:String>
  <sys:String x:Key="任务监控.工位下一步建议">工位下一步建议</sys:String>
  <sys:String x:Key="任务监控.工位完成判据">工位完成判据</sys:String>

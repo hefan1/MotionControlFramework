@@ -14,7 +14,12 @@ namespace MotionControl.TaskEngine.Execution
         private async Task DeviceActionAsync(TaskExecutionScope scope, DeviceActionNode node)
         {
             if (scope.DeviceActionInterrupted)
+            {
+                // 上次正常暂停本身不报故障；人员再次要求继续时，此节点仍无法证明
+                // 可以安全重发，因此把本次拒绝作为具名动作故障报告。
+                scope.DeviceActionStoppedForPause = false;
                 throw new InvalidOperationException("具名动作曾被中断，不能在故障恢复后自动重发：" + node.ActionId);
+            }
             if (_actions == null || !_actions.TryGet(node.ActionId, out DeviceActionRegistration registration))
                 throw new InvalidOperationException("具名动作没有已登记 handler：" + node.ActionId);
             string parameterError = registration.Descriptor.CheckParameters(node.Parameters);
@@ -87,6 +92,7 @@ namespace MotionControl.TaskEngine.Execution
                     throw new InvalidOperationException("具名动作反馈未确认：" + node.ActionId + "，" + result?.Detail);
                 if (result.Outcome == DeviceActionOutcome.Stopped)
                 {
+                    scope.DeviceActionStoppedForPause = scope.DeviceActionInterrupted;
                     scope.DeviceActionInterrupted = true;
                     if (scope.Token.IsCancellationRequested) throw new OperationCanceledException(scope.Token);
                     throw new InvalidOperationException("具名动作已停止，未完成工序：" + node.ActionId);

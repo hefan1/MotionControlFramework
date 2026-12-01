@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using MotionControl.Framework.Contracts.Configuration;
 using MotionControl.Framework.Contracts.Flow;
 using MotionControl.Framework.Contracts.Variables;
 using MotionControl.Framework.Runtime.Machine;
@@ -443,6 +444,15 @@ namespace MotionControl.Host.Wpf.Recovery
                 SaveDocument(document);
                 // 保存停机快照不能代替现场状态核对，保留运行标记供下次启动检查。
             }
+        }
+
+        /// <summary>独立保存退出前的真实 DO 观察；待核查资源不会因此变为可恢复。</summary>
+        public void RecordShutdownOutputs(string controllerId, Guid connectionSessionId, DateTime sampledAtUtc,
+            IEnumerable<DigitalIoHardwareDefinition> mappedOutputs, IReadOnlyDictionary<string, bool> verifiedOutputs)
+        {
+            lock (_runRecordSync)
+                _recoveryStore.AppendShutdownOutputObservation(controllerId, connectionSessionId,
+                    sampledAtUtc, mappedOutputs, verifiedOutputs);
         }
 
         /// <summary>保存当前变量值及当时的单位/量纲/来源，重启后不能把旧值贴上新的物理含义。</summary>

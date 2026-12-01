@@ -3,6 +3,8 @@ using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
+using System.Collections.Generic;
+using MotionControl.Framework.Contracts.Configuration;
 using MotionControl.Framework.Runtime.Configuration;
 using MotionControl.TaskEngine.Resources;
 using Newtonsoft.Json;
@@ -21,6 +23,9 @@ namespace MotionControl.Host.Wpf.Recovery
 
         /// <summary>恢复文件在设备配置目录中的相对路径。</summary>
         private const string RecoveryFilePath = "Runtime/RecoverySnapshot.json";
+
+        /// <summary>每次受控退出的输出观察独立追加；不能用旧变量快照代替控制器读数。</summary>
+        private const string ShutdownOutputsDirectory = "Runtime/ShutdownOutputs";
 
         /// <summary>自动生产尚未完成安全暂停时保留的独立标记；不纳入配置签名。</summary>
         private const string RunMarkerPath = "Runtime/AutomaticRun.pending";
@@ -175,6 +180,55 @@ namespace MotionControl.Host.Wpf.Recovery
 
         /// <summary>仅在当前会话安全暂停且检查点写入成功后移除运行标记。</summary>
         public void ClearAutomaticRunMarker() { File.Delete(GetRunMarkerPath()); }
+
+        /// <summary>追加退出前两次核验得到的逻辑 DO 值；这是软件观察记录，不作为物理安全或续跑判据。</summary>
+        public void AppendShutdownOutputObservation(string controllerId, Guid connectionSessionId,
+            DateTime sampledAtUtc, IEnumerable<DigitalIoHardwareDefinition> mappedOutputs,
+            IReadOnlyDictionary<string, bool> verifiedOutputs)
+        {
+            if (string.IsNullOrWhiteSpace(controllerId)) throw new ArgumentException("控制器标识不能为空。", nameof(controllerId));
+            if (connectionSessionId == Guid.Empty) throw new ArgumentException("连接会话不能为空。", nameof(connectionSessionId));
+            if (sampledAtUtc.Kind != DateTimeKind.Utc) throw new ArgumentException("输出采样时间必须为 UTC。", nameof(sampledAtUtc));
+            if (mappedOutputs == null) throw new ArgumentNullException(nameof(mappedOutputs));
+            if (verifiedOutputs == null) throw new ArgumentNullException(nameof(verifiedOutputs));
+            DigitalIoHardwareDefinition[] points = mappedOutputs.ToArray();
+            if (points.Any(point => point == null || string.IsNullOrWhiteSpace(point.Name))
+                || points.Select(point => point.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count() != points.Length)
+                throw new ArgumentException("退出输出映射缺失或逻辑名称重复。", nameof(mappedOutputs));
+            if (verifiedOutputs.Count != points.Length || points.Any(point => !verifiedOutputs.ContainsKey(point.Name)))
+                throw new ArgumentException("退出输出值与本次映射不一致，拒绝保存不完整证据。", nameof(verifiedOutputs));
+
+            string content = JsonConvert.SerializeObject(new
+            {
+                schemaVersion = 1,
+                machineId = _machineId,
+                controllerId,
+                connectionSessionId,
+                sampledAtUtc,
+                observation = "退出断卡前的控制器 API 逻辑输出观察；不能证明实际接线、机械保持或物理安全。",
+                outputs = points.Select(point => new
+                {
+                    logicalName = point.Name,
+                    controllerId = point.ControllerId,
+                    channel = point.Channel,
+                    activeHigh = point.ActiveHigh,
+                    logicalActive = verifiedOutputs[point.Name]
+                }).ToArray()
+            }, Formatting.Indented);
+            string directory = GetClearanceEvidencePath(ShutdownOutputsDirectory);
+            Directory.CreateDirectory(directory);
+            string stem = sampledAtUtc.ToString("yyyyMMddTHHmmssfffZ")
+                + "-" + connectionSessionId.ToString("N") + "-" + Guid.NewGuid().ToString("N");
+            string writing = Path.Combine(directory, stem + ".writing");
+            using (var stream = new FileStream(writing, FileMode.CreateNew, FileAccess.Write, FileShare.Read))
+            {
+                byte[] bytes = new UTF8Encoding(false).GetBytes(content + "\n");
+                stream.Write(bytes, 0, bytes.Length);
+                stream.Flush(true);
+            }
+            // 只有完整刷新后才以 JSON 后缀公布；中途失败仍让关窗失败并保留未完成痕迹。
+            File.Move(writing, Path.Combine(directory, stem + ".json"));
+        }
 
         /// <summary>创建绑定到指定设备配置目录的恢复存储。</summary>
         public MachineRecoveryStore(MachineConfigurationStore configurationStore, string machineId)

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -111,6 +112,15 @@ namespace MotionControl.Framework.Runtime.Machine
             finally { _commandLock.Release(); }
         }
 
+        /// <summary>返回本次双重核验的逻辑输出值，供退出前持久留痕；不新增第三次采样，也不证明物理安全。</summary>
+        public async Task<IReadOnlyDictionary<string, bool>> CaptureShutdownOutputsAsync(
+            IEnumerable<string> outputNames, CancellationToken cancellationToken)
+        {
+            await _commandLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try { return await VerifyShutdownOutputsCoreAsync(outputNames, cancellationToken).ConfigureAwait(false); }
+            finally { _commandLock.Release(); }
+        }
+
         /// <summary>保留任务控制权并锁定运行时；退出交接失败时不得调用此方法。</summary>
         internal async Task SealTaskEngineShutdownAsync(object owner, IEnumerable<string> outputNames)
         {
@@ -138,7 +148,8 @@ namespace MotionControl.Framework.Runtime.Machine
         }
 
         /// <summary>仅连接状态明确、全部控制卡声明保持输出且已映射输出连续两次一致时通过。</summary>
-        private async Task VerifyShutdownOutputsCoreAsync(IEnumerable<string> outputNames, CancellationToken cancellationToken)
+        private async Task<IReadOnlyDictionary<string, bool>> VerifyShutdownOutputsCoreAsync(
+            IEnumerable<string> outputNames, CancellationToken cancellationToken)
         {
             _shutdownVerificationFailed = true;
             if (outputNames == null || !_motionCards.IsConnected || _controlInputIo == null)
@@ -176,6 +187,7 @@ namespace MotionControl.Framework.Runtime.Machine
                     else if (previous[name] != value) throw new InvalidOperationException("输出“" + name + "”状态发生变化，不能确认断卡状态。");
                 }
             _shutdownVerificationFailed = false;
+            return new ReadOnlyDictionary<string, bool>(previous);
         }
 
         /// <summary>原始读取未结束时禁止断卡或解除门禁，避免迟到调用继续访问已释放的控制卡。</summary>

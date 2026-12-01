@@ -281,6 +281,13 @@
  <sys:String x:Key="任务监控.采样读取失败">Sample read failed</sys:String>
  <sys:String x:Key="任务监控.当前无等待项">No current wait items</sys:String>
  <sys:String x:Key="任务监控.等待对象采样格式">{0}: expected {1}; actual {2}; {3}</sys:String>
+ <sys:String x:Key="任务监控.资源等待摘要格式">{0}: {1}</sys:String>
+ <sys:String x:Key="任务监控.占用申请">Ownership request</sys:String>
+ <sys:String x:Key="任务监控.取得资源占用">Acquire resource</sys:String>
+ <sys:String x:Key="任务监控.取得情况">Acquisition</sys:String>
+ <sys:String x:Key="任务监控.已取得">Acquired</sys:String>
+ <sys:String x:Key="任务监控.尚未取得">Not acquired yet</sys:String>
+ <sys:String x:Key="任务监控.活动时限">Active time limit</sys:String>
  <sys:String x:Key="任务监控.等待项时限格式">Active time limit {0} ms</sys:String>
  <sys:String x:Key="任务监控.工位下一步建议">Station next action</sys:String>
  <sys:String x:Key="任务监控.工位完成判据">Station completion condition</sys:String>

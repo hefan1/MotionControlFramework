@@ -182,12 +182,8 @@ namespace MotionControl.TaskEngine.Wpf.Views
             bool waiting = observation.State == StationOperationState.Waiting || observation.State == StationOperationState.WaitingReset;
             if (!waiting && observation.WaitItems.Count == 0) return;
             StationWaitTitle.Text = T(_snapshot?.State == TaskMachineState.Running ? "等待条件" : "保留的等待记录");
-            StationWaitItems.ItemsSource = observation.WaitItems.Select(item => new ObservationRow(
-                item.ObjectName ?? item.ObjectId ?? T("未提供"),
-                StationOperatorPresentation.DescribeValue(item, item.Expected, false, T),
-                StationOperatorPresentation.DescribeValue(item, item.Actual, true, T),
-                T(StationOperatorPresentation.QualityKey(item.Quality))
-                    + (item.TimeoutMilliseconds.HasValue ? " · " + string.Format(T("等待项时限格式"), item.TimeoutMilliseconds.Value) : ""))).ToList();
+            StationWaitItems.ItemsSource = observation.WaitItems
+                .Select(item => StationOperatorPresentation.DescribeWaitCard(item, T)).ToList();
             StationWaitText.Text = observation.WaitItems.Count == 0 ? row.Detail ?? T("等待诊断未提供")
                 : !observation.HasWaitInformation ? T("部分等待诊断未提供") : string.Empty;
             StationWaitText.Visibility = string.IsNullOrWhiteSpace(StationWaitText.Text) ? Visibility.Collapsed : Visibility.Visible;

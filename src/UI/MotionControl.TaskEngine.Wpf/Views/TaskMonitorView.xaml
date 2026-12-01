@@ -234,15 +234,15 @@
             <TextBlock Text="{Binding Name}" FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap"/>
             <UniformGrid Columns="3" Margin="0,5,0,0">
              <StackPanel Margin="0,0,6,0">
-              <TextBlock Text="{DynamicResource 任务监控.目标或期望}" FontSize="11" Foreground="#596B7D"/>
+              <TextBlock Text="{Binding ExpectedLabel}" FontSize="11" Foreground="#596B7D"/>
               <TextBlock Text="{Binding Expected}" FontSize="12" TextWrapping="Wrap"/>
              </StackPanel>
              <StackPanel Margin="0,0,6,0">
-              <TextBlock Text="{DynamicResource 任务监控.采样值}" FontSize="11" Foreground="#596B7D"/>
+              <TextBlock Text="{Binding ActualLabel}" FontSize="11" Foreground="#596B7D"/>
               <TextBlock Text="{Binding Actual}" FontSize="12" TextWrapping="Wrap"/>
              </StackPanel>
              <StackPanel>
-              <TextBlock Text="{DynamicResource 任务监控.采样状态}" FontSize="11" Foreground="#596B7D"/>
+              <TextBlock Text="{Binding ResultLabel}" FontSize="11" Foreground="#596B7D"/>
               <TextBlock Text="{Binding Result}" FontSize="12" TextWrapping="Wrap"/>
              </StackPanel>
             </UniformGrid>

@@ -80,7 +80,7 @@ namespace MotionControl.Host.Wpf.Tasks
                     store, machineId, motionCards, logicalIo, variables, _runtime, connection, _actions)).ConfigureAwait(true);
                 RequireCurrent();
                 var preparations = await Task.Run(() => HostTaskSessionLoader.LoadPreparations(
-                    store, machineId, Session)).ConfigureAwait(true);
+                    store, machineId, Session, _actions)).ConfigureAwait(true);
                 RequireCurrent();
                 _runtime.TryConfigurePreparations(preparations, null, out _installedPreparationVersion);
                 RequireCurrent();

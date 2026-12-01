@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
+using MotionControl.TaskEngine.Definitions;
 using MotionControl.TaskEngine.Execution;
 
 namespace MotionControl.TaskEngine.Machine
@@ -67,7 +68,8 @@ namespace MotionControl.TaskEngine.Machine
         internal async Task RecoverAsync(TaskExecutionScope scope, TaskExecutionException error)
         {
             scope.Token.ThrowIfCancellationRequested();
-            Task permit = await Machine.ReportNodeFaultAsync(this, error).ConfigureAwait(false);
+            Task permit = await Machine.ReportNodeFaultAsync(this, error,
+                scope.DeviceActionStoppedForPause ? null : scope.Node as DeviceActionNode).ConfigureAwait(false);
             await WaitSignalAsync(permit, scope.Token).ConfigureAwait(false);
             await scope.ResetTimeBudgetAsync().ConfigureAwait(false);
         }
