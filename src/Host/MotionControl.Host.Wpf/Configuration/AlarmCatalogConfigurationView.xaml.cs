@@ -41,7 +41,7 @@ namespace MotionControl.Host.Wpf.Configuration
         /// <summary>仅筛选列表时保留当前编辑对象和未提交表单，防止隐藏行触发选择清空。</summary>
         private bool _filteringCatalog;
 
-        /// <summary>载入当前设备报警库；读取失败时保留错误提示并允许在确认后修复。</summary>
+        /// <summary>载入当前设备报警库；读取失败时保留诊断并禁止本页覆盖原文件。</summary>
         public AlarmCatalogConfigurationView(MachineAlarmCatalogStore store, string machineId)
         {
             _store = store ?? throw new ArgumentNullException(nameof(store));
@@ -50,7 +50,6 @@ namespace MotionControl.Host.Wpf.Configuration
             InitializeComponent();
             DataContext = this;
             LoadAlarms();
-            Search_TextChanged(this, null);
             RefreshCatalogFilter();
         }
 
@@ -66,6 +65,7 @@ namespace MotionControl.Host.Wpf.Configuration
         private void LoadAlarms()
         {
             _catalogLoaded = false;
+            _loadingFields = true;
             try
             {
                 MachineAlarmCatalogDocument document = _store.Load(_machineId);
@@ -73,19 +73,19 @@ namespace MotionControl.Host.Wpf.Configuration
                 _catalogLoaded = true;
                 DataContext = null;
                 DataContext = this;
-                StatusText.SetResourceReference(TextBlock.TextProperty, "报警库读取完成");
-                SourceText.Text = _machineId + " / " + MachineAlarmCatalogStore.RelativeFilePath;
-                StatusText.Foreground = Brush("#176BD0");
+                SelectedAlarm = Alarms.FirstOrDefault();
+                AlarmGrid.SelectedItem = SelectedAlarm;
+                StatusText.Visibility = Visibility.Collapsed;
             }
             catch (Exception error)
             {
                 Alarms = new ObservableCollection<MachineAlarmCatalogEntry>();
                 DataContext = null;
                 DataContext = this;
-                StatusText.Text = T("报警库读取失败") + "：" + error.Message;
-                StatusText.Foreground = Brush("#B54747");
+                SelectedAlarm = null;
+                SetError(T("报警库读取失败禁用编辑") + " " + error.Message);
             }
-            SelectedAlarm = null;
+            finally { _loadingFields = false; }
             ShowSelectedAlarm();
             _dirty = false;
         }
@@ -105,6 +105,7 @@ namespace MotionControl.Host.Wpf.Configuration
         /// <summary>建立不重复的临时代码并选择新记录供操作人员填写。</summary>
         private void AddAlarm(MachineAlarmKind kind)
         {
+            if (!_catalogLoaded) return;
             string prefix = kind == MachineAlarmKind.StopMachine ? "NEW_STOP_" : "NEW_INFO_";
             int suffix = 1;
             string code;
@@ -130,7 +131,7 @@ namespace MotionControl.Host.Wpf.Configuration
         /// <summary>移除选中的定义；页面会提示已有任务代码引用也需要同步处理。</summary>
         private void DeleteAlarm_Click(object sender, RoutedEventArgs e)
         {
-            if (SelectedAlarm == null) return;
+            if (!_catalogLoaded || SelectedAlarm == null) return;
             MessageBoxResult result = MessageBox.Show(
                 T("删除报警定义后，引用此代码的任务草稿检查会失败。是否继续？"),
                 T("确认删除报警定义"),
@@ -150,6 +151,11 @@ namespace MotionControl.Host.Wpf.Configuration
         /// <summary>分别报告报警库保存结果和变更记录结果；记录故障不撤销已保存文件。</summary>
         private void SaveAlarms_Click(object sender, RoutedEventArgs e)
         {
+            if (!_catalogLoaded)
+            {
+                SetError(T("报警库读取失败禁用编辑"));
+                return;
+            }
             MachineAlarmCatalogDocument document;
             try
             {
@@ -162,8 +168,7 @@ namespace MotionControl.Host.Wpf.Configuration
             }
             catch (Exception error)
             {
-                StatusText.Text = T("报警库保存失败") + "：" + error.Message;
-                StatusText.Foreground = Brush("#B54747");
+                SetError(T("报警库保存失败") + "：" + error.Message);
                 return;
             }
 
@@ -173,8 +178,7 @@ namespace MotionControl.Host.Wpf.Configuration
             {
                 RememberHistoryError(RecordAlarmChange(ConfigurationChangeStage.Check, ConfigurationChangeOutcome.Failed,
                     DateTimeOffset.UtcNow, operationId, error.Message));
-                StatusText.Text = T("报警库保存失败") + "：" + error.Message;
-                StatusText.Foreground = Brush("#B54747");
+                SetError(T("报警库保存失败") + "：" + error.Message);
                 return;
             }
 
@@ -184,8 +188,7 @@ namespace MotionControl.Host.Wpf.Configuration
             {
                 RememberHistoryError(RecordAlarmChange(ConfigurationChangeStage.SaveFiles, ConfigurationChangeOutcome.Failed,
                     DateTimeOffset.UtcNow, operationId, error.Message));
-                StatusText.Text = T("报警库保存失败") + "：" + error.Message;
-                StatusText.Foreground = Brush("#B54747");
+                SetError(T("报警库保存失败") + "：" + error.Message);
                 return;
             }
             RememberHistoryError(RecordAlarmChange(ConfigurationChangeStage.SaveFiles, ConfigurationChangeOutcome.Succeeded,
@@ -194,9 +197,9 @@ namespace MotionControl.Host.Wpf.Configuration
             _dirty = false;
             AlarmGrid.Items.Refresh();
             RefreshLocalizedText();
-            SetStatus(string.IsNullOrWhiteSpace(backupPath)
-                ? T("报警库保存成功")
-                : T("报警库保存成功，已备份") + " " + backupPath);
+            SetStatus("报警库保存后运行提示");
+            StatusText.ToolTip = string.IsNullOrWhiteSpace(backupPath)
+                ? null : T("报警库保存成功，已备份") + " " + backupPath;
         }
 
         /// <summary>记录实际校验或文件保存的终态，未知人员和版本保持空值。</summary>
@@ -240,9 +243,8 @@ namespace MotionControl.Host.Wpf.Configuration
             var nextAlarm = AlarmGrid.SelectedItem as MachineAlarmCatalogEntry;
             CommitSelectedAlarm();
             SelectedAlarm = nextAlarm;
-            DeleteButton.IsEnabled = SelectedAlarm != null;
             ShowSelectedAlarm();
-            Search_TextChanged(this, null);
+            RefreshCatalogFilter();
         }
 
         /// <summary>将表单文字与类型选择变化标记为未保存。</summary>
@@ -263,7 +265,7 @@ namespace MotionControl.Host.Wpf.Configuration
             _loadingFields = true;
             try
             {
-                bool hasAlarm = SelectedAlarm != null;
+                bool hasAlarm = _catalogLoaded && SelectedAlarm != null;
                 AlarmEditorFields.Visibility = hasAlarm ? Visibility.Visible : Visibility.Collapsed;
                 AlarmEditorEmpty.Visibility = hasAlarm ? Visibility.Collapsed : Visibility.Visible;
                 CodeBox.IsEnabled = MessageTextBox.IsEnabled = KindBox.IsEnabled = hasAlarm;
@@ -278,6 +280,14 @@ namespace MotionControl.Host.Wpf.Configuration
             {
                 _loadingFields = false;
             }
+            UpdateEditAvailability();
+        }
+
+        /// <summary>损坏或缺失的原目录不能被空草稿覆盖；按钮状态与保存入口使用同一加载结果。</summary>
+        private void UpdateEditAvailability()
+        {
+            AddStopButton.IsEnabled = AddNonStopButton.IsEnabled = SaveButton.IsEnabled = _catalogLoaded;
+            DeleteButton.IsEnabled = _catalogLoaded && SelectedAlarm != null;
         }
 
         /// <summary>把表单内容提交到内存报警副本，格式和重复代码由保存校验给出明确错误。</summary>
@@ -302,6 +312,16 @@ namespace MotionControl.Host.Wpf.Configuration
         {
             StatusText.Text = T(text);
             StatusText.Foreground = Brush("#176BD0");
+            StatusText.Visibility = Visibility.Visible;
+            StatusText.ToolTip = null;
+        }
+
+        private void SetError(string text)
+        {
+            StatusText.Text = text;
+            StatusText.Foreground = Brush("#B54747");
+            StatusText.Visibility = Visibility.Visible;
+            StatusText.ToolTip = null;
         }
 
         /// <summary>当前报警库存在尚未保存的编辑时为真。</summary>
@@ -341,7 +361,7 @@ namespace MotionControl.Host.Wpf.Configuration
         {
             _dirty = true;
             SetStatus("报警库有未保存修改");
-            Search_TextChanged(this, null);
+            RefreshCatalogFilter();
         }
 
         /// <summary>列表查询使用当前表单草稿，不保存配置、不修改报警与恢复状态。</summary>
@@ -350,7 +370,7 @@ namespace MotionControl.Host.Wpf.Configuration
             RefreshCatalogFilter();
         }
 
-        /// <summary>清除列表查询，保留当前草稿与独立指导搜索。</summary>
+        /// <summary>清除列表查询，保留当前草稿。</summary>
         private void ClearCatalogFilter_Click(object sender, RoutedEventArgs e)
         {
             CatalogFilterBox.Clear();
@@ -388,40 +408,9 @@ namespace MotionControl.Host.Wpf.Configuration
             finally { _filteringCatalog = false; }
         }
 
-        /// <summary>只读搜索内存草稿，不提交表单或刷新编辑选择。</summary>
-        private void Search_TextChanged(object sender, TextChangedEventArgs e)
-        {
-            if (SearchResults == null || Alarms == null) return;
-            string query = (SearchBox.Text ?? string.Empty).Trim();
-            var entries = Alarms.Select(alarm => alarm == SelectedAlarm
-                ? new MachineAlarmCatalogEntry { Code = CodeBox.Text, Message = MessageTextBox.Text,
-                    CheckGuidance = CheckGuidanceBox.Text, RecoveryGuidance = RecoveryGuidanceBox.Text }
-                : alarm.Copy()).Where(alarm => string.IsNullOrEmpty(query)
-                    || (alarm.Code ?? string.Empty).IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0
-                    || (alarm.Message ?? string.Empty).IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0).ToList();
-            SearchResults.ItemsSource = entries;
-            RefreshLocalizedText();
-        }
-
-        /// <summary>清除查询，保留编辑字段及脏状态。</summary>
-        private void ClearSearch_Click(object sender, RoutedEventArgs e)
-        {
-            SearchBox.Text = string.Empty;
-            Search_TextChanged(sender, null);
-        }
-
-        /// <summary>显示真实指导与缺项，未配置时不推断恢复动作。</summary>
-        private void SearchResults_SelectionChanged(object sender, SelectionChangedEventArgs e)
-        {
-            RefreshSearchGuidance();
-        }
-        /// <summary>切换语言时重绘搜索计数及选中指导，不重建结果或改变编辑内容。</summary>
+        /// <summary>切换语言时重绘列表筛选，不改变草稿和当前编辑选择。</summary>
         public void RefreshLocalizedText()
         {
-            if (SearchResults == null || Alarms == null) return;
-            SearchCountText.Text = string.Format(T("报警库搜索数量"), SearchResults.Items.Count, Alarms.Count);
-            RefreshSearchGuidance();
-            SearchEmptyText.Text = _catalogLoaded && Alarms.Count > 0 && SearchResults.Items.Count == 0 ? T("报警库搜索无匹配") : string.Empty;
             RefreshCatalogFilter();
         }
 
@@ -437,18 +426,6 @@ namespace MotionControl.Host.Wpf.Configuration
             Grid.SetColumn(AlarmSettingsCard, narrow ? 0 : 2);
             Grid.SetRow(AlarmSettingsCard, narrow ? 1 : 0);
             AlarmSettingsCard.Margin = narrow ? new Thickness(0, 12, 0, 0) : new Thickness(0);
-        }
-
-        /// <summary>只展示选中搜索副本包含的实际指导，缺少时明确未配置。</summary>
-        private void RefreshSearchGuidance()
-        {
-            if (SearchGuidanceText == null) return;
-            var alarm = SearchResults.SelectedItem as MachineAlarmCatalogEntry;
-            SearchGuidanceText.Text = alarm == null ? T("报警库选择指导")
-                : alarm.Code + " — " + alarm.Message + "\n" + T("报警库检查指导标签")
-                    + (string.IsNullOrWhiteSpace(alarm.CheckGuidance) ? T("报警库指导未配置") : alarm.CheckGuidance)
-                    + "\n" + T("报警库恢复指导标签")
-                    + (string.IsNullOrWhiteSpace(alarm.RecoveryGuidance) ? T("报警库指导未配置") : alarm.RecoveryGuidance);
         }
 
         /// <summary>读取 Host 当前语言资源；缺少翻译时显示传入的中文原文。</summary>
