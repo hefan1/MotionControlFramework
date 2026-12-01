@@ -23,6 +23,7 @@ namespace MotionControl.MachineProject.Checks
                 CheckV2CreationAndLegacyEntry(temporary);
                 CheckV2PackageAndLegacyPackage(temporary);
                 CheckTaskClearanceConfiguration(temporary);
+                CheckMalformedImportedProjectMessage(temporary);
                 Console.WriteLine("task-only v2 工程创建、包版本与身份预检通过。");
                 return 0;
             }
@@ -32,6 +33,24 @@ namespace MotionControl.MachineProject.Checks
                 return 1;
             }
             finally { Directory.Delete(temporary, true); }
+        }
+
+        private static void CheckMalformedImportedProjectMessage(string temporary)
+        {
+            string file = Path.Combine(temporary, "broken.mcpkg.json");
+            File.WriteAllText(file, "{invalid");
+            try
+            {
+                new MachineProjectCreationService().Import(file, temporary,
+                    _ => throw new InvalidOperationException("格式错误时不应创建包服务。"), _ => { });
+            }
+            catch (InvalidDataException error)
+            {
+                Require(error.Message.Contains("设备工程包格式错误") && error.InnerException is Newtonsoft.Json.JsonException,
+                    "损坏工程包没有提供中文说明并保留解析错误。");
+                return;
+            }
+            throw new InvalidOperationException("损坏工程包意外通过。");
         }
 
         private static void CheckV2CreationAndLegacyEntry(string temporary)
