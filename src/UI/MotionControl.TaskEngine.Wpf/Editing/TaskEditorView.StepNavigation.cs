@@ -110,7 +110,11 @@ namespace MotionControl.TaskEngine.Wpf.Editing
             else if (node is SetVariableNode variable) reference = variable.VariableName;
             else if (node is CallTaskNode call) reference = _others.FirstOrDefault(task => task.TaskId == call.TaskId)?.Name ?? call.TaskId;
             else if (node is DelayNode delay) reference = delay.Milliseconds + " ms";
-            return string.IsNullOrWhiteSpace(reference) ? kind : kind + " · " + reference;
+            string description = string.IsNullOrWhiteSpace(reference) ? kind : kind + " · " + reference;
+            if (node is MoveAxisNode guardedMove && guardedMove.CommandInterlock != null
+                || node is SetOutputNode guardedOutput && guardedOutput.CommandInterlock != null)
+                description += _language == "en-US" ? " · Check before command" : " · 下发前复核";
+            return description;
         }
         /// <summary>将草稿信号与期望或写入状态并列显示，未选择对象时保留类型提示。</summary>
         private string SignalStepTarget(string signal, bool value)

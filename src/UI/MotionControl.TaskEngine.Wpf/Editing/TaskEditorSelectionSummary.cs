@@ -16,11 +16,13 @@ namespace MotionControl.TaskEngine.Wpf.Editing
             string parameters = (english ? "Type: " : "类型：") + selected.Kind + "; "
                 + (english ? "Timeout (ms): " : "超时(ms)：") + selected.TimeoutMs;
             if (selected is WaitInputNode input) parameters += "; DI=" + input.InputName + "; " + (english ? "Expected=" : "期望逻辑值=") + input.Expected + "; " + string.Join(", ", input.TimeoutAlarmCodes ?? new List<string>());
-            else if (selected is SetOutputNode output) parameters += "; DO=" + output.OutputName + "; " + (english ? "Value=" : "逻辑值=") + output.Value;
+            else if (selected is SetOutputNode output) parameters += "; DO=" + output.OutputName + "; " + (english ? "Value=" : "逻辑值=") + output.Value
+                + CommandInterlockSummary(output.CommandInterlock, english);
             else if (selected is DeviceActionNode action) parameters += "; actionId=" + action.ActionId + "; "
                 + string.Join(", ", (action.Parameters ?? new Dictionary<string, string>()).Select(item => item.Key + "=" + item.Value));
             else if (selected is DelayNode delay) parameters += "; " + (english ? "Delay(ms)=" : "延时(ms)=") + delay.Milliseconds;
-            else if (selected is MoveAxisNode axis) parameters += "; " + (english ? "Axis=" : "轴=") + axis.AxisName + "; " + axis.Mode + "; " + Binding(axis.Target, english);
+            else if (selected is MoveAxisNode axis) parameters += "; " + (english ? "Axis=" : "轴=") + axis.AxisName + "; " + axis.Mode + "; " + Binding(axis.Target, english)
+                + CommandInterlockSummary(axis.CommandInterlock, english);
             else parameters += english ? "; Other parameters: see the type-specific form." : "；其他参数见下方类型专用表单。";
             return (english ? "Current draft objects only; not runtime state. Unaccepted form edits are not included.\nPath: " : "仅当前草稿对象，不是运行状态；未接受的表单输入不计入摘要。\n路径：")
                 + task.Name + " [" + task.TaskId + "] > " + location + "\n"
@@ -49,6 +51,16 @@ namespace MotionControl.TaskEngine.Wpf.Editing
         {
             if (value == null) return english ? "Target not provided" : "目标未提供";
             return value.Source + ": " + (value.Source == TaskValueSource.Constant ? value.Constant : value.Source == TaskValueSource.Variable ? value.VariableName : value.AxisName + "/" + value.PointId);
+        }
+        /// <summary>只显示草稿中的命令复核规模；条件详情在下方表单编辑。</summary>
+        private static string CommandInterlockSummary(TaskInterlock interlock, bool english)
+        {
+            if (interlock == null) return english ? "; Check before command: none" : "；下发前复核：未配置";
+            int axes = interlock.Axes?.Count ?? 0;
+            int inputs = interlock.Inputs?.Count ?? 0;
+            return english
+                ? "; Check before command: " + axes + " axis, " + inputs + " input, variable condition " + (interlock.Condition == null ? "no" : "yes")
+                : "；下发前复核：" + axes + " 轴、" + inputs + " 输入、变量条件" + (interlock.Condition == null ? "无" : "有");
         }
         /// <summary>按对象身份查祖先，限制深度且防循环，不按重名或节点ID猜路径。</summary>
         private static bool Find(TaskNode current, TaskNode target, List<TaskNode> path, HashSet<TaskNode> ancestors, int depth)

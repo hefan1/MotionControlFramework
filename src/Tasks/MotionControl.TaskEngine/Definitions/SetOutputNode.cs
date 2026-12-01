@@ -9,5 +9,7 @@ namespace MotionControl.TaskEngine.Definitions
         public string OutputName { get; set; }
         /// <summary>目标逻辑状态，信号极性由适配器负责。</summary>
         public bool Value { get; set; }
+        /// <summary>实际写入本次输出前重新读取的设备条件；例如带料松夹条件。</summary>
+        public TaskInterlock CommandInterlock { get; set; }
     }
 }

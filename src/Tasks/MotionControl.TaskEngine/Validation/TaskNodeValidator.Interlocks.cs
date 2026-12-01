@@ -9,7 +9,8 @@ namespace MotionControl.TaskEngine.Validation
     internal sealed partial class TaskNodeValidator
     {
         /// <summary>检查全部互锁条件；不允许空条件被当作确认成功。</summary>
-        private void CheckInterlock(TaskInterlock interlock, ResourceScopeNode owner, string path)
+        private void CheckInterlock(TaskInterlock interlock, TaskNode owner, string path,
+            IList<string> ownedResources = null)
         {
             if (interlock == null) return;
             if (interlock.Axes == null || interlock.Inputs == null)
@@ -38,7 +39,7 @@ namespace MotionControl.TaskEngine.Validation
                 if (axis != null && (!axis.MinimumPosition.HasValue || !axis.MaximumPosition.HasValue
                     || item.MinimumPosition < axis.MinimumPosition || item.MaximumPosition > axis.MaximumPosition))
                     Error(owner, path + ".axes", "互锁位置超出轴配置行程或配置缺少行程：" + item.AxisName);
-                if (owner.Resources == null || !owner.Resources.Contains("Axis:" + item.AxisName, StringComparer.OrdinalIgnoreCase))
+                if (ownedResources != null && !ownedResources.Contains("Axis:" + item.AxisName, StringComparer.OrdinalIgnoreCase))
                     Error(owner, path + ".axes", "互锁引用的轴必须纳入本范围资源：Axis:" + item.AxisName);
             }
             var inputs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);

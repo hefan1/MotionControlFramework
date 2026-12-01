@@ -24,7 +24,12 @@ namespace MotionControl.TaskEngine.Wpf.Editing
         /// <summary>单轴、轴组和回零/停轴分别创建明确字段。</summary>
         private void BuildMotion()
         {
-            if (_selected is MoveAxisNode move) AddMotionRow(new AxisPositionTarget { AxisName = move.AxisName, Mode = move.Mode, Target = move.Target, Profile = move.Profile }, false);
+            if (_selected is MoveAxisNode move)
+            {
+                AddMotionRow(new AxisPositionTarget { AxisName = move.AxisName, Mode = move.Mode, Target = move.Target, Profile = move.Profile }, false);
+                AddField("CommandInterlock", _language == "en-US" ? "Check before command" : "下发前复核",
+                    new TaskInterlockEditor(_catalog, move.CommandInterlock, _language));
+            }
             else if (_selected is MoveAxisGroupNode || _selected is CoordinatedMoveNode)
             {
                 var coordinated = _selected as CoordinatedMoveNode;
@@ -218,7 +223,13 @@ namespace MotionControl.TaskEngine.Wpf.Editing
             var targets = _motionRows.Select(row => new AxisPositionTarget { AxisName = row.Axis.SelectedItem as string ?? "", Mode = (TaskMoveMode)row.Mode.SelectedValue,
                 Target = row.Value.Read(), Profile = new TaskMotionProfile { Speed = TaskEditingUi.Number(row.Speed, "速度"), Acceleration = TaskEditingUi.Number(row.Acceleration, "加速度"), Deceleration = TaskEditingUi.Number(row.Deceleration, "减速度") } }).ToList();
             if (_selected is MoveAxisGroupNode group) group.Targets = targets;
-            else if (_selected is MoveAxisNode move) { var first = targets[0]; move.AxisName = first.AxisName; move.Mode = first.Mode; move.Target = first.Target; move.Profile = first.Profile; }
+            else if (_selected is MoveAxisNode move)
+            {
+                var interlock = ((TaskInterlockEditor)_fields["CommandInterlock"]).Read();
+                var first = targets[0];
+                move.AxisName = first.AxisName; move.Mode = first.Mode; move.Target = first.Target; move.Profile = first.Profile;
+                move.CommandInterlock = interlock;
+            }
         }
     }
     /// <summary>一根轴的具体控件集合。</summary>

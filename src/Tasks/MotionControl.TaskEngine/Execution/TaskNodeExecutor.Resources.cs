@@ -4,6 +4,7 @@ using System.Globalization;
 using MotionControl.Framework.Contracts.Flow;
 using System.Threading.Tasks;
 using MotionControl.TaskEngine.Definitions;
+using MotionControl.TaskEngine.Device;
 using MotionControl.TaskEngine.Resources;
 
 namespace MotionControl.TaskEngine.Execution
@@ -99,6 +100,17 @@ namespace MotionControl.TaskEngine.Execution
             return null;
         }
 
+        /// <summary>命令检查的轴在读状态到下发期间同受资源协调；范围内要求调用方事先整组占用。</summary>
+        private Task<TaskResourceRequest> AcquireCommandResourcesAsync(TaskExecutionScope scope, string target,
+            TaskInterlock interlock)
+        {
+            var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { target };
+            if (interlock?.Axes != null)
+                foreach (TaskAxisInterlock axis in interlock.Axes)
+                    if (axis != null && !string.IsNullOrWhiteSpace(axis.AxisName)) names.Add("Axis:" + axis.AxisName);
+            return AcquireActionResourcesAsync(scope, names);
+        }
+
         /// <summary>写内存输出也参加资源协调，不能绕过其他范围持有的输出。</summary>
         private async Task SetOutputAsync(TaskExecutionScope scope, SetOutputNode node)
         {
@@ -107,9 +119,11 @@ namespace MotionControl.TaskEngine.Execution
             IDisposable writeSettled = null;
             try
             {
-                acquired = await AcquireActionAsync(scope, "Output:" + node.OutputName).ConfigureAwait(false);
+                acquired = await AcquireCommandResourcesAsync(scope, "Output:" + node.OutputName,
+                    node.CommandInterlock).ConfigureAwait(false);
                 await scope.SubmitCommandAsync(() =>
                 {
+                    RequireCommandInterlock(scope, node.CommandInterlock);
                     writeSettled = _run.RegisterInFlightOperation();
                     // 驱动抛错不能证明输出没有变化；从尝试下发开始按状态未知处理。
                     writeAttempted = true;
@@ -144,6 +158,72 @@ namespace MotionControl.TaskEngine.Execution
                 }
                 finally { writeSettled?.Dispose(); }
             }
+        }
+
+        /// <summary>在提交运动或输出的同一运行许可内复核设备声明的条件；未知反馈不能沿用之前完成的等待。</summary>
+        private void RequireCommandInterlock(TaskExecutionScope scope, TaskInterlock interlock)
+        {
+            if (interlock == null) return;
+            var observed = new List<TaskObservedValue>();
+
+            void Reject(string reason)
+            {
+                scope.WaitDetail = "下发前复核不通过：" + reason;
+                scope.Diagnostics = new TaskStepDiagnostics(scope.WaitDetail, observed);
+                throw new InvalidOperationException(scope.WaitDetail);
+            }
+
+            if (interlock.Inputs == null || interlock.Axes == null
+                || (interlock.Inputs.Count == 0 && interlock.Axes.Count == 0 && interlock.Condition == null))
+                Reject("条件配置为空或不完整。");
+
+            foreach (TaskAxisInterlock axis in interlock.Axes)
+            {
+                if (axis == null || string.IsNullOrWhiteSpace(axis.AxisName)
+                    || !axis.MinimumPosition.HasValue || !axis.MaximumPosition.HasValue)
+                    Reject("轴位置条件配置不完整。");
+                TaskAxisState current;
+                try { current = _device.ReadAxis(axis.AxisName); }
+                catch (Exception error) { throw new InvalidOperationException("下发前读取轴状态失败：" + axis.AxisName + "。" + error.Message, error); }
+                bool valid = current != null && current.Enabled && (!axis.RequireHomed || current.Homed)
+                    && !current.IsBusy && string.IsNullOrEmpty(current.Alarm)
+                    && !double.IsNaN(current.Position) && !double.IsInfinity(current.Position)
+                    && current.Position >= axis.MinimumPosition && current.Position <= axis.MaximumPosition;
+                observed.Add(new TaskObservedValue(axis.AxisName,
+                    axis.MinimumPosition.Value.ToString(CultureInfo.InvariantCulture) + " … "
+                        + axis.MaximumPosition.Value.ToString(CultureInfo.InvariantCulture),
+                    current?.Position.ToString(CultureInfo.InvariantCulture), valid,
+                    StationObjectKind.Axis, axis.AxisName, current == null ? StationValueQuality.Unknown : StationValueQuality.Good));
+                if (!valid) Reject("轴 " + axis.AxisName + " 未确认停稳、就绪或处于允许位置。");
+            }
+
+            if (interlock.Condition != null)
+            {
+                bool matched;
+                string reason;
+                if (!TaskConditionEvaluator.TryEvaluate(interlock.Condition, _device.Catalog, _device.ReadVariables(),
+                    out matched, out reason, observed) || !matched)
+                    Reject("设备变量条件未满足或未知：" + reason);
+            }
+            // 轴和变量先读；DI 连续复核两轮，第二轮贴近命令提交。软件采样不能替代硬件安全互锁。
+            for (int sample = 0; sample < 2; sample++)
+                foreach (TaskInputInterlock input in interlock.Inputs)
+                {
+                    if (input == null || string.IsNullOrWhiteSpace(input.InputName) || !input.Expected.HasValue)
+                        Reject("逻辑输入条件配置不完整。");
+                    bool? current;
+                    try { current = _device.ReadInput(input.InputName); }
+                    catch (Exception error) { throw new InvalidOperationException("下发前读取逻辑输入失败：" + input.InputName + "。" + error.Message, error); }
+                    var value = new TaskObservedValue(input.InputName, input.Expected.Value.ToString(), current?.ToString(),
+                        current.HasValue ? (bool?)(current.Value == input.Expected.Value) : null,
+                        StationObjectKind.Input, input.InputName, current.HasValue ? StationValueQuality.Good : StationValueQuality.Unknown);
+                    if (sample == 1 || !current.HasValue || current.Value != input.Expected.Value) observed.Add(value);
+                    if (!current.HasValue || current.Value != input.Expected.Value)
+                        Reject("逻辑输入 " + input.InputName + " 期望=" + input.Expected.Value
+                            + "，当前=" + (current.HasValue ? current.Value.ToString() : "未知") + "。");
+                }
+            scope.WaitDetail = null;
+            scope.Diagnostics = new TaskStepDiagnostics("下发前复核已通过。", observed);
         }
 
         /// <summary>等待明确条件；未知不能放行。退出条件通过时在同一步让出资源。</summary>

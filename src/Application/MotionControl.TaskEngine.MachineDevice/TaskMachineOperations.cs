@@ -25,6 +25,10 @@ namespace MotionControl.TaskEngine.MachineDevice
         private readonly Guid _connection;
         /// <summary>同一操作入口的命令互斥；页面的忙碌标志只用于显示。</summary>
         private readonly SemaphoreSlim _commandGate = new SemaphoreSlim(1, 1);
+        /// <summary>同一任务故障代次只同步一次；复位和终止等待这项同步后再改变 Runtime 状态。</summary>
+        private readonly object _faultSyncGate = new object();
+        private long _faultSyncVersion;
+        private Task _faultSyncTask = Task.CompletedTask;
         /// <summary>页面上下文撤销后永久置为 1；不能复活旧操作入口。</summary>
         private int _invalidated;
 
@@ -36,6 +40,7 @@ namespace MotionControl.TaskEngine.MachineDevice
             _device = device;
             _machine = machine;
             _connection = connection;
+            _machine.ExecutionFaultSettled += Machine_ExecutionFaultSettled;
         }
 
         /// <summary>撤销后禁止复位和启动；此方法自身不发命令，也不表示设备已经停止。</summary>
@@ -68,6 +73,8 @@ namespace MotionControl.TaskEngine.MachineDevice
             {
                 EnsureCurrent();
                 await _machine.ValidateResetPrerequisitesAsync().ConfigureAwait(false);
+                EnsureCurrent();
+                await AwaitFaultStatusAsync().ConfigureAwait(false);
                 EnsureCurrent();
                 if (_runtime.State != MachineRunState.Ready)
                 {
@@ -254,6 +261,7 @@ namespace MotionControl.TaskEngine.MachineDevice
                 try
                 {
                     await _machine.AbortAsync().ConfigureAwait(false);
+                    await AwaitFaultStatusAsync().ConfigureAwait(false);
                     EnsureCurrent();
                     if (_runtime.State == MachineRunState.Running || _runtime.State == MachineRunState.Pausing)
                         await _runtime.FinishTaskEngineRunAsync(_connection, _device, false, null).ConfigureAwait(false);
@@ -283,6 +291,54 @@ namespace MotionControl.TaskEngine.MachineDevice
             {
                 throw new AggregateException(operation + "失败，原连接的故障状态也未能确认。", originalError, finishError);
             }
+        }
+
+        /// <summary>任务线程只登记故障同步，不等待 Runtime 命令锁，避免停止路径形成等待环。</summary>
+        private void Machine_ExecutionFaultSettled(long version, Exception error)
+        {
+            TrackFaultStatus(version, error);
+        }
+
+        private Task TrackFaultStatus(long version, Exception error)
+        {
+            lock (_faultSyncGate)
+            {
+                if (version <= _faultSyncVersion) return _faultSyncTask;
+                Task previous = _faultSyncTask;
+                _faultSyncVersion = version;
+                _faultSyncTask = Task.Run(async () =>
+                {
+                    try { await previous.ConfigureAwait(false); }
+                    catch (Exception earlier) { System.Diagnostics.Trace.TraceError("先前任务故障状态同步失败：" + earlier); }
+                    // 同一连接的停止也可能先完成；迟到通知不能把终止状态重新标成报警。
+                    if (_machine.GetSnapshot().State != TaskMachineState.Faulted) return;
+                    if (_runtime.State == MachineRunState.Alarmed) return;
+                    await _runtime.FinishTaskEngineRunAsync(_connection, _device, true, error).ConfigureAwait(false);
+                });
+                _ = _faultSyncTask.ContinueWith(task =>
+                    System.Diagnostics.Trace.TraceError("任务故障同步到 Runtime 失败：" + task.Exception),
+                    CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
+                return _faultSyncTask;
+            }
+        }
+
+        /// <summary>复位前补领同代故障并等待，关闭事件发布与复位之间的调度窗口。</summary>
+        private async Task AwaitFaultStatusAsync()
+        {
+            Task pending;
+            if (_machine.TryGetSettledExecutionFault(out long version, out Exception error))
+                pending = TrackFaultStatus(version, error);
+            else lock (_faultSyncGate) pending = _faultSyncTask;
+            try { await pending.ConfigureAwait(false); }
+            catch (Exception syncError)
+            {
+                System.Diagnostics.Trace.TraceError("任务故障状态首次同步失败，正在按原会话重试：" + syncError);
+            }
+            if (_machine.GetSnapshot().State == TaskMachineState.Faulted && _runtime.State != MachineRunState.Alarmed)
+                await _runtime.FinishTaskEngineRunAsync(_connection, _device, true,
+                    new InvalidOperationException(_machine.GetSnapshot().Faults.Count == 0
+                        ? "任务执行故障。" : _machine.GetSnapshot().Faults[_machine.GetSnapshot().Faults.Count - 1].Message))
+                    .ConfigureAwait(false);
         }
     }
 

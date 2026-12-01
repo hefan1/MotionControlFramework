@@ -249,7 +249,14 @@ namespace MotionControl.TaskEngine.Machine
         public async Task SetStopAlarmAsync(string code, string message, bool active)
         {
             TaskRun[] runs = SetStopAlarmCore(code, message, active, true, TaskMachineState.Pausing, active);
-            try { await StopPausedRunsAsync(runs).ConfigureAwait(false); }
+            try
+            {
+                await StopPausedRunsAsync(runs).ConfigureAwait(false);
+                if (active)
+                    lock (_sync)
+                        if (_state == TaskMachineState.Pausing || _state == TaskMachineState.Paused)
+                            _state = TaskMachineState.Faulted;
+            }
             catch (Exception error)
             {
                 lock (_sync)
@@ -261,9 +268,6 @@ namespace MotionControl.TaskEngine.Machine
                 throw;
             }
             finally { if (active) EndPauseSettlement(); }
-            if (active)
-                lock (_sync)
-                    if (_state == TaskMachineState.Pausing || _state == TaskMachineState.Paused) _state = TaskMachineState.Faulted;
         }
 
         /// <summary>只记录报警快照，报警条件状态仍由共享设备报警服务负责。</summary>
@@ -375,12 +379,25 @@ namespace MotionControl.TaskEngine.Machine
         /// <summary>完成已登记的停止或报警收尾；即使出错也必须解除在途计数。</summary>
         private void EndPauseSettlement()
         {
+            long settledFaultVersion = 0;
+            Exception settledFault = null;
             lock (_sync)
             {
                 if (_activePauseSettlements <= 0) throw new InvalidOperationException("暂停收尾登记不匹配。");
                 _activePauseSettlements--;
-                if (_activePauseSettlements == 0) _pauseSettlementsIdle.TrySetResult(true);
+                if (_activePauseSettlements == 0)
+                {
+                    if (_state == TaskMachineState.Faulted && _faultVersion > _settledFaultVersion)
+                    {
+                        _settledFaultVersion = _faultVersion;
+                        settledFaultVersion = _settledFaultVersion;
+                        var latest = _faults.LastOrDefault();
+                        settledFault = (Exception)latest?.Error ?? new InvalidOperationException(latest?.Message ?? "任务执行故障。");
+                    }
+                    _pauseSettlementsIdle.TrySetResult(true);
+                }
             }
+            if (settledFaultVersion != 0) NotifyExecutionFaultSettled(settledFaultVersion, settledFault);
         }
 
         /// <summary>把全部周期许可和正在执行的运行冻结；调用方已持有整机锁。</summary>
@@ -430,6 +447,7 @@ namespace MotionControl.TaskEngine.Machine
         {
             if (_faults.Count >= 100) _faults.RemoveAt(0);
             _faults.Add(fault);
+            _faultVersion++;
         }
 
         /// <summary>显式终止整个会话，等待全部工位和内存动作退出；不复位已有输出或区域。</summary>

@@ -37,7 +37,8 @@ namespace MotionControl.TaskEngine.Validation
         }
 
         /// <summary>检查节点并递归检查子节点；过深或重复引用立即停止该分支。</summary>
-        internal void Check(TaskNode node, string path, int depth, TaskNode earliestAncestor = null)
+        internal void Check(TaskNode node, string path, int depth, TaskNode earliestAncestor = null,
+            ResourceScopeNode activeScope = null)
         {
             if (node == null) { Error(null, path, "节点不能为空。"); return; }
             if (depth > 32 || _objects.Count >= 5000)
@@ -69,20 +70,20 @@ namespace MotionControl.TaskEngine.Validation
 
             if (node is SequenceNode sequence)
             {
-                CheckChildren(node, sequence.Children, path + ".children", depth, false, nextAncestor);
+                CheckChildren(node, sequence.Children, path + ".children", depth, false, nextAncestor, activeScope);
             }
             else if (node is ParallelGroupNode parallel)
             {
                 if (parallel.Branches == null || parallel.Branches.Count < 2)
                     Error(node, path + ".branches", "并行组至少需要两个顺序分支。");
-                CheckChildren(node, parallel.Branches, path + ".branches", depth, true, nextAncestor);
+                CheckChildren(node, parallel.Branches, path + ".branches", depth, true, nextAncestor, activeScope);
             }
             else if (node is ConditionBranchNode branch)
             {
                 CheckCondition(branch.Condition, node, path + ".condition", new HashSet<TaskCondition>(), 0);
                 CheckAlarmReferences(branch.WhenFalseAlarmCodes, node, path + ".whenFalseAlarmCodes");
-                CheckSequence(branch.WhenTrue, node, path + ".whenTrue", depth, nextAncestor);
-                if (branch.WhenFalse != null) CheckSequence(branch.WhenFalse, node, path + ".whenFalse", depth, nextAncestor);
+                CheckSequence(branch.WhenTrue, node, path + ".whenTrue", depth, nextAncestor, activeScope);
+                if (branch.WhenFalse != null) CheckSequence(branch.WhenFalse, node, path + ".whenFalse", depth, nextAncestor, activeScope);
             }
             else if (node is ResourceScopeNode scope)
             {
@@ -96,11 +97,11 @@ namespace MotionControl.TaskEngine.Validation
                             || !_catalog.Resources.Contains(name, StringComparer.OrdinalIgnoreCase))
                             Error(node, path + ".resources", "资源为空、重复或未登记：" + name);
                 }
-                CheckSequence(scope.Body, node, path + ".body", depth, nextAncestor);
+                CheckSequence(scope.Body, node, path + ".body", depth, nextAncestor, scope);
                 if (scope.ExitCondition != null)
                     CheckCondition(scope.ExitCondition, node, path + ".exitCondition", new HashSet<TaskCondition>(), 0);
-                CheckInterlock(scope.EntryInterlock, scope, path + ".entryInterlock");
-                CheckInterlock(scope.ExitInterlock, scope, path + ".exitInterlock");
+                CheckInterlock(scope.EntryInterlock, scope, path + ".entryInterlock", scope.Resources);
+                CheckInterlock(scope.ExitInterlock, scope, path + ".exitInterlock", scope.Resources);
                 if (scope.ExitCondition != null && scope.ExitInterlock != null)
                     Error(node, path + ".exitInterlock", "ExitCondition 与 ExitInterlock 只能选择一种退出确认方式。");
             }
@@ -111,29 +112,30 @@ namespace MotionControl.TaskEngine.Validation
             }
             else
             {
-                CheckAction(node, path);
+                CheckAction(node, path, activeScope);
             }
         }
 
         /// <summary>检查一个子节点列表，必要时要求每项都是顺序分支。</summary>
         private void CheckChildren(TaskNode owner, List<TaskNode> children, string path, int depth, bool sequenceOnly,
-            TaskNode earliestAncestor)
+            TaskNode earliestAncestor, ResourceScopeNode activeScope)
         {
             if (children == null) { Error(owner, path, "子节点列表不能为 null。"); return; }
             if (children.Count > 5000) { Error(owner, path, "子节点数量超过 5000。"); return; }
             for (int index = 0; index < children.Count; index++)
             {
                 string childPath = path + "[" + index + "]";
-                if (sequenceOnly) CheckSequence(children[index], owner, childPath, depth, earliestAncestor);
-                else Check(children[index], childPath, depth + 1, earliestAncestor);
+                if (sequenceOnly) CheckSequence(children[index], owner, childPath, depth, earliestAncestor, activeScope);
+                else Check(children[index], childPath, depth + 1, earliestAncestor, activeScope);
             }
         }
 
         /// <summary>分支和资源正文必须是顺序节点，保证树的含义明确。</summary>
-        private void CheckSequence(TaskNode child, TaskNode owner, string path, int depth, TaskNode earliestAncestor)
+        private void CheckSequence(TaskNode child, TaskNode owner, string path, int depth, TaskNode earliestAncestor,
+            ResourceScopeNode activeScope)
         {
             if (!(child is SequenceNode)) Error(owner, path, "这里必须使用 Sequence 顺序节点。");
-            Check(child, path, depth + 1, earliestAncestor);
+            Check(child, path, depth + 1, earliestAncestor, activeScope);
         }
 
         /// <summary>登记会阻止保存的定义错误。</summary>

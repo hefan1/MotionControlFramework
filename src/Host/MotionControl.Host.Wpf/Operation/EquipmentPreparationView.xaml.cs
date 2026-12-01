@@ -43,6 +43,8 @@ namespace MotionControl.Host.Wpf.Operation
         private Guid? _previewSession;
         private MachineControlOwner _previewOwner;
         private long _previewVersion = -1;
+        private string _previewStationId;
+        private IReadOnlyList<string> _previewActions;
         /// <summary>进入已有监控或生产页面的导航回调。</summary>
         private readonly Action<string> _navigate;
         /// <summary>稳定的工位行，刷新时保持操作员选择。</summary>
@@ -138,6 +140,7 @@ namespace MotionControl.Host.Wpf.Operation
         public void SetRuntime(MachineRuntime runtime)
         {
             _previewRuntime = null;
+            _previewActions = null;
             InitializationPreviewPanel.Visibility = Visibility.Collapsed;
             _runtime = runtime;
             ClearanceProfileBox.ItemsSource = null;
@@ -212,7 +215,7 @@ namespace MotionControl.Host.Wpf.Operation
             if (_previewRuntime != null && (!ReferenceEquals(_previewRuntime, _runtime)
                 || !_previewRuntime.IsConnectionSessionCurrent(_previewSession) || _previewRuntime.ControlOwner != _previewOwner
                 || _previewRuntime.PreparationConfigurationVersion != _previewVersion))
-            { _previewRuntime = null; InitializationPreviewPanel.Visibility = Visibility.Collapsed; }
+            { _previewRuntime = null; _previewActions = null; InitializationPreviewPanel.Visibility = Visibility.Collapsed; }
             if (_refreshing) return;
             _refreshing = true;
             try { RefreshCore(); }
@@ -778,14 +781,13 @@ namespace MotionControl.Host.Wpf.Operation
                 if (!runtime.IsConnectionSessionCurrent(session) || runtime.ControlOwner != owner || observation < 0
                     || runtime.SafetyObservationVersion != observation || runtime.PreparationConfigurationVersion != version)
                     throw new InvalidOperationException("设备反馈或准备配置已变化，请重新查看。");
-                _previewRuntime = runtime; _previewSession = session; _previewOwner = owner; _previewVersion = version;
-                InitializationPreviewText.Text = string.Join("\n", actions);
-                InitializationPreviewPanel.Visibility = Visibility.Visible;
+                ShowPreparationActionPreview(runtime, session, owner, null, version, actions, false);
                 ClearPageCommandError();
             }
             catch (Exception error)
             {
                 _previewRuntime = null;
+                _previewActions = null;
                 InitializationPreviewPanel.Visibility = Visibility.Collapsed;
                 SetCommandError(error, runtime, session, owner, preparationVersion, false);
             }
@@ -862,13 +864,24 @@ namespace MotionControl.Host.Wpf.Operation
                 var actions = commandRuntime.ReadPreparationActions(stationId, out long previewVersion);
                 if (previewVersion != preparationVersion)
                     throw new InvalidOperationException("准备配置已变化，请重新查看动作。");
+                bool currentActionsShown = ReferenceEquals(_previewRuntime, commandRuntime)
+                    && _previewSession == commandSession && _previewOwner == commandOwner
+                    && _previewVersion == previewVersion
+                    && string.Equals(_previewStationId, stationId, StringComparison.OrdinalIgnoreCase)
+                    && _previewActions?.SequenceEqual(actions) == true;
+                if (!currentActionsShown)
+                {
+                    ShowPreparationActionPreview(commandRuntime, commandSession, commandOwner, stationId,
+                        previewVersion, actions, true);
+                    return;
+                }
                 if (_confirmPreparation == null)
                     throw new InvalidOperationException("初始化确认入口不可用，未执行准备。");
                 await commandRuntime.CheckPreparationBeforeConfirmationAsync(stationId, commandSession, preparationVersion,
                     commandOwner, safetyVersion, identityVersion, CancellationToken.None);
                 commandRuntime.ExecuteProductionStartIfCurrent(stopGeneration, () => { });
                 bool confirmed = await _confirmPreparation(PageText("确认初始化", "Confirm initialization"),
-                    PageText("请核对本次配置动作：\n", "Review configured actions:\n") + string.Join("\n", actions)
+                    FormatPreparationConfirmation(actions)
                     + PageText("\n确认后执行准备；条件分支按现场条件选择，变量目标在执行时取值。", "\nConfirmation starts preparation; branches and variable targets use current values at execution."),
                     PageText("确认初始化", "Confirm initialization"));
                 if (!confirmed) return;
@@ -890,6 +903,72 @@ namespace MotionControl.Host.Wpf.Operation
             catch (Exception error)
             { SetCommandError(error, commandRuntime, commandSession, commandOwner, errorPreparationVersion, false); }
             finally { _commandInProgress = false; Refresh(); }
+        }
+
+        /// <summary>命令确认前将完整范围放在页内，操作员可先核对，再次点击进入简短确认。</summary>
+        private void ShowPreparationActionPreview(MachineRuntime runtime, Guid? session, MachineControlOwner owner,
+            string stationId, long version, IReadOnlyList<string> actions, bool requireSecondClick)
+        {
+            _previewRuntime = runtime;
+            _previewSession = session;
+            _previewOwner = owner;
+            _previewVersion = version;
+            _previewStationId = stationId;
+            _previewActions = actions.ToArray();
+            InitializationPreviewText.Text = (requireSecondClick
+                ? PageText("请核对以下完整动作，核对后再次点击原准备按钮。\n\n",
+                    "Review every action below, then click the same preparation button again.\n\n")
+                : string.Empty) + FormatPreparationActions(actions);
+            InitializationPreviewPanel.Visibility = Visibility.Visible;
+            InitializationPreviewPanel.BringIntoView();
+        }
+
+        /// <summary>Runtime 每条记录对应一个准备工位，分号分隔该工位的准备动作。</summary>
+        private string FormatPreparationActions(IReadOnlyList<string> actions)
+        {
+            var lines = new List<string>
+            {
+                PageText($"共 {actions.Count} 个准备工位。", $"{actions.Count} preparation stations.")
+            };
+            for (int stationIndex = 0; stationIndex < actions.Count; stationIndex++)
+            {
+                string description = actions[stationIndex];
+                int separator = description.IndexOf('：');
+                if (separator < 0)
+                {
+                    lines.Add($"{stationIndex + 1}. {description}");
+                    continue;
+                }
+
+                lines.Add($"{stationIndex + 1}. {description.Substring(0, separator)}");
+                string[] steps = description.Substring(separator + 1).Split(new[] { '；' }, StringSplitOptions.None);
+                for (int stepIndex = 0; stepIndex < steps.Length; stepIndex++)
+                    lines.Add($"    {stepIndex + 1}) {steps[stepIndex]}");
+                lines.Add(string.Empty);
+            }
+            return string.Join("\n", lines);
+        }
+
+        /// <summary>确认框只列出工位和动作数；完整动作始终保留在页内预览区。</summary>
+        private string FormatPreparationConfirmation(IReadOnlyList<string> actions)
+        {
+            var stations = new List<string>();
+            int actionCount = 0;
+            for (int index = 0; index < actions.Count; index++)
+            {
+                string description = actions[index];
+                int separator = description.IndexOf('：');
+                string stationName = separator < 0 ? description : description.Substring(0, separator);
+                int count = separator < 0 ? 1 : description.Substring(separator + 1).Split('；').Length;
+                actionCount += count;
+                stations.Add(PageText($"{index + 1}. {stationName}（{count} 项）",
+                    $"{index + 1}. {stationName} ({count} actions)"));
+            }
+            return PageText($"本次初始化涉及 {actions.Count} 个工位、{actionCount} 项配置动作。\n",
+                    $"This initialization covers {actions.Count} stations and {actionCount} configured actions.\n")
+                + string.Join("\n", stations)
+                + PageText("\n\n完整动作已在设备准备页展示；如未核对，请取消并返回查看。",
+                    "\n\nThe full action list is shown on the preparation page. Cancel and review it before confirming if needed.");
         }
 
         /// <summary>请求统一受控停止，等待 Runtime 确认动作退出。</summary>

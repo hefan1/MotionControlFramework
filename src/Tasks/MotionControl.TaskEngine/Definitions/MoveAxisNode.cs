@@ -13,6 +13,8 @@ namespace MotionControl.TaskEngine.Definitions
         public TaskValueBinding Target { get; set; }
         /// <summary>本次工艺动作的速度、加速度和减速度。</summary>
         public TaskMotionProfile Profile { get; set; }
+        /// <summary>实际下发本次运动前重新读取的设备条件；暂停后继续也必须满足。</summary>
+        public TaskInterlock CommandInterlock { get; set; }
     }
 
     /// <summary>单轴定位的坐标方式。</summary>

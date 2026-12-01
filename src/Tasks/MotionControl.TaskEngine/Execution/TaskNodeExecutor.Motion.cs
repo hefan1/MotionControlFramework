@@ -54,7 +54,8 @@ namespace MotionControl.TaskEngine.Execution
             TaskResourceRequest acquired = null;
             try
             {
-                acquired = await AcquireActionAsync(scope, "Axis:" + axisName).ConfigureAwait(false);
+                acquired = await AcquireCommandResourcesAsync(scope, "Axis:" + axisName,
+                    node?.CommandInterlock).ConfigureAwait(false);
                 while (true)
                 {
                     ITaskAxisMove operation = null;
@@ -69,6 +70,7 @@ namespace MotionControl.TaskEngine.Execution
                     {
                         await scope.SubmitCommandAsync(() =>
                         {
+                            if (!home) RequireCommandInterlock(scope, node.CommandInterlock);
                             double target = 0;
                             bool acceptedBefore = !home && scope.AcceptedAxisTargets.TryGetValue(axisName, out target);
                             if (!home && !acceptedBefore) target = TaskRuntimeValues.Number(ReadRequired(node.Target));

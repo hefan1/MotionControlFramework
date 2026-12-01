@@ -190,12 +190,27 @@ namespace MotionControl.Host.Wpf.Operation
             FilterCountText.Text = !_snapshot.HasRuntime || _connectionUnconfirmed
                 ? T("报警筛选数量未知") : string.Format(T("报警筛选数量格式"), alarms.Count, _snapshot.Alarms.Count);
             EmptyText.Text = !_snapshot.HasRuntime ? T("未读取报警状态") : _snapshot.Alarms.Count == 0 ? T("报警服务当前无记录") : T("没有匹配的报警");
+            bool taskFaultWithoutRecord = !_connectionUnconfirmed && IsUnrecordedTaskFault(_snapshot);
+            if (!_connectionUnconfirmed && _snapshot.HasRuntime && _snapshot.Alarms.Count == 0
+                && _snapshot.State == MachineRunState.Alarmed)
+                EmptyText.Text = taskFaultWithoutRecord
+                    ? (_guidanceEnglish
+                        ? "Task station faulted; the software alarm service has no record. Open the run workbench to inspect the fault before reset."
+                        : "任务工位故障，软件报警服务当前无记录；请到运行工作台查看故障，核查后再复位。")
+                    : (_guidanceEnglish
+                        ? "Equipment is in an alarmed state, but the software alarm service has no record. Check the equipment state before reset."
+                        : "设备处于报警状态，但软件报警服务当前无记录；复位前请核查设备状态。");
             string recoveryReason = _preview == null ? _runtime?.RecoveryBlockReason : null;
             if (!string.IsNullOrWhiteSpace(recoveryReason))
             {
                 SourceText.Text += "\n" + RecoveryGuidance() + recoveryReason;
                 if (_snapshot.HasRuntime && _snapshot.Alarms.Count == 0)
-                    EmptyText.Text = _guidanceEnglish ? "No alarms recorded by the software service; equipment recovery remains unconfirmed." : "软件报警服务未记录报警，设备恢复信息仍未确认";
+                {
+                    string recoveryText = _guidanceEnglish ? "No alarms recorded by the software service; equipment recovery remains unconfirmed."
+                        : "软件报警服务未记录报警，设备恢复信息仍未确认";
+                    EmptyText.Text = _snapshot.State == MachineRunState.Alarmed && !_connectionUnconfirmed
+                        ? EmptyText.Text + "\n" + recoveryText : recoveryText;
+                }
             }
             if (_connectionUnconfirmed)
                 SourceText.Text += "\n" + T("连接未确认报警状态未知");
@@ -205,6 +220,9 @@ namespace MotionControl.Host.Wpf.Operation
             EmptyPanel.Visibility = alarms.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
             CheckStartConditionsButton.Visibility = alarms.Count == 0 && _snapshot.HasRuntime && !_connectionUnconfirmed
                 ? Visibility.Visible : Visibility.Collapsed;
+            CheckStartConditionsButton.Content = taskFaultWithoutRecord
+                ? (_guidanceEnglish ? "Open run workbench" : "查看运行工作台")
+                : (_guidanceEnglish ? "View start conditions" : "查看启动条件");
             bool retained = _connectionUnconfirmed;
             if (force || _rowsRetained != retained || !_rows.Select(row => row.Alarm).SequenceEqual(alarms))
             {
@@ -223,6 +241,15 @@ namespace MotionControl.Host.Wpf.Operation
             return _guidanceEnglish
                 ? "Equipment recovery needs review. Maintenance must check the site and recovery records; reset does not start production. Reason: "
                 : "设备恢复待核查，请维护人员核对现场和恢复记录；复位不会启动生产。原因：";
+        }
+        /// <summary>只有当前任务工位明确等待故障复位，才称为任务故障；零条报警记录本身不是正常证据。</summary>
+        private static bool IsUnrecordedTaskFault(OperationSnapshot snapshot)
+        {
+            return snapshot?.HasRuntime == true && snapshot.State == MachineRunState.Alarmed
+                && snapshot.ControlOwner == MachineControlOwner.TaskEngine
+                && snapshot.Alarms?.Count == 0 && snapshot.StationReadError == null
+                && snapshot.Stations?.Any(station => station != null && station.StatusReadError == null
+                    && station.IndependentState == StationOperationState.WaitingReset) == true;
         }
         /// <summary>小范围不区分大小写查找，空搜索显示全部。</summary>
         private static bool Matches(MachineAlarmRecord alarm, string query)
@@ -312,13 +339,15 @@ namespace MotionControl.Host.Wpf.Operation
         private void Io_Click(object sender, RoutedEventArgs e) { Navigate("IO监控"); }
         /// <summary>仅打开轴手动，页面本身不点动、不使能。</summary>
         private void Axis_Click(object sender, RoutedEventArgs e) { Navigate("轴手动"); }
-        /// <summary>无匹配报警时仍可查看独立启动条件；不把无报警推断为可以启动。</summary>
-        private void CheckStartConditions_Click(object sender, RoutedEventArgs e) { Navigate("启动条件"); }
+        /// <summary>任务故障无报警记录时进入工位页查原因；其他空列表仍查看独立启动条件。</summary>
+        private void CheckStartConditions_Click(object sender, RoutedEventArgs e)
+        { Navigate(IsUnrecordedTaskFault(_snapshot) ? "工位运行" : "启动条件"); }
         /// <summary>点击时重读当前任务调用并复核连接；只有唯一调用证据匹配时才携带定向目标。</summary>
         private void Navigate(string page)
         {
             var row = AlarmGrid.SelectedItem as AlarmDisplayRow;
-            if ((row == null && page != "启动条件") || _connectionUnconfirmed) return;
+            if ((row == null && page != "启动条件" && !(page == "工位运行" && IsUnrecordedTaskFault(_snapshot)))
+                || _connectionUnconfirmed) return;
             OperationSnapshot navigationSnapshot = _snapshot;
             MachineAlarmRecord alarm = row?.Alarm;
             if (_preview == null)
@@ -329,6 +358,8 @@ namespace MotionControl.Host.Wpf.Operation
                     long observationVersion = _runtime.SafetyObservationVersion;
                     navigationSnapshot = OperationSnapshot.Read(_runtime, _taskStationProvider);
                     if (!_runtime.IsConnectionSessionCurrent(_displaySession) || observationVersion != _runtime.SafetyObservationVersion)
+                    { RefreshDisplay(true); return; }
+                    if (row == null && page == "工位运行" && !IsUnrecordedTaskFault(navigationSnapshot))
                     { RefreshDisplay(true); return; }
                     // 已清除或被另一轮同码报警替换时，旧选择只能打开页面。
                     MachineAlarmRecord displayedAlarm = alarm;

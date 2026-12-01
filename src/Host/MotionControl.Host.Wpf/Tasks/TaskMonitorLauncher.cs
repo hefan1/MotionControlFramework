@@ -130,10 +130,8 @@ namespace MotionControl.Host.Wpf.Tasks
         private IReadOnlyList<IStationPreparation> _equipmentPreparations = new IStationPreparation[0];
         /// <summary>当前正式设备任务监控视图。</summary>
         private TaskMonitorView _monitor;
-        /// <summary>定时刷新任务状态和报警，并把任务故障反馈到 Runtime。</summary>
+        /// <summary>定时读取任务状态和报警；故障状态交接由任务设备入口负责。</summary>
         private readonly DispatcherTimer _stateTimer;
-        /// <summary>防止任务故障同步 Runtime 状态的后台操作重复启动。</summary>
-        private bool _faultStatusSyncing;
         /// <summary>防止多个任务按钮同时操作设备。</summary>
         private bool _commandInProgress;
         /// <summary>Host 恢复记录的启动保护检查，仅查询，不改变记录。</summary>
@@ -966,39 +964,15 @@ namespace MotionControl.Host.Wpf.Tasks
         }
 
         /// <summary>在可见状态下刷新任务快照和 Runtime 当前报警。</summary>
-        private async void StateTimer_Tick(object sender, EventArgs e)
+        private void StateTimer_Tick(object sender, EventArgs e)
         {
             var session = _session;
-            var runtime = _runtime;
             if (session == null) return;
             _monitor?.Refresh();
             RefreshSessionSource();
             RefreshAlarms();
             TaskMachineSnapshot snapshot = session.Machine.GetSnapshot();
-            var device = session.TaskDevice as MotionControl.TaskEngine.MachineDevice.MachineTaskDevice;
-            Guid? connection = device?.BoundConnectionSessionId;
-            if (!_faultStatusSyncing && snapshot.State == TaskMachineState.Faulted
-                && connection.HasValue
-                && (runtime?.State == MachineRunState.Running || runtime?.State == MachineRunState.Pausing
-                    || runtime?.State == MachineRunState.Paused || runtime?.State == MachineRunState.Stopped))
-            {
-                _faultStatusSyncing = true;
-                try
-                {
-                    var fault = snapshot.Faults.LastOrDefault();
-                    string message = fault?.Message ?? "任务执行异常暂停。";
-                    if (snapshot.Initialization != null && snapshot.Initialization.State == StationTaskState.WaitingReset)
-                        message = "任务初始化未完成，复位后需重新确认初始化步骤：" + message;
-                    await runtime.FinishTaskEngineRunAsync(connection.Value, device, true,
-                        new InvalidOperationException(message)).ConfigureAwait(true);
-                }
-                catch (Exception error)
-                {
-                    System.Diagnostics.Trace.TraceError("任务故障同步到 Runtime 失败：" + error);
-                }
-                finally { _faultStatusSyncing = false; }
-            }
-            if (!ReferenceEquals(session, _session) || !ReferenceEquals(runtime, _runtime)) return;
+            if (!ReferenceEquals(session, _session)) return;
             UpdateRunStatus(snapshot);
             UpdateCommandAvailability();
         }

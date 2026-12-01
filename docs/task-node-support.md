@@ -23,11 +23,11 @@
 | `ConditionBranch` | 已接入 | 可编辑 | 已接入 | 两个分支均参与准入检查；本次未选分支也不能隐藏未实现能力 |
 | `CallTask` | 已接入 | 可编辑 | 已接入 | 整个加载任务库参与检查，拒绝缺失引用与递归 |
 | `ResourceScope` | 已接入 | 可编辑 | 支持资源和条件 | 无条件资源范围可用；配置进入互锁、退出互锁或旧退出条件时准入拒绝 |
-| `MoveAxis` | 已接入 | 可编辑 | 已接入 | 普通设备动作；位置、速度使用轴工程单位 |
+| `MoveAxis` | 已接入 | 可编辑，含下发前复核 | 已接入 | 普通设备动作；位置、速度使用轴工程单位；可在真正下发前复核 DI、变量与避让轴 |
 | `MoveAxisGroup` | 已接入 | 可编辑并保存草稿 | 已实现多轴分别定位 | **未接入，任何前序动作之前拒绝**；不能退化成顺序单轴 |
 | `CoordinatedMove` | 保留定义与严格解析 | 已有定义只读，不提供新建 | 未接入 | **默认拒绝；仅在 Host 明确识别“已验证后端”（当前为 Virtual 软件控制器）并显式放行时才允许执行**。正式设备路径仍保守拒绝，避免未经联调就下发插补。 |
 | `AxisCommand` | 已接入 | 回零/停轴入口 | 已接入 | 实际回零方式由后端提供；Virtual 实现固定零位回零，但没有厂商回零模式选项，映射页不能虚构可选模式 |
-| `SetOutput` | 已接入 | 可编辑 | 已接入 | 逻辑输出命令；不等同于机构物理反馈 |
+| `SetOutput` | 已接入 | 可编辑，含下发前复核 | 已接入 | 逻辑输出命令；不等同于机构物理反馈；可在真正下发前复核 DI、变量与避让轴 |
 | `WaitInput` | 已接入 | 可编辑 | 已接入 | 读取逻辑输入；未知或读取失败不能作为 false 放行 |
 | `WaitOutput` | 已接入 | 可编辑 | 已接入 | 等待输出命令读回；不能代替夹紧/松开到位输入 |
 | `ReadInput` | 已接入 | 可编辑 | 已接入 | 已知输入才写入目标变量 |
@@ -40,6 +40,8 @@
 | `WriteRecord` | 已接入 | 可编辑 | 有记录存储入口 | 正式 Host 配置本地记录存储；缺少存储或写入失败须报错，不等同于 MES 已接入 |
 
 任务定义 JSON 的具体类型分派位于 `src/Tasks/MotionControl.TaskEngine/Configuration/TaskNodeJsonConverter.cs`；执行分派位于 `Execution/TaskNodeExecutor.cs`；编辑新建位于 `src/UI/MotionControl.TaskEngine.Wpf/Editing/TaskEditorNodes.cs`。使用显式类型分支，便于沿调用链逐项阅读和调试。
+
+`MoveAxis`、`SetOutput` 的 `commandInterlock` 是可选的下发前条件。定义和静态引用在 `Definitions/`、`Validation/TaskNodeValidator*`；运行时复核与资源持有检查在 `Execution/TaskNodeExecutor.Resources.cs`；WPF 表单在 `Editing/TaskInterlockEditor.cs`。设备专属的轴位置、DI 名称和变量条件写在任务配置里，框架不识别焊接、压合等设备名。等待上游请求时优先使用工位 `OnRequest`；等待期间不应提前占有加工区，也不应把正常待命缩成工艺反馈超时。
 
 ## 3. 增加一种节点时逐项核对
 

@@ -69,6 +69,42 @@ namespace MotionControl.TaskEngine.Machine
         /// <summary>任一暂停收尾超时或失败后锁存，不能以短暂空闲状态证明设备安全。</summary>
         private bool _pauseSettlementUnconfirmed;
 
+        /// <summary>故障记录代次；每次记录都会递增，复位不重用旧代次。</summary>
+        private long _faultVersion;
+        /// <summary>全部在途停止及资源记录收尾后发布的故障代次。</summary>
+        private long _settledFaultVersion;
+
+        /// <summary>工位故障完成受控停止后通知绑定的运行入口；订阅者不得在回调中等待设备命令。</summary>
+        public event Action<long, Exception> ExecutionFaultSettled;
+
+        /// <summary>锁外发布故障；订阅者故障不能阻断任务自身的停止结算。</summary>
+        private void NotifyExecutionFaultSettled(long version, Exception error)
+        {
+            var handlers = ExecutionFaultSettled;
+            if (handlers == null) return;
+            foreach (Action<long, Exception> handler in handlers.GetInvocationList())
+            {
+                try { handler(version, error); }
+                catch (Exception notificationError)
+                {
+                    System.Diagnostics.Trace.TraceError("任务故障状态通知失败：" + notificationError);
+                }
+            }
+        }
+
+        /// <summary>供正式运行入口在复位前补领已完成收尾的故障，防止事件调度晚于复位。</summary>
+        public bool TryGetSettledExecutionFault(out long version, out Exception error)
+        {
+            lock (_sync)
+            {
+                version = _settledFaultVersion;
+                error = (Exception)_faults.LastOrDefault()?.Error
+                    ?? new InvalidOperationException(_faults.LastOrDefault()?.Message ?? "任务执行故障。");
+                return _state == TaskMachineState.Faulted && _activePauseSettlements == 0
+                    && version > 0 && version == _faultVersion;
+            }
+        }
+
         /// <summary>当前会话暂停处理是否已确认收尾；这不是现场安全态或跨进程恢复凭据。</summary>
         public bool IsPauseSettlementConfirmed
         {

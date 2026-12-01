@@ -112,6 +112,7 @@ namespace MotionControl.TaskEngine.Projection
                     Ref("AxisName", "Axis", move.AxisName);
                     ActionResource("AxisName", "Axis:", move.AxisName);
                     Binding("Target", move.Target);
+                    Interlock("CommandInterlock", move.CommandInterlock);
                     break;
                 case MoveAxisGroupNode group:
                     if (group.Targets == null) { issues.Add(path + "/Targets：目标集合缺失。"); break; }
@@ -155,6 +156,7 @@ namespace MotionControl.TaskEngine.Projection
                 case SetOutputNode output:
                     Ref("OutputName", "Output", output.OutputName);
                     ActionResource("OutputName", "Output:", output.OutputName);
+                    Interlock("CommandInterlock", output.CommandInterlock);
                     break;
                 case DeviceActionNode action:
                     Ref("ActionId", "DeviceAction", action.ActionId);

@@ -13,7 +13,7 @@ namespace MotionControl.TaskEngine.Validation
     internal sealed partial class TaskNodeValidator
     {
         /// <summary>通过明确的类型分支检查动作，未知类型必须报错。</summary>
-        private void CheckAction(TaskNode node, string path)
+        private void CheckAction(TaskNode node, string path, ResourceScopeNode activeScope)
         {
             if (node is MoveAxisNode move)
             {
@@ -21,6 +21,7 @@ namespace MotionControl.TaskEngine.Validation
                 if (!validMode) Error(node, path + ".mode", "坐标方式无效。");
                 CheckAxisTarget(move.AxisName, move.Target, move.Mode == TaskMoveMode.Relative, node, path);
                 CheckProfile(move.Profile, node, path + ".profile");
+                CheckInterlock(move.CommandInterlock, node, path + ".commandInterlock", activeScope?.Resources);
             }
             else if (node is MoveAxisGroupNode group)
             {
@@ -46,6 +47,7 @@ namespace MotionControl.TaskEngine.Validation
             {
                 if (!ValidName(output.OutputName) || !_catalog.Outputs.Contains(output.OutputName, StringComparer.OrdinalIgnoreCase))
                     Error(node, path + ".outputName", "找不到逻辑 DO；不能把 DI 用作输出：" + output.OutputName);
+                CheckInterlock(output.CommandInterlock, node, path + ".commandInterlock", activeScope?.Resources);
             }
             else if (node is DeviceActionNode action)
             {

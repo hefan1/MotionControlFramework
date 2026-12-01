@@ -9,7 +9,7 @@ using MotionControl.TaskEngine.Definitions;
 
 namespace MotionControl.TaskEngine.Wpf.Editing
 {
-    /// <summary>资源进入或退出的明确条件表单，不把条件当作持续防碰撞监控。</summary>
+    /// <summary>资源交接或命令下发前的一次性条件表单，不把条件当作持续防碰撞监控。</summary>
     internal sealed class TaskInterlockEditor : StackPanel
     {
         /// <summary>是否启用本组条件。</summary>
@@ -82,7 +82,13 @@ namespace MotionControl.TaskEngine.Wpf.Editing
             if (!_axes.CommitEdit(DataGridEditingUnit.Cell, true) || !_axes.CommitEdit(DataGridEditingUnit.Row, true)
                 || !_inputs.CommitEdit(DataGridEditingUnit.Cell, true) || !_inputs.CommitEdit(DataGridEditingUnit.Row, true))
                 throw new InvalidOperationException("联锁表中存在无效数值，请先修正。");
-            return new TaskInterlock { Axes = _axisRows.ToList(), Inputs = _inputRows.ToList(), Condition = _useCondition.IsChecked == true ? _condition.Read() : null };
+            return new TaskInterlock
+            {
+                Axes = _axisRows.Select(item => new TaskAxisInterlock { AxisName = item.AxisName,
+                    MinimumPosition = item.MinimumPosition, MaximumPosition = item.MaximumPosition, RequireHomed = item.RequireHomed }).ToList(),
+                Inputs = _inputRows.Select(item => new TaskInputInterlock { InputName = item.InputName, Expected = item.Expected }).ToList(),
+                Condition = _useCondition.IsChecked == true ? _condition.Read() : null
+            };
         }
     }
 }

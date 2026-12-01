@@ -89,6 +89,8 @@ namespace MotionControl.TaskEngine.Wpf.Editing
             {
                 AddField("Output", "逻辑输出", TaskEditingUi.Names(_catalog.Outputs, output.OutputName));
                 AddField("Value", "写入状态", TaskEditingUi.Choices(this, new object[] { true, false }, new[] { "有效", "无效" }, output.Value));
+                AddField("CommandInterlock", _language == "en-US" ? "Check before command" : "下发前复核",
+                    new TaskInterlockEditor(_catalog, output.CommandInterlock, _language));
                 Details.Children.Add(TaskEditingUi.Label(this, "这里只编辑输出定义，信号极性由IO映射处理")); AddReference("IO映射", "@Output", "DO");
             }
             else if (_selected is SetVariableNode variable)
@@ -219,7 +221,13 @@ namespace MotionControl.TaskEngine.Wpf.Editing
                 pair.SecondVariableName = ((ComboBox)_fields["SecondVariable"]).SelectedItem as string ?? "";
                 pair.TimeoutAlarmCodes = ((TaskAlarmSelector)_fields["TimeoutAlarms"]).SelectedCodes.ToList();
             }
-            else if (_selected is SetOutputNode output) { output.OutputName = ((ComboBox)_fields["Output"]).SelectedItem as string ?? ""; output.Value = (bool)((ComboBox)_fields["Value"]).SelectedValue; }
+            else if (_selected is SetOutputNode output)
+            {
+                var interlock = ((TaskInterlockEditor)_fields["CommandInterlock"]).Read();
+                output.OutputName = ((ComboBox)_fields["Output"]).SelectedItem as string ?? "";
+                output.Value = (bool)((ComboBox)_fields["Value"]).SelectedValue;
+                output.CommandInterlock = interlock;
+            }
             else if (_selected is SetVariableNode variable)
             {
                 TaskValueBinding value = ((TaskValueEditor)_fields["Binding"]).Read();
