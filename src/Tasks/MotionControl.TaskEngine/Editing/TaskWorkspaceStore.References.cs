@@ -22,6 +22,17 @@ namespace MotionControl.TaskEngine.Editing
                 if (string.Equals(station.TaskId, taskId, StringComparison.OrdinalIgnoreCase))
                     references.Add(new TaskWorkspaceTaskReference(TaskWorkspaceReferenceKind.ProductionStation, station.StationId,
                         station.Name, taskId, "Parameters/TaskMachine.json/stations[" + index + "].taskId"));
+                if (station.OperatorActions == null) throw new InvalidDataException("工位操作列表为空，不能确认任务引用：" + station.StationId);
+                for (int actionIndex = 0; actionIndex < station.OperatorActions.Count; actionIndex++)
+                {
+                    StationOperatorActionConfiguration action = station.OperatorActions[actionIndex];
+                    if (action == null) throw new InvalidDataException("工位操作列表包含空项，不能确认任务引用：" + station.StationId);
+                    if (string.Equals(action.TaskId, taskId, StringComparison.OrdinalIgnoreCase))
+                        references.Add(new TaskWorkspaceTaskReference(TaskWorkspaceReferenceKind.OperatorAction, station.StationId,
+                            station.Name + " / " + action.Name, taskId,
+                            "Parameters/TaskMachine.json/stations[" + index + "].operatorActions[" + actionIndex + "].taskId",
+                            action.ActionId));
+                }
             }
             if (string.Equals(draft.Machine.InitializationTaskId, taskId, StringComparison.OrdinalIgnoreCase))
                 references.Add(new TaskWorkspaceTaskReference(TaskWorkspaceReferenceKind.Initialization, draft.Machine.MachineId,
@@ -87,7 +98,9 @@ namespace MotionControl.TaskEngine.Editing
         /// <summary>独立准备配置中的任务。</summary>
         Preparation,
         /// <summary>任务节点中的直接子任务调用。</summary>
-        SubTask
+        SubTask,
+        /// <summary>工位操作按钮绑定的单次任务。</summary>
+        OperatorAction
     }
 
     /// <summary>供引用列表和删除保护共同使用的只读定位条目。</summary>

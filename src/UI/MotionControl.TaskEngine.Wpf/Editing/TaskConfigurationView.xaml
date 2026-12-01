@@ -164,6 +164,8 @@
     </Grid>
    </TabItem>
    <TabItem x:Name="LibraryTab" Header="{DynamicResource 任务编辑.任务库}">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+    <StackPanel>
     <Border Style="{StaticResource 内容边框}" VerticalAlignment="Top">
      <DockPanel Margin="12">
       <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
@@ -190,7 +192,15 @@
        </WrapPanel>
       </Border>
       <TextBlock x:Name="LibraryEmptyText" DockPanel.Dock="Top" VerticalAlignment="Center" Margin="4,0,4,8" Foreground="#61758D" TextWrapping="Wrap"/>
-      <DataGrid x:Name="TasksGrid" Style="{StaticResource 编辑列表}" VerticalAlignment="Top" ScrollViewer.HorizontalScrollBarVisibility="Auto" SelectionChanged="LibrarySelectionChanged" AutoGenerateColumns="False" IsReadOnly="True" MouseDoubleClick="EditTask_Click">
+      <Expander x:Name="LibraryReferencesExpander" DockPanel.Dock="Bottom" Style="{StaticResource 编辑披露}" Visibility="Collapsed" IsExpanded="True" Margin="0,10,0,0">
+       <ScrollViewer MaxHeight="190" VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="8,3,8,8">
+         <TextBlock x:Name="LibraryReferencesTargetText" Foreground="#40536A" Margin="0,0,0,5" TextWrapping="Wrap"/>
+         <StackPanel x:Name="LibraryReferencesList"/>
+        </StackPanel>
+       </ScrollViewer>
+      </Expander>
+      <DataGrid x:Name="TasksGrid" Style="{StaticResource 编辑列表}" MaxHeight="430" VerticalAlignment="Top" ScrollViewer.HorizontalScrollBarVisibility="Auto" SelectionChanged="LibrarySelectionChanged" AutoGenerateColumns="False" IsReadOnly="True" MouseDoubleClick="EditTask_Click">
        <DataGrid.Columns>
         <DataGridTextColumn Binding="{Binding Definition.Name}" Width="*" MinWidth="105" ElementStyle="{StaticResource 编辑首列}"/>
         <DataGridTextColumn Binding="{Binding Definition.TaskId}" Width="*" MinWidth="90" ElementStyle="{StaticResource 编辑正文列}"/>
@@ -214,6 +224,21 @@
       </DataGrid>
      </DockPanel>
     </Border>
+    <Border x:Name="LibraryBackupActions" Style="{StaticResource 内容边框}" Visibility="Collapsed" Margin="0,10,0,0">
+     <StackPanel Margin="12">
+      <TextBlock Style="{StaticResource 编辑卡片标题}" Text="{DynamicResource 任务编辑.备份与恢复}" Margin="0,0,0,5"/>
+      <TextBlock Text="{DynamicResource 任务编辑.备份说明}" Foreground="#596B7D" TextWrapping="Wrap" Margin="0,0,0,8"/>
+      <WrapPanel>
+       <Button x:Name="LibraryExportBackupButton" Content="{DynamicResource 任务编辑.导出任务配置备份}" Click="LibraryExportBackup_Click"/>
+       <Button x:Name="LibraryRestoreBackupButton" Content="{DynamicResource 任务编辑.从备份恢复为草稿}" Click="LibraryRestoreBackup_Click" ToolTipService.ShowOnDisabled="True"/>
+       <Button x:Name="LibraryLoadLatestDraftButton" Content="{DynamicResource 任务编辑.重新读取最新草稿}" Click="LibraryLoadLatestDraft_Click" ToolTipService.ShowOnDisabled="True"/>
+       <Button x:Name="LibraryReloadRuntimeButton" Content="{DynamicResource 任务编辑.放弃草稿并读取运行版本}" Click="LibraryReloadRuntime_Click" ToolTipService.ShowOnDisabled="True"/>
+       <Button Content="{DynamicResource 任务编辑.关闭}" Click="LibraryCloseBackup_Click"/>
+      </WrapPanel>
+     </StackPanel>
+    </Border>
+    </StackPanel>
+    </ScrollViewer>
    </TabItem>
    <TabItem x:Name="PreparationTab" Header="{DynamicResource 任务编辑.设备准备配置}">
     <editing:TaskPreparationConfigurationView x:Name="PreparationEditor"/>

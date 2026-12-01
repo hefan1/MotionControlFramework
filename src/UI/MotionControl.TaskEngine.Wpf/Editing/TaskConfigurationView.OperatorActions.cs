@@ -48,6 +48,18 @@ namespace MotionControl.TaskEngine.Wpf.Editing
             StationDetails.Children.Add(panel);
         }
 
+        /// <summary>由任务引用定位具体工位按钮，避免同工位多个按钮时只停在工位标题。</summary>
+        private bool FocusStationOperatorAction(string stationId, string actionId)
+        {
+            if (string.IsNullOrWhiteSpace(actionId) || !FocusStationConfiguration(stationId)) return false;
+            var editor = _operatorActionEditors.FirstOrDefault(item =>
+                string.Equals(item.Action.ActionId, actionId, StringComparison.OrdinalIgnoreCase));
+            if (editor == null) return false;
+            editor.Task.BringIntoView();
+            editor.Task.Focus();
+            return true;
+        }
+
         /// <summary>按钮只列出独立任务；旧配置若引用了自动或初始化任务，保留原值供工程师识别并修正。</summary>
         private ComboBox OperatorActionTaskChoices(string selectedId)
         {

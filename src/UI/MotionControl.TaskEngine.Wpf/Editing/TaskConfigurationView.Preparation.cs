@@ -67,7 +67,9 @@ namespace MotionControl.TaskEngine.Wpf.Editing
         /// <summary>切到准备标签时读取当前准备配置，并提供最新已知的任务与资源目录。</summary>
         private void PreparationTabChanged(object sender, SelectionChangedEventArgs e)
         {
-            if (!ReferenceEquals(e.Source, MainTabs) || _workspace == null || PreparationEditor == null) return;
+            if (!ReferenceEquals(e.Source, MainTabs)) return;
+            UpdateTaskLibraryActions();
+            if (_workspace == null || PreparationEditor == null) return;
             bool selected = MainTabs.SelectedItem == PreparationTab;
             SetPreparationSectionVisibility(selected);
             if (!selected && _editor == null) ConfigurationAreaChanged?.Invoke(CurrentConfigurationArea);
@@ -204,6 +206,7 @@ namespace MotionControl.TaskEngine.Wpf.Editing
             switch (reference.Kind)
             {
                 case TaskWorkspaceReferenceKind.ProductionStation: kind = T("工位"); break;
+                case TaskWorkspaceReferenceKind.OperatorAction: kind = T("工位操作按钮"); break;
                 case TaskWorkspaceReferenceKind.Initialization: kind = T("初始化任务"); break;
                 case TaskWorkspaceReferenceKind.Preparation: kind = T("准备配置"); break;
                 default: kind = T("子任务引用"); break;

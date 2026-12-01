@@ -33,7 +33,12 @@ namespace MotionControl.TaskEngine.Wpf.Editing
         public LocalIdentityService OperatorIdentity
         {
             get { return _operatorIdentity; }
-            set { _operatorIdentity = value; if (PreparationEditor != null) PreparationEditor.OperatorIdentity = value; }
+            set
+            {
+                _operatorIdentity = value;
+                if (PreparationEditor != null) PreparationEditor.OperatorIdentity = value;
+                if (ApplyButton != null) RefreshPermission(null, EventArgs.Empty);
+            }
         }
         /// <summary>当前工作区所使用的本机身份服务。</summary>
         private LocalIdentityService _operatorIdentity;
@@ -97,8 +102,19 @@ namespace MotionControl.TaskEngine.Wpf.Editing
         private TaskWorkspaceDocument _activeWorkspace;
         /// <summary>最近一次明确检查的结果；任何编辑后失效。</summary>
         private IReadOnlyList<TaskValidationIssue> _lastCheckIssues;
-        /// <summary>任务库所选草稿，显示行不成为第二份数据来源。</summary>
-        private TaskWorkspaceTask SelectedLibraryTask { get { return (TasksGrid.SelectedItem as TaskLibraryRow)?.Source; } }
+        /// <summary>筛选隐藏当前行时仍按稳定标识操作原任务，不把首个筛选结果误当作目标。</summary>
+        private TaskWorkspaceTask SelectedLibraryTask
+        {
+            get
+            {
+                var visible = (TasksGrid.SelectedItem as TaskLibraryRow)?.Source;
+                if (visible != null) return visible;
+                if (_workspace == null || string.IsNullOrWhiteSpace(LibrarySearchBox?.Text)
+                    || string.IsNullOrEmpty(_librarySelectionId)) return null;
+                return _workspace.Tasks.FirstOrDefault(task => string.Equals(task.Definition.TaskId,
+                    _librarySelectionId, StringComparison.OrdinalIgnoreCase));
+            }
+        }
         /// <summary>已有逻辑对象目录。</summary>
         private TaskResourceCatalog _catalog;
         /// <summary>正在编辑的任务视图。</summary>
@@ -197,6 +213,7 @@ namespace MotionControl.TaskEngine.Wpf.Editing
             _requestedConfigurationArea = area;
             MainTabs.SelectedItem = area == TaskConfigurationArea.Library ? LibraryTab
                 : area == TaskConfigurationArea.Resources ? SharedResourcesTab : StationsTab;
+            UpdateTaskLibraryActions();
             if (_editor == null && !ReferenceEquals(ContentHost.Content, MainTabs))
                 ContentHost.Content = MainTabs;
             ConfigurationAreaChanged?.Invoke(area);
@@ -212,6 +229,8 @@ namespace MotionControl.TaskEngine.Wpf.Editing
         public bool FocusStationConfiguration(string stationId)
         {
             if (string.IsNullOrWhiteSpace(stationId) || !SelectConfigurationArea(TaskConfigurationArea.Stations)) return false;
+            // 引用按工位 ID 定位；先取消搜索，避免目标工位被当前筛选隐藏。
+            StationSearchBox.Clear();
             var row = StationsGrid.Items.Cast<TaskStationEditRow>().FirstOrDefault(item =>
                 string.Equals(item.Source.StationId, stationId, StringComparison.OrdinalIgnoreCase));
             if (row == null) return false;
@@ -224,6 +243,7 @@ namespace MotionControl.TaskEngine.Wpf.Editing
         public void SetLanguage(string language)
         {
             _language = language; TaskEditingUi.SetLanguage(this, language);
+            ClearLibraryReferences();
             if (_preparationEditorDetached) TaskEditingUi.SetLanguage(PreparationEditor, language);
             if (_preparationEditorDetached || MainTabs.SelectedItem == PreparationTab) PreparationEditor.RefreshLanguage();
             UpdateHeaders();
@@ -308,6 +328,7 @@ namespace MotionControl.TaskEngine.Wpf.Editing
                 ContentHost.Content = MainTabs;
                 ShowEditor(false);
                 _dirty = false;
+                ClearLibraryReferences();
                 Rebuild();
                 SetStatusText(_workspace.SavedAt == default(DateTime)
                     ? T("已从运行文件载入，尚无草稿")
@@ -440,7 +461,12 @@ namespace MotionControl.TaskEngine.Wpf.Editing
             RebaseDraftButton.ToolTip = T(_sourceReadFailed ? "任务来源无法读取，请先恢复读取" : "保留草稿并同步来源提示");
             ReloadRuntimeButton.ToolTip = T(_sourceReadFailed ? "任务来源无法读取，请先恢复读取" : "重新载入运行文件提示");
             SaveAndCheckButton.IsEnabled = _workspace != null && deniedPage == null;
-            BackupRestoreButton.IsEnabled = _workspace != null && deniedPage == null;
+            BackupRestoreButton.IsEnabled = _workspace != null;
+            LibraryExportBackupButton.IsEnabled = _workspace != null;
+            bool canEditBackup = _workspace != null && deniedPage == null && _editor == null;
+            LibraryRestoreBackupButton.IsEnabled = canEditBackup;
+            LibraryLoadLatestDraftButton.IsEnabled = canEditBackup;
+            LibraryReloadRuntimeButton.IsEnabled = canEditBackup && !_sourceReadFailed;
             ContentHost.IsEnabled = _workspace != null;
             ApplyReasonText.Text = reason ?? T("仅更新任务文件，不启动设备");
             RecoverButton.Visibility = pending ? Visibility.Visible : Visibility.Collapsed;
@@ -537,6 +563,7 @@ namespace MotionControl.TaskEngine.Wpf.Editing
             if (_loading || _editor != null || _workspace == null) return;
             bool refreshRows = !_dirty || _lastCheckIssues != null;
             _dirty = true; _lastCheckIssues = null;
+            ClearLibraryReferences();
             RefreshSummaryCards();
             SetStatusText(T("有未保存修改，运行版本未改变")); ShowIssues(new TaskValidationIssue[0]);
             if (refreshRows) RefreshLibraryRows();
@@ -613,17 +640,27 @@ namespace MotionControl.TaskEngine.Wpf.Editing
         private string _librarySelectionId;
         /// <summary>列表重绑期间忽略自动产生的选择通知。</summary>
         private bool _refreshingLibraryFilter;
-        /// <summary>只记录实际选中的任务身份，不写入工作区。</summary>
+        /// <summary>实际选择变化时更新稳定标识；筛选隐藏行不丢失原选择。</summary>
         private void LibrarySelectionChanged(object sender, SelectionChangedEventArgs e)
         {
-            if (!_refreshingLibraryFilter && SelectedLibraryTask != null) _librarySelectionId = SelectedLibraryTask.Definition.TaskId;
-            if (!_refreshingLibraryFilter) { RefreshLibrarySelectionText(); RefreshLibraryActionAvailability(); RefreshTaskDeletePermission(); }
+            if (_refreshingLibraryFilter) return;
+            string selectedId = (TasksGrid.SelectedItem as TaskLibraryRow)?.Definition.TaskId;
+            bool formerTargetStillVisible = _librarySelectionId != null && TasksGrid.Items
+                .OfType<TaskLibraryRow>().Any(row => string.Equals(row.Definition.TaskId,
+                    _librarySelectionId, StringComparison.OrdinalIgnoreCase));
+            if (selectedId != null || string.IsNullOrWhiteSpace(LibrarySearchBox.Text) || formerTargetStillVisible)
+            {
+                if (!string.Equals(_librarySelectionId, selectedId, StringComparison.OrdinalIgnoreCase))
+                    ClearLibraryReferences();
+                _librarySelectionId = selectedId;
+            }
+            RefreshLibrarySelectionText(); RefreshLibraryActionAvailability(); RefreshTaskDeletePermission();
         }
         /// <summary>搜索只改变可见任务，删除按钮仍按所选任务的真实引用刷新。</summary>
         private void LibrarySearchChanged(object sender, TextChangedEventArgs e) { if (_workspace != null) RefreshLibraryRows(); }
         /// <summary>只清查询文本，不修改任务定义或保存状态。</summary>
         private void ClearLibrarySearch_Click(object sender, RoutedEventArgs e) { LibrarySearchBox.Clear(); }
-        /// <summary>按稳定标识刷新只读版本行并核对删除条件，保留选择，不改变草稿。</summary>
+        /// <summary>首次显示选中首项；筛选期间沿稳定标识保留原目标，不改变草稿。</summary>
         private void RefreshLibraryRows()
         {
             if (_workspace == null) return;
@@ -632,6 +669,11 @@ namespace MotionControl.TaskEngine.Wpf.Editing
             var rows = _workspace.Tasks.Where(task => query.Length == 0 || MatchesSearch(task.Definition.Name, query)
                     || MatchesSearch(task.Definition.TaskId, query) || MatchesSearch(task.FileName, query))
                 .Select(task => new TaskLibraryRow(task, AppliedVersion(task.Definition.TaskId), DraftState(task))).ToList();
+            if (string.IsNullOrEmpty(id) || !_workspace.Tasks.Any(task =>
+                    string.Equals(task.Definition.TaskId, id, StringComparison.OrdinalIgnoreCase)))
+                id = rows.FirstOrDefault()?.Definition.TaskId;
+            if (!string.Equals(_librarySelectionId, id, StringComparison.OrdinalIgnoreCase))
+                ClearLibraryReferences();
             _refreshingLibraryFilter = true;
             try
             {
@@ -655,15 +697,13 @@ namespace MotionControl.TaskEngine.Wpf.Editing
         {
             if (LibrarySelectionText == null) return;
             TaskWorkspaceTask selected = SelectedLibraryTask;
-            bool hidden = selected == null && !string.IsNullOrWhiteSpace(LibrarySearchBox.Text)
-                && !string.IsNullOrEmpty(_librarySelectionId);
-            if (hidden) selected = _workspace?.Tasks.FirstOrDefault(task =>
-                string.Equals(task.Definition.TaskId, _librarySelectionId, StringComparison.OrdinalIgnoreCase));
+            bool hidden = selected != null && TasksGrid.SelectedItem == null
+                && !string.IsNullOrWhiteSpace(LibrarySearchBox.Text);
             if (selected == null) { LibrarySelectionText.Text = T("当前未选中任务"); return; }
             string name = string.IsNullOrWhiteSpace(selected.Definition.Name) ? selected.Definition.TaskId : selected.Definition.Name;
             LibrarySelectionText.Text = string.Format(T("当前选中任务格式"), name) + (hidden ? T("选中任务不在筛选结果") : string.Empty);
         }
-        /// <summary>没有实际选中目标时，不开放复制、编辑或查看引用。</summary>
+        /// <summary>有稳定任务目标时开放操作，包括目标暂被筛选隐藏的情况。</summary>
         private void RefreshLibraryActionAvailability()
         {
             bool selected = SelectedLibraryTask != null;
@@ -918,7 +958,17 @@ namespace MotionControl.TaskEngine.Wpf.Editing
             catch (Exception error) { ShowError(error); }
         }
         /// <summary>选中任务后打开独立定义副本，重复双击空白行无作用。</summary>
-        private void EditTask_Click(object sender, RoutedEventArgs e) { if (SelectedLibraryTask != null && ReadSettings()) OpenEditor(SelectedLibraryTask); }
+        private void EditTask_Click(object sender, RoutedEventArgs e)
+        {
+            TaskWorkspaceTask task = SelectedLibraryTask;
+            if (ReferenceEquals(sender, TasksGrid))
+            {
+                // 双击只作用于鼠标所在的可见行；工具栏仍可编辑筛选外保留的任务。
+                var row = ItemsControl.ContainerFromElement(TasksGrid, e.OriginalSource as DependencyObject) as DataGridRow;
+                task = (row?.Item as TaskLibraryRow)?.Source;
+            }
+            if (task != null && ReadSettings()) OpenEditor(task);
+        }
         /// <summary>工位行内直接进入其任务，仍先提交当前有效配置字段。</summary>
         private void EditStationTask_Click(object sender, RoutedEventArgs e)
         {
@@ -975,7 +1025,7 @@ namespace MotionControl.TaskEngine.Wpf.Editing
         private void EditorSaved(object sender, EventArgs e)
         {
             var previous = _editingEntry.Definition;
-            try { CaptureWorkspaceConfigurationIdentity(); _editingEntry.Definition = TaskEditorNodes.CopyTask(_editor.Definition); _store.SaveDraft(_workspace); _dirty = false; _lastCheckIssues = null; SetStatusText(T("草稿已保存，未改变运行版本")); }
+            try { CaptureWorkspaceConfigurationIdentity(); _editingEntry.Definition = TaskEditorNodes.CopyTask(_editor.Definition); _store.SaveDraft(_workspace); _dirty = false; _lastCheckIssues = null; ClearLibraryReferences(); SetStatusText(T("草稿已保存，未改变运行版本")); }
             catch { _editingEntry.Definition = previous; throw; }
         }
         /// <summary>编辑页的组合入口复用工作区检查与更新路径。</summary>
@@ -1028,6 +1078,7 @@ namespace MotionControl.TaskEngine.Wpf.Editing
 
             MainTabs.SelectedItem = _requestedConfigurationArea == TaskConfigurationArea.Resources ? SharedResourcesTab
                 : _requestedConfigurationArea == TaskConfigurationArea.Library ? LibraryTab : StationsTab;
+            UpdateTaskLibraryActions();
             ConfigurationAreaChanged?.Invoke(_requestedConfigurationArea);
             TasksGrid.SelectedItem = TasksGrid.Items.Cast<TaskLibraryRow>()
                 .FirstOrDefault(row => ReferenceEquals(row.Source, _editingEntry));
@@ -1054,7 +1105,7 @@ namespace MotionControl.TaskEngine.Wpf.Editing
         private void References_Click(object sender, RoutedEventArgs e)
         {
             if (SelectedLibraryTask == null || !ReadSettings()) return;
-            try { MessageBox.Show(string.Join(Environment.NewLine, References(SelectedLibraryTask.Definition.TaskId)), T("查看引用")); }
+            try { ShowLibraryReferences(SelectedLibraryTask); }
             catch (Exception error) { ShowError(error); }
         }
         /// <summary>被引用任务不能删除；确认后只从草稿移除。</summary>
@@ -1118,6 +1169,13 @@ namespace MotionControl.TaskEngine.Wpf.Editing
         /// <summary>打开低频维护操作，不把备份和草稿恢复按钮放在日常工具栏。</summary>
         private void BackupRestore_Click(object sender, RoutedEventArgs e)
         {
+            if (_editor == null && ReferenceEquals(MainTabs.SelectedItem, LibraryTab))
+            {
+                bool show = LibraryBackupActions.Visibility != Visibility.Visible;
+                LibraryBackupActions.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+                if (show) Dispatcher.BeginInvoke(new Action(() => LibraryBackupActions.BringIntoView()), DispatcherPriority.Loaded);
+                return;
+            }
             var dialog = new TaskBackupActionsWindow(_language) { Owner = Window.GetWindow(this) };
             if (dialog.ShowDialog() != true) return;
 

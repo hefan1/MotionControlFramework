@@ -113,6 +113,23 @@ namespace MotionControl.TaskEngine.Wpf.Editing
                 + (string.IsNullOrWhiteSpace(reason) ? string.Empty : "\n" + reason));
         }
 
+        /// <summary>按稳定标识定位已载入的准备项，不修改准备草稿。</summary>
+        internal bool FocusPreparationItem(string id)
+        {
+            if (_workspaceUnavailable || _document?.Configuration?.Stations == null || string.IsNullOrWhiteSpace(id))
+                return false;
+
+            var item = _document.Configuration.Stations.FirstOrDefault(candidate =>
+                string.Equals(candidate.Id, id, StringComparison.OrdinalIgnoreCase));
+            if (item == null) return false;
+
+            _selected = item;
+            RefreshList();
+            ShowDetails();
+            if (ItemsList.SelectedItem != null) ItemsList.ScrollIntoView(ItemsList.SelectedItem);
+            return true;
+        }
+
         /// <summary>刷新显示语言和动态字段，不修改当前输入。</summary>
         internal void RefreshLanguage()
         {

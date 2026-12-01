@@ -534,4 +534,9 @@
  <sys:String x:Key="任务编辑.资源清单已变化，请重新选择。">The resource list changed. Select the resource again.</sys:String>
  <sys:String x:Key="任务编辑.已移除共享资源">Removed shared resource</sys:String>
  <sys:String x:Key="任务编辑.添加">Add</sys:String>
+ <sys:String x:Key="任务编辑.引用位置">Reference locations</sys:String>
+ <sys:String x:Key="任务编辑.当前没有引用。">No references.</sys:String>
+ <sys:String x:Key="任务编辑.定位引用">Go to reference</sys:String>
+ <sys:String x:Key="任务编辑.定位引用失败">Could not locate reference</sys:String>
+ <sys:String x:Key="任务编辑.引用已变化，请重新查看引用">The reference changed. View references again.</sys:String>
 </ResourceDictionary>

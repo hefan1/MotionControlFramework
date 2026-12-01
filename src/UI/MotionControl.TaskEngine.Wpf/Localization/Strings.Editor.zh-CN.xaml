@@ -468,4 +468,9 @@
  <sys:String x:Key="任务编辑.资源清单已变化，请重新选择。">资源清单已变化，请重新选择。</sys:String>
  <sys:String x:Key="任务编辑.已移除共享资源">已移除共享资源</sys:String>
  <sys:String x:Key="任务编辑.添加">添加</sys:String>
+ <sys:String x:Key="任务编辑.引用位置">引用位置</sys:String>
+ <sys:String x:Key="任务编辑.当前没有引用。">当前没有引用。</sys:String>
+ <sys:String x:Key="任务编辑.定位引用">定位引用</sys:String>
+ <sys:String x:Key="任务编辑.定位引用失败">定位引用失败</sys:String>
+ <sys:String x:Key="任务编辑.引用已变化，请重新查看引用">引用已变化，请重新查看引用</sys:String>
 </ResourceDictionary>
