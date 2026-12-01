@@ -53,6 +53,20 @@ namespace MotionControl.Workbench.Checks
                         "整机故障把已完成工位误标为故障。");
                     Require(rows["disabled"].State.Contains("未启用") && !NeedsAttention(rows["disabled"]),
                         "整机故障把未启用工位误标为故障。");
+                    SetStation(session.Machine, "transfer", StationTaskState.Executing,
+                        "旧运动中", "搬运动作", TaskNodeState.Moving, TaskPauseStatus.Confirmed);
+                    var settled = CreateRow(session.Machine.GetSnapshot().Stations.Single(station => station.StationId == "transfer"),
+                        TaskMachineState.Faulted);
+                    Require(settled.State == "随整机停机" && settled.Detail == "等待整机恢复"
+                        && settled.Action.Contains("搬运动作") && !NeedsAttention(settled),
+                        "已确认停稳的其他工位仍显示旧运动描述或自身故障。");
+                    SetStation(session.Machine, "transfer", StationTaskState.Executing,
+                        "停止尚未确认", "搬运动作", TaskNodeState.Moving, TaskPauseStatus.Pending);
+                    var unsettled = CreateRow(session.Machine.GetSnapshot().Stations.Single(station => station.StationId == "transfer"),
+                        TaskMachineState.Faulted);
+                    Require(NeedsAttention(unsettled), "整机故障期间尚未确认停稳的工位未进入需处理筛选。");
+                    SetStation(session.Machine, "transfer", StationTaskState.WaitingRequest,
+                        "等待移载许可", "等待传送输入", TaskNodeState.Waiting);
 
                     var view = new TaskMonitorView(session);
                     view.Refresh();
@@ -120,7 +134,8 @@ namespace MotionControl.Workbench.Checks
         }
 
         private static void SetStation(TaskMachineController machine, string stationId, StationTaskState state,
-            string detail, string stepName, TaskNodeState nodeState)
+            string detail, string stepName, TaskNodeState nodeState,
+            TaskPauseStatus pauseStatus = TaskPauseStatus.NotPaused)
         {
             object control = GetStationControl(machine, stationId);
             Type type = control.GetType();
@@ -134,7 +149,7 @@ namespace MotionControl.Workbench.Checks
                 .Invoke(new object[] { "run-1", "task", 1,
                     nodeState == TaskNodeState.Failed ? TaskRunState.Failed
                         : nodeState == TaskNodeState.Completed ? TaskRunState.Completed : TaskRunState.Paused,
-                    DateTime.UtcNow, 0d, new[] { node }, null, TaskPauseStatus.NotPaused, null });
+                    DateTime.UtcNow, 0d, new[] { node }, null, pauseStatus, null });
             type.GetProperty("LastRun", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(control, run);
         }
 
