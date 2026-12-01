@@ -28,10 +28,10 @@
 
 ## 构建
 
-在 Windows 上执行：
+在 Visual Studio 中统一打开 `MotionControlFramework.sln`；在 Windows 命令行执行：
 
 ```powershell
-dotnet build MotionControlFramework.Production.slnf -c Release
+dotnet build MotionControlFramework.sln -c Release
 ```
 
 正式程序为 `src/Host/MotionControl.Host.Wpf/bin/Release/net48/MotionControl.Host.Wpf.exe`。默认构建在存在同级验证工具源码时附带本机软件控制器；无实物卡时可用它调试正式 Host。正运动原生运行库是单独部署项，未安装时不影响任务和软件控制器模块构建。

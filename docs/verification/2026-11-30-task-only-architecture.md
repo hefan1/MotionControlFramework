@@ -6,7 +6,7 @@
 
 ## 已执行
 
-- `MotionControlFramework.Production.slnf` 的 Release 构建通过：0 错误；1 条现有 ZMotion x64 原生库缺失警告。软件控制器和任务路径不依赖该库。
+- 当时使用 `MotionControlFramework.Production.slnf` 的 Release 构建通过：0 错误；1 条现有 ZMotion x64 原生库缺失警告。软件控制器和任务路径不依赖该库。该历史筛选文件现已移除，当前统一使用 `MotionControlFramework.sln`，构建命令见根目录 README。
 - 最终代码的 Release 检查通过：任务引擎 130/130，任务设备 56/56，设备准备、Host 工程隔离、v2 工程创建与包预检、具名动作编辑及清料证据结算均通过；受保护页面检查 5/5。
 - 顶栏停止先于任务暂停、直接停轴先于异步回调、取消先于暂停收尾的三个交错均有定向回归。暂停取消检查 7/7，顶栏停止检查 1/1；原“停轴未完成时关闭不能归还控制权”断言保留并通过。
 - 用独立 v2 工程 `artifacts/smoke/TaskSmoke-20261130-4`，`MotionControl.TaskOnlyHostSmoke check` 通过工程身份、任务发布、准备、轴和 IO 引用检查。
