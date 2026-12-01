@@ -7,5 +7,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="$(MotionControlProductionRoot)/src/Host/MotionControl.Host.Wpf/MotionControl.Host.Wpf.csproj" />
+    <ProjectReference Include="../MotionControl.Wpf.TestSupport/MotionControl.Wpf.TestSupport.csproj" />
   </ItemGroup>
 </Project>

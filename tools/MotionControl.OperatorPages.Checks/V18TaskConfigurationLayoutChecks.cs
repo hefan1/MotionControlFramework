@@ -185,10 +185,9 @@ namespace MotionControl.OperatorPages.Checks
                 string path = Path.Combine(files.Configuration.GetMachineDirectory("TaskEditorPreview"), "Parameters", "StationPreparation.json");
                 File.WriteAllText(path, "{\"schemaVersion\":1,\"stations\":[]}");
                 var page = new TaskConfigurationView(files.Configuration, "TaskEditorPreview", () => null);
-                var refresh = typeof(TaskConfigurationView).GetMethod("RefreshPermission", BindingFlags.Instance | BindingFlags.NonPublic);
                 using (var locked = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None))
                 {
-                    refresh.Invoke(page, new object[] { null, EventArgs.Empty });
+                    MotionControl.TaskEngine.Wpf.Simulation.TaskSourceObservationWait.Refresh(page);
                     Require(((TextBlock)page.FindName("ApplyReasonText")).Text.Contains("无法读取")
                         && !((Button)page.FindName("ApplyButton")).IsEnabled
                         && !((Button)page.FindName("RebaseDraftButton")).IsEnabled
@@ -209,7 +208,7 @@ namespace MotionControl.OperatorPages.Checks
                         "英文读取故障说明或来源处理门禁不一致。");
                     page.SetLanguage("zh-CN");
                 }
-                refresh.Invoke(page, new object[] { null, EventArgs.Empty });
+                MotionControl.TaskEngine.Wpf.Simulation.TaskSourceObservationWait.Refresh(page);
                 Require(!((TextBlock)page.FindName("DraftSummaryText")).Text.Contains("基准待核查")
                     && ((TextBlock)page.FindName("StatusText")).Text.Contains("读取已恢复")
                     && !((TextBlock)page.FindName("StatusText")).Text.Contains("已变化"),
@@ -225,15 +224,13 @@ namespace MotionControl.OperatorPages.Checks
                 File.AppendAllText(preparation, Environment.NewLine);
                 using (var locked = new FileStream(axes, FileMode.Open, FileAccess.Read, FileShare.None))
                 {
-                    typeof(TaskConfigurationView).GetMethod("RefreshPermission", BindingFlags.Instance | BindingFlags.NonPublic)
-                        .Invoke(page, new object[] { null, EventArgs.Empty });
+                    MotionControl.TaskEngine.Wpf.Simulation.TaskSourceObservationWait.Refresh(page);
                     Require(((TextBlock)page.FindName("ApplyReasonText")).Text.Contains("来源文件无法读取")
                         && ((TextBox)page.FindName("ErrorDiagnosticsText")).Text.Contains("AxisParameters.json")
                         && !((Button)page.FindName("RebaseDraftButton")).IsEnabled,
                         "读取完整来源失败时不应误指准备文件，诊断应保留实际文件路径。");
                     ((Button)page.FindName("SaveAndCheckButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                    typeof(TaskConfigurationView).GetMethod("RefreshPermission", BindingFlags.Instance | BindingFlags.NonPublic)
-                        .Invoke(page, new object[] { null, EventArgs.Empty });
+                    MotionControl.TaskEngine.Wpf.Simulation.TaskSourceObservationWait.Refresh(page);
                     Require(!((Button)page.FindName("ApplyButton")).IsEnabled
                         && !((Button)page.FindName("RebaseDraftButton")).IsEnabled
                         && !((Button)page.FindName("ReloadRuntimeButton")).IsEnabled
@@ -249,8 +246,7 @@ namespace MotionControl.OperatorPages.Checks
                 {
                     var recheck = typeof(TaskConfigurationView).GetMethod("RefreshSourceAfterActionFailure", BindingFlags.Instance | BindingFlags.NonPublic);
                     recheck.Invoke(page, null);
-                    typeof(TaskConfigurationView).GetMethod("RefreshPermission", BindingFlags.Instance | BindingFlags.NonPublic)
-                        .Invoke(page, new object[] { null, EventArgs.Empty });
+                    MotionControl.TaskEngine.Wpf.Simulation.TaskSourceObservationWait.Refresh(page);
                     Require(!((Button)page.FindName("ApplyButton")).IsEnabled
                         && ((TextBlock)page.FindName("ApplyReasonText")).Text.Contains("来源文件无法读取"),
                         "检查或同步中途无法读取来源后，必须重新计算按钮门禁。");

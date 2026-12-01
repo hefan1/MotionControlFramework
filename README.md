@@ -6,6 +6,8 @@
 
 | 目标 | 工具 |
 | --- | --- |
+| 正式 Host 构建与 CI 使用的 15 套内部检查 | `tools/Verify-V18.ps1`（已适配当前任务单路径和模块目录） |
+| 四个已确认页面及 Host 骨架布局基线 | `tools/Verify-ProtectedUi.ps1` |
 | 任务定义、设备动作、暂停与资源 | `tools/MotionControl.TaskEngine.Checks`、`tools/MotionControl.MachineDevice.Checks` |
 | 工程创建、导入、清料配置 | `tools/MotionControl.MachineProject.Checks` |
 | 准备、报警、整机门禁 | `tools/MotionControl.Preparation.Checks` |
@@ -26,6 +28,6 @@ dotnet build .\tools\MotionControl.TaskOnlyHostSmoke\MotionControl.TaskOnlyHostS
 
 ## 历史检查
 
-`MotionControlFramework.Development.sln`、`Verify-V18.ps1`、`tools/OfflineSupport/Equipment.Demo` 与部分厂商旧检查仍保存原 C# 工位流程的历史用例，不能作为当前任务单路径版本的全量通过门槛，也不能重新接入生产项目。需要重用某项历史验证时，先按当前公共契约改写该项并单独验收，不为通过旧检查恢复已删除的 C# 工位调度器。
+`MotionControlFramework.Development.sln`、`tools/OfflineSupport/Equipment.Demo` 与部分厂商旧检查仍保存原 C# 工位流程的历史用例，不能作为当前任务单路径版本的全量通过门槛，也不能重新接入生产项目。需要重用某项历史验证时，先按当前公共契约改写该项并单独验收，不为通过旧检查恢复已删除的 C# 工位调度器。
 
 本地 `artifacts/` 只保存测试输出，不随源码提交。旧恢复记录、配置和草稿不能通过删除来冒充安全收尾。

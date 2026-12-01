@@ -44,6 +44,24 @@ namespace MotionControl.OperatorPages.Checks
             var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
             app.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("/MotionControl.Host.Wpf;component/Localization/Strings.zh-CN.xaml", UriKind.Relative) });
             int failures = 0;
+            if (args.Length == 1 && args[0] == "--connection-context-guards")
+            {
+                Check("连接上下文撤销与监控收尾", () => RunUiAsync(ConnectionContextGuardChecks.RunAsync), ref failures);
+                app.Shutdown();
+                return failures == 0 ? 0 : 1;
+            }
+            if (args.Length == 1 && args[0] == "--publication-display-isolation")
+            {
+                Check("运行与准备页面来源隔离", () => RunUiAsync(PublicationDisplayIsolationChecks.RunAsync), ref failures);
+                app.Shutdown();
+                return failures == 0 ? 0 : 1;
+            }
+            if (args.Length == 1 && args[0] == "--task-source-observation")
+            {
+                Check("任务配置完整来源观察与输入保留", () => RunUiAsync(TaskSourceObservationChecks.RunAsync), ref failures);
+                app.Shutdown();
+                return failures == 0 ? 0 : 1;
+            }
             if (args.Length == 1 && args[0] == "--shared-mechanism-display")
             {
                 Check("共用机构选择框明确显示名称", () => RunUiAsync(SharedMechanismChecks.RunSelectionNamesAsync), ref failures);
@@ -182,6 +200,9 @@ namespace MotionControl.OperatorPages.Checks
                 return failures == 0 ? 0 : 1;
             }
             Check("在途任务装载关闭", () => RunUiAsync(BoundTaskLoadChecks.RunPendingLoadChecksAsync), ref failures);
+            Check("任务配置完整来源观察与输入保留", () => RunUiAsync(TaskSourceObservationChecks.RunAsync), ref failures);
+            Check("连接上下文撤销与监控收尾", () => RunUiAsync(ConnectionContextGuardChecks.RunAsync), ref failures);
+            Check("运行与准备页面来源隔离", () => RunUiAsync(PublicationDisplayIsolationChecks.RunAsync), ref failures);
             Check("退出重试原关闭", () => RunUiAsync(BoundTaskLoadChecks.RunShutdownRetryCheckAsync), ref failures);
             Check("退出原上下文保护", () => RunUiAsync(BoundTaskLoadChecks.RunHostShutdownChecksAsync), ref failures);
             Check("任务入口关闭超时与迟到完成", LauncherCloseTimeoutChecks.Run, ref failures);

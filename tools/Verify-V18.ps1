@@ -1,4 +1,4 @@
-# 在 Windows 使用正式 net48 目标检查本次相关模块；不会连接控制卡或启动生产。
+﻿# 在 Windows 使用正式 net48 目标检查本次相关模块；不会连接控制卡或启动生产。
 param(
     [string]$Configuration = "Release",
     [string]$OutputRoot = (Join-Path (Split-Path $PSScriptRoot -Parent) 'artifacts/v18-checks')
@@ -23,7 +23,7 @@ $failures = [System.Collections.Generic.List[string]]::new()
 $resultRows = [System.Collections.Generic.List[string]]::new()
 dotnet --info
 Write-Host "[开始] 正式 Host 构建"
-dotnet build src/MotionControl.Host.Wpf/MotionControl.Host.Wpf.csproj -c $Configuration -p:MotionControlIncludeOfflineSupport=false --nologo
+dotnet build src/Host/MotionControl.Host.Wpf/MotionControl.Host.Wpf.csproj -c $Configuration -p:MotionControlIncludeOfflineSupport=false --nologo
 if ($LASTEXITCODE -ne 0) {
     $failures.Add("正式 Host 构建失败（退出码 $LASTEXITCODE）")
     $resultRows.Add("| 正式 Host | 失败 | 不适用 |")
@@ -52,6 +52,11 @@ $checkProjects = @(
     "MotionControl.ConfigurationChange.Checks",
     "MotionControl.ConfigurationChangeUi.Checks"
 )
+# 这四套纯检查仍使用任务库提供的内部内存夹具；WPF 检查已有独立 TestSupport，不能重复链接。
+$checksWithInternalOfflineSupport = @(
+    "MotionControl.TaskEngine.Checks", "MotionControl.MachineDevice.Checks",
+    "MotionControl.TaskPreparation.Checks", "MotionControl.Metadata.Checks"
+)
 
 # 序号帮助定位当前阶段，通过数只计入已构建并且实际运行成功的检查项目。
 $projectNumber = 0
@@ -61,7 +66,8 @@ foreach ($projectName in $checkProjects) {
     $projectFile = Join-Path (Join-Path $PSScriptRoot $projectName) "$projectName.csproj"
     $outputDirectory = Join-Path $OutputRoot $projectName
     Write-Host "[$projectNumber/$($checkProjects.Count)] [开始构建] $projectName"
-    dotnet build $projectFile -c $Configuration -o $outputDirectory -p:MotionControlIncludeOfflineSupport=true --nologo
+    $offlineSupport = if ($checksWithInternalOfflineSupport -contains $projectName) { 'true' } else { 'false' }
+    dotnet build $projectFile -c $Configuration -o $outputDirectory "-p:MotionControlIncludeOfflineSupport=$offlineSupport" --nologo
     if ($LASTEXITCODE -ne 0) {
         $failures.Add("$projectName 构建失败（退出码 $LASTEXITCODE）")
         $resultRows.Add("| $projectName | 失败 | 未运行 |")

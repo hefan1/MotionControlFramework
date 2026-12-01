@@ -4,7 +4,11 @@ using System.Threading;
 using System.Threading.Tasks;
 using MotionControl.Framework.Contracts.Alarms;
 using MotionControl.Framework.Contracts.Flow;
+using MotionControl.Framework.Contracts.Motion;
+using MotionControl.Framework.Contracts.Safety;
 using MotionControl.Framework.Contracts.Variables;
+using MotionControl.Framework.Runtime.Alarms;
+using MotionControl.Framework.Runtime.Machine;
 using MotionControl.TaskEngine.Catalog;
 using MotionControl.TaskEngine.Definitions;
 using MotionControl.TaskEngine.Execution;
@@ -136,41 +140,36 @@ namespace MotionControl.StructuredDiagnostics.Checks
         }
     }
 
-    /// <summary>旧 C# 流程没有新增接口时，系统只能提供工步，不能猜测独立工位状态。</summary>
-    internal sealed class LegacyFlow : IStationFlow, IStationInputWaitState
+    /// <summary>当前任务列表来源检查使用真实整机生命周期；只有无轴内存卡，没有现场命令。</summary>
+    internal sealed class RuntimeFixture : IDisposable
     {
-        /// <summary>示例工位的明确名称。</summary>
-        public string StationName => "旧流程工位";
-        /// <summary>文字中故意包含“等待”，验证不会据此推断状态。</summary>
-        public string CurrentStepName => "等待输入;状态=运行中";
-        /// <summary>旧契约只提供唯一输入名，其他采样信息仍未提供。</summary>
-        public string WaitingInputName { get; set; }
-        /// <summary>离线检查不执行设备动作。</summary>
-        public Task ExecuteCurrentStepAsync(CancellationToken token) { return Task.CompletedTask; }
-        /// <summary>离线检查不改变设备状态。</summary>
-        public Task ResetAsync(CancellationToken token) { return Task.CompletedTask; }
-    }
+        internal MachineRuntime Runtime { get; }
 
-    /// <summary>显式实现可选契约的 C# 工位；提供的结构与列表任务使用同一组字段。</summary>
-    internal sealed class DescribedFlow : IStationFlow, IStationOperationStatusProvider
-    {
-        /// <summary>示例工位名称。</summary>
-        public string StationName => "结构工位";
-        /// <summary>基础工步兼容信息。</summary>
-        public string CurrentStepName => "步骤一";
-        /// <summary>检查时提供的只读状态。</summary>
-        internal StationOperationStatus Status { get; set; }
-        /// <summary>用于验证状态读取异常不会伪装为空闲。</summary>
-        internal bool ThrowOnRead { get; set; }
-        /// <summary>只返回内存状态；可按检查要求模拟状态提供方异常。</summary>
-        public StationOperationStatus ReadOperationStatus()
+        internal RuntimeFixture()
         {
-            if (ThrowOnRead) throw new InvalidOperationException("状态源读取失败;id=工位");
-            return Status;
+            Runtime = new MachineRuntime(new MotionCardGroup(new[] { new DiagnosticCard() }),
+                new MachineAlarmService(), new DiagnosticSafety(), controlOwner: MachineControlOwner.TaskEngine);
+            Runtime.ConnectAsync(CancellationToken.None).GetAwaiter().GetResult();
         }
-        /// <summary>离线检查不执行设备动作。</summary>
-        public Task ExecuteCurrentStepAsync(CancellationToken token) { return Task.CompletedTask; }
-        /// <summary>离线检查不执行设备复位。</summary>
-        public Task ResetAsync(CancellationToken token) { return Task.CompletedTask; }
+
+        public void Dispose()
+        {
+            Runtime.StopControlInputMonitoringAsync().GetAwaiter().GetResult();
+            Runtime.DisconnectAsync(CancellationToken.None).GetAwaiter().GetResult();
+        }
+
+        private sealed class DiagnosticCard : IMotionCard
+        {
+            public string ControllerId => "StructuredDiagnostics";
+            public bool IsConnected { get; private set; }
+            public IReadOnlyCollection<IAxis> Axes => new IAxis[0];
+            public Task ConnectAsync(CancellationToken token) { token.ThrowIfCancellationRequested(); IsConnected = true; return Task.CompletedTask; }
+            public Task DisconnectAsync(CancellationToken token) { token.ThrowIfCancellationRequested(); IsConnected = false; return Task.CompletedTask; }
+        }
+
+        private sealed class DiagnosticSafety : IMachineSafetyStatus
+        {
+            public Task<bool> ReadEmergencyStopActiveAsync(CancellationToken token) => Task.FromResult(false);
+        }
     }
 }

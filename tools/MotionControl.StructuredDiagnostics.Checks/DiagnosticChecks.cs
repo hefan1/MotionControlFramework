@@ -99,29 +99,42 @@ namespace MotionControl.StructuredDiagnostics.Checks
             Fixtures.Require(!original.WithFailure(ordinary).IsTimeout, "普通异常被中文说明误判成超时。");
         }
 
-        /// <summary>C# 工位只显示显式提供的状态；没有契约或契约异常时保留未提供。</summary>
-        internal static void OptionalCSharpStatus()
+        /// <summary>工位只来自当前列表任务提供器；未装载保持未知，读取失败不能沿用上次成功快照。</summary>
+        internal static void TaskStationSourceStatus()
         {
-            var legacy = new LegacyFlow();
-            StationOverviewData absent = OperationSnapshot.ReadStation(legacy);
-            Fixtures.Require(absent.IndependentState == StationOperationState.NotProvided && !absent.HasWaitInformation,
-                "旧 C# 流程的工步文字被猜测为运行状态。");
-            legacy.WaitingInputName = Fixtures.FirstInput;
-            StationOverviewData compatible = OperationSnapshot.ReadStation(legacy);
-            Fixtures.Require(compatible.IndependentState == StationOperationState.NotProvided
-                && compatible.WaitItems.Count == 1 && compatible.WaitItems[0].Actual == null
-                && compatible.WaitItems[0].Quality == StationValueQuality.NotProvided,
-                "旧输入导航被伪装成已采样的工位状态。");
-            var flow = new DescribedFlow { Status = new StationOperationStatus("S2", "显式工位", "step", "等待夹具",
-                StationOperationState.Waiting, new[] { Fixtures.Input(Fixtures.FirstInput), Fixtures.Input(Fixtures.SecondInput) },
-                description: "raw;state=waiting", nextAction: "确认夹具反馈", completionCondition: "两个输入均有效") };
-            StationOverviewData supplied = OperationSnapshot.ReadStation(flow);
-            Fixtures.Require(supplied.IndependentState == StationOperationState.Waiting && supplied.WaitItems.Count == 2
-                && supplied.WaitingInputName == null && supplied.NextAction == "确认夹具反馈", "C# 显式状态没有完整投影。");
-            flow.ThrowOnRead = true;
-            StationOverviewData error = OperationSnapshot.ReadStation(flow);
-            Fixtures.Require(error.StatusReadError != null && error.IndependentState == StationOperationState.NotProvided
-                && !error.HasWaitInformation && error.WaitItems.Count == 0, "状态读取失败保留了看似正常的旧状态。");
+            OperationSnapshot disconnected = OperationSnapshot.Read(null, () => { throw new InvalidOperationException("无 Runtime 不应调用任务来源。"); });
+            Fixtures.Require(!disconnected.HasRuntime && !disconnected.State.HasValue && disconnected.Stations.Count == 0,
+                "缺少 Runtime 时伪造了正常整机或工位状态。");
+            using (var fixture = new RuntimeFixture())
+            {
+                OperationSnapshot absent = OperationSnapshot.Read(fixture.Runtime);
+                Fixtures.Require(absent.HasRuntime && absent.State == fixture.Runtime.State && absent.Stations.Count == 0
+                    && absent.StationReadError == null, "未装载任务时从整机状态猜测了工位状态。");
+                var nodes = new[] {
+                    Fixtures.Node("first", null, Fixtures.Diagnostic("第一输入", Fixtures.Input(Fixtures.FirstInput))),
+                    Fixtures.Node("second", null, Fixtures.Diagnostic("第二输入", Fixtures.Input(Fixtures.SecondInput)))
+                };
+                StationOperationStatus status = TaskStationOperationProjection.Read(Fixtures.Station(StationTaskState.Executing, nodes));
+                var station = new StationOverviewData {
+                    Id = status.StationId, Name = status.StationName, IndependentState = status.State,
+                    CurrentStepId = status.StepId, CurrentStep = status.StepName, Detail = status.Description,
+                    WaitItems = status.WaitItems, HasWaitInformation = status.HasWaitInformation,
+                    StatusCapturedAtUtc = status.CapturedAtUtc,
+                    WaitingInputName = OperationSnapshot.FindSingleWaitingInput(status.WaitItems, status.HasWaitInformation)
+                };
+                OperationSnapshot supplied = OperationSnapshot.Read(fixture.Runtime, () => new[] { station });
+                Fixtures.Require(supplied.Stations.Count == 1 && supplied.Stations[0].IndependentState == StationOperationState.Waiting
+                    && supplied.Stations[0].WaitItems.Count == 2 && supplied.Stations[0].WaitingInputName == null
+                    && supplied.Stations[0].WaitItems.All(item => item.Actual == null && item.Quality == StationValueQuality.NotProvided),
+                    "列表工位结构状态丢失了多等待，或把未采样值伪装成有效反馈。");
+                var failure = new InvalidOperationException("状态源读取失败;id=工位");
+                OperationSnapshot failed = OperationSnapshot.Read(fixture.Runtime, () => { throw failure; });
+                Fixtures.Require(ReferenceEquals(failed.StationReadError, failure) && failed.Stations.Count == 0,
+                    "状态读取失败丢失原异常，或保留了上次成功的工位状态。");
+                OperationSnapshot unavailable = OperationSnapshot.Read(fixture.Runtime, () => null);
+                Fixtures.Require(unavailable.Stations.Count == 0 && unavailable.StationReadError == null,
+                    "任务来源撤销后仍显示上次工位或将未装载伪装成读取错误。");
+            }
         }
 
         /// <summary>并行工位只列活动末端；缺失一支时保留其他支，交接等待不混入上次周期。</summary>

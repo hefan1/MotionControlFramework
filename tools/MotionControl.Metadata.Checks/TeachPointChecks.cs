@@ -87,12 +87,13 @@ namespace MotionControl.Metadata.Checks
         private static void ProjectPreviewRejectsImplicitMigration()
         {
             using (var files = new TestFiles())
+            using (var sourceFiles = new TestFiles())
             {
                 WriteHardware(files, "Target", Axes());
-                WriteHardware(files, "Source", Axes(true));
+                WriteHardware(sourceFiles, "Source", Axes(true));
                 files.Store.SaveJson("Target", "Parameters/ManualAxisPositions.json", Points(false));
-                files.Store.SaveJson("Source", "Parameters/ManualAxisPositions.json", Points(false, true));
-                var source = ProjectService(files, "Source");
+                sourceFiles.Store.SaveJson("Source", "Parameters/ManualAxisPositions.json", Points(false, true));
+                var source = ProjectService(sourceFiles, "Source");
                 var target = ProjectService(files, "Target");
                 string package = Path.Combine(files.Root, "migration.mcpkg.json");
                 string targetAxes = Path.Combine(files.Store.GetMachineDirectory("Target"), "HardwareConfig", "AxisParameters.json");
@@ -101,7 +102,7 @@ namespace MotionControl.Metadata.Checks
                 Reject(() => target.Preview(package), "需显式迁移");
                 Check(File.ReadAllText(targetAxes) == before && !target.HasPendingApply, "预览拒绝却改写目标或生成恢复标记。");
 
-                files.Store.SaveJson("Source", "Parameters/ManualAxisPositions.json", Points(true, true));
+                sourceFiles.Store.SaveJson("Source", "Parameters/ManualAxisPositions.json", Points(true, true));
                 source.Export(package);
                 MachineProjectPreview preview = target.Preview(package);
                 Check(preview.Warnings.Any(message => message.Contains("现场复核")), "迁移预览未保留实际机构复核要求。");
@@ -115,7 +116,7 @@ namespace MotionControl.Metadata.Checks
         /// <summary>测试只声明隔离配置适配器，不连接它，也不证明任何实体控制卡能力。</summary>
         private static MachineProjectPackageService ProjectService(TestFiles files, string machineId)
         {
-            return new MachineProjectPackageService(files.Store, machineId, new[] { "TestEquipment" }, new[] { "TestBackend" },
+            return new MachineProjectPackageService(files.Store, machineId, new[] { "TestBackend" },
                 validateCard: ValidateTestCard);
         }
 
@@ -137,8 +138,10 @@ namespace MotionControl.Metadata.Checks
             files.Store.SaveJson(id, "HardwareConfig/IoMapping.json", new { schemaVersion = 1,
                 digitalInputs = new[] { new { name = "EStop", controllerId = "Card", channel = 0, activeHigh = true } }, digitalOutputs = new object[0] });
             files.Store.SaveJson(id, "HardwareConfig/SafetyInterlock.json", new { schemaVersion = 1, emergencyStopInputName = "EStop" });
-            files.Store.SaveJson(id, "Parameters/Equipment.json", new { schemaVersion = 1, definition = "TestEquipment", executionOwner = "None" });
             files.Store.SaveJson(id, "Parameters/ControllerBackend.json", new { backend = "TestBackend" });
+            File.WriteAllText(Path.Combine(files.Root, MachineProjectCreationService.ProjectFileName),
+                JObject.FromObject(new { schemaVersion = 2, format = "MotionControlEquipmentProject", machineId = id,
+                    equipmentId = "MetadataDevice", name = "元数据检查设备" }).ToString());
         }
     }
 }

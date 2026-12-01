@@ -90,7 +90,8 @@ namespace MotionControl.TaskMonitor.Checks
                 ClickButton(current);
                 Assert((tree.SelectedItem as TaskStepRow)?.Node.Id == "open" && hint.Text.Contains("筛除") && submissions == 0,
                     "筛选隐藏工位后仍定位旧工位，或浏览提交了执行请求。");
-                ClickButton(execute);
+                Assert(!execute.IsEnabled, "筛选隐藏目标工位后执行按钮仍可用。");
+                execute.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, execute));
                 Assert(submissions == 0 && device.ReadOutput("Clamp") == false && device.ReadOutput("Blow") == false,
                     "筛选隐藏了选中工位仍提交了执行请求，或自动改为执行其他工位。");
                 search.Clear();
@@ -116,7 +117,8 @@ namespace MotionControl.TaskMonitor.Checks
 
                 sessionValid = false;
                 view.Refresh();
-                ClickButton(execute);
+                Assert(!execute.IsEnabled, "会话来源失效后执行按钮仍可用。");
+                execute.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, execute));
                 Assert(submissions == 1 && device.ReadOutput("Clamp") == true && hint.Text.Contains("未确认")
                     && completedStatus.Text == "—",
                     "刷新确认会话失效后仍允许提交调试请求。");

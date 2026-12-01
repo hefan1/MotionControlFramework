@@ -47,7 +47,7 @@ namespace MotionControl.TaskMonitor.Checks
             if (args.Length == 1 && args[0] == "--memory-motion-details")
             {
                 var application = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
-                Check("内存轴动作范围提示", MemoryMotionDetails, ref failures);
+                Check("正式轴命令详情与双语引用", AxisCommandDetails, ref failures);
                 application.Shutdown();
                 return failures == 0 ? 0 : 1;
             }
@@ -58,14 +58,19 @@ namespace MotionControl.TaskMonitor.Checks
                 application.Shutdown();
                 return failures == 0 ? 0 : 1;
             }
-            Check("示例任务与未知输入、整机暂停、恢复和关闭", () => ExampleLifecycle().GetAwaiter().GetResult(), ref failures);
-            Check("重复子任务调用与未选择分支", () => TreeAssociations().GetAwaiter().GetResult(), ref failures);
-            Check("同工位多条并行活动行及暂停覆盖", () => ParallelRows().GetAwaiter().GetResult(), ref failures);
-            Check("正式装载缺少设备时禁止内存回退", RequireDeviceForFormalLoad, ref failures);
-            Check("WPF 监控页面、关联详情与操作按钮生产流程", ConstructViews, ref failures);
-            Check("第二请求任务切换监控步骤树", MultiRequestTaskDisplay, ref failures);
-            Console.WriteLine("任务监控内部检查完成：6 组，失败 " + failures + "。不代表实际屏幕验证。");
-            return failures == 0 ? 0 : 1;
+            var suiteApplication = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+            try
+            {
+                Check("示例任务与未知输入、整机暂停、恢复和关闭", () => ExampleLifecycle().GetAwaiter().GetResult(), ref failures);
+                Check("重复子任务调用与未选择分支", () => TreeAssociations().GetAwaiter().GetResult(), ref failures);
+                Check("同工位多条并行活动行及暂停覆盖", () => ParallelRows().GetAwaiter().GetResult(), ref failures);
+                Check("正式装载缺少设备时禁止内存回退", RequireDeviceForFormalLoad, ref failures);
+                Check("WPF 监控页面、关联详情与操作按钮生产流程", ConstructViews, ref failures);
+                Check("第二请求任务切换监控步骤树", MultiRequestTaskDisplay, ref failures);
+                Console.WriteLine("任务监控内部检查完成：6 组，失败 " + failures + "。不代表实际屏幕验证。");
+                return failures == 0 ? 0 : 1;
+            }
+            finally { suiteApplication.Shutdown(); }
         }
 
         /// <summary>逐项报告，保留完整原始异常。</summary>
@@ -253,9 +258,10 @@ namespace MotionControl.TaskMonitor.Checks
         /// <summary>离屏验证语言资源、工位切换跟随、循环待执行提示和监控页面布局。</summary>
         private static void ConstructViews()
         {
-            var application = new Application();
+            // 本组会开关多个隔离窗口，Application 由整套入口持有到最后一组结束。
+            var application = Application.Current;
             PreviewResources();
-            MemoryMotionDetails();
+            AxisCommandDetails();
             var session = TaskMonitorExample.Create();
             TaskMonitorSession pendingSession = null;
             Window pendingWindow = null;
@@ -266,10 +272,11 @@ namespace MotionControl.TaskMonitor.Checks
                 view.ReferenceRequested += (sender, args) => requestedReference = args;
                 view.Refresh(); view.SetLanguage("en-US");
                 Assert(view.T("步骤详情") == "Step details", "英文资源未加载。");
-                // 列表跟随原型，核对三列及工位稳定标识。
+                // 当前运行页显示工位、状态、步骤和等待原因，核对双语表头及工位稳定标识。
                 var stationGrid = view.FindName("StationsGrid") as DataGrid;
                 Assert(stationGrid != null && stationGrid.HeadersVisibility == DataGridHeadersVisibility.Column
-                    && stationGrid.Columns.Count == 3 && Equals(stationGrid.Columns[0].Header, "Station")
+                    && stationGrid.Columns.Select(column => column.Header as string)
+                        .SequenceEqual(new[] { "Station", "State", "Step", "Wait / reason" })
                     && stationGrid.Items.OfType<TaskStationRow>().Any(row => row.Id == "inspect"),
                     "工位清单缺少状态和步骤列，或丢失了真实工位数据。");
                 view.SetLanguage("zh-CN");
@@ -338,9 +345,12 @@ namespace MotionControl.TaskMonitor.Checks
                 ((Expander)view.FindName("TaskFlowExpander")).IsExpanded = true;
                 var stepListCard = (Border)view.FindName("TaskStepsCard");
                 var stepDetailCard = (Border)view.FindName("TaskStepDetailsCard");
+                var stepDetails = (Expander)view.FindName("TaskStepDetailsExpander");
                 view.UpdateLayout();
-                Assert(Grid.GetColumn(stepListCard) == 0 && Grid.GetColumn(stepDetailCard) == 0
-                    && Grid.GetRow(stepDetailCard) > Grid.GetRow(stepListCard),
+                Assert(ReferenceEquals(stepListCard.Parent, stepDetails.Parent)
+                    && Grid.GetColumn(stepListCard) == Grid.GetColumn(stepDetails)
+                    && Grid.GetRow(stepDetails) > Grid.GetRow(stepListCard)
+                    && stepDetails.IsExpanded && stepDetailCard.ActualHeight > 0,
                     "查看步骤时，详情没有显示在步骤列表下方。");
                 followBox.IsChecked = false;
                 stationsGrid.SelectedIndex = 2;
@@ -458,7 +468,6 @@ namespace MotionControl.TaskMonitor.Checks
                 pendingWindow?.Close();
                 if (pendingSession != null) CloseTestSession(pendingSession.Machine, "循环工位监控会话");
                 CloseExampleSessionAsync(session, false).GetAwaiter().GetResult();
-                application.Shutdown();
             }
         }
 
@@ -488,8 +497,8 @@ namespace MotionControl.TaskMonitor.Checks
             }
         }
 
-        /// <summary>离屏验证内存设备的轴命令提示不依赖示例标志，并可切换中英文。</summary>
-        private static void MemoryMotionDetails()
+        /// <summary>正式监控页按逻辑轴显示回零、确认停止与原配置入口，不依赖已迁出的内存提示补丁。</summary>
+        private static void AxisCommandDetails()
         {
             var session = TaskMonitorExample.Create(false);
             try
@@ -503,10 +512,17 @@ namespace MotionControl.TaskMonitor.Checks
                     foreach (var command in new[] { TaskAxisCommand.Home, TaskAxisCommand.Stop })
                     {
                         var fields = new List<TaskDetailField>();
+                        var parameters = new List<TaskDetailField>();
+                        var references = new List<TaskReferenceEventArgs>();
                         method.Invoke(view, new object[] { new AxisCommandNode { AxisName = "搬运X", Command = command }, fields,
-                            new List<TaskDetailField>(), new List<TaskReferenceEventArgs>() });
-                        string expected = language == "zh-CN" ? "仅内存轴，不模拟厂商回零信号" : "Memory axes only; vendor homing signals are not simulated.";
-                        Assert(fields.Any(field => field.Value == expected), "内存轴动作缺少执行范围提示：" + language + " / " + command);
+                            parameters, references });
+                        string expected = language == "zh-CN" ? (command == TaskAxisCommand.Home ? "回零" : "确认停止")
+                            : command == TaskAxisCommand.Home ? "Home" : "Confirm stopped";
+                        Assert(parameters.Any(field => field.Value == "搬运X") && parameters.Any(field => field.Value == expected),
+                            "轴命令详情缺少逻辑轴或双语动作：" + language + " / " + command);
+                        Assert(references.Count == 2 && references.All(item => item.Name == "搬运X")
+                            && references.Any(item => item.Page == "轴映射配置") && references.Any(item => item.Page == "轴手动"),
+                            "轴命令没有复用原轴映射与轴手动入口。");
                     }
                 }
             }
@@ -872,7 +888,7 @@ namespace MotionControl.TaskMonitor.Checks
             }
         }
 
-        /// <summary>验证小窗口内仍能滚动定位初始化与四个工位，且步骤区可操作。</summary>
+        /// <summary>验证小窗口的生产工位、筛选和步骤区；初始化仅在流程调试中列出。</summary>
         private static void ExerciseFiveStationLayout(Application application)
         {
             var task = Definition("LayoutCheck", Delay("delay", 10));
@@ -894,10 +910,11 @@ namespace MotionControl.TaskMonitor.Checks
                 view.Refresh();
                 view.UpdateLayout();
                 var grid = (DataGrid)view.FindName("StationsGrid");
-                Assert(grid.Items.Count == 5 && grid.ActualHeight > 0,
-                    "初始化与四个工位没有全部加载，或工位列表不可见。");
+                Assert(grid.Items.OfType<TaskStationRow>().Select(row => row.Id)
+                    .SequenceEqual(new[] { "station0", "station1", "station2", "station3" }) && grid.ActualHeight > 0,
+                    "运行页没有列出四个真实生产工位，或把独立初始化任务计入生产工位。");
                 // 工位行现在包含更完整的动作与来源信息；小窗口允许滚动，但末工位必须能定位。
-                var lastStation = grid.Items[4];
+                var lastStation = grid.Items[3];
                 grid.ScrollIntoView(lastStation);
                 view.UpdateLayout();
                 application.Dispatcher.Invoke(new Action(() => { }), DispatcherPriority.ApplicationIdle);
@@ -916,7 +933,7 @@ namespace MotionControl.TaskMonitor.Checks
                 search.Text = "上料";
                 view.Refresh();
                 Assert(grid.Items.Count == 1 && ((TaskStationRow)grid.Items[0]).Name == "上料"
-                    && selectedTitle.Text == "下料" && count.Text.StartsWith("1 / 5")
+                    && selectedTitle.Text == "下料" && count.Text.StartsWith("1 / 4")
                     && ((TextBlock)view.FindName("StationFilterNotice")).Visibility == Visibility.Visible,
                     "筛选把不匹配的所选工位混入结果，或刷新丢失了筛选外工位详情。");
                 grid.SelectedItem = grid.Items[0];
@@ -928,7 +945,7 @@ namespace MotionControl.TaskMonitor.Checks
                     "零匹配时未显示空态，或查看工位被改写。");
                 search.Clear();
                 view.Refresh();
-                Assert(grid.Items.Count == 5 && ((TaskStationRow)grid.SelectedItem).Name == "上料"
+                Assert(grid.Items.Count == 4 && ((TaskStationRow)grid.SelectedItem).Name == "上料"
                     && ((TextBlock)view.FindName("StationFilterNotice")).Visibility == Visibility.Collapsed
                     && session.Machine.GetSnapshot().State == TaskMachineState.NeedsReset,
                     "清除筛选未恢复所查看工位，或只读筛选改变了执行状态。");
@@ -947,8 +964,14 @@ namespace MotionControl.TaskMonitor.Checks
                     $"步骤树实际高度 {tree.ActualHeight:0.#}，原因定位可见 {cause.IsVisible}。");
                 Assert(viewing.ActualHeight > 0 && workspace.ScrollableHeight > 0,
                     "小窗口展开任务步骤后无法滚动查看定义。");
-                Console.WriteLine($"五工位布局（DIP）：工位表 {grid.ActualHeight:0.#}，步骤树 {tree.ActualHeight:0.#}，"
+                Console.WriteLine($"四生产工位布局（DIP）：工位表 {grid.ActualHeight:0.#}，步骤树 {tree.ActualHeight:0.#}，"
                     + $"原因定位 {cause.ActualHeight:0.#}，执行/查看摘要 {executing.ActualHeight:0.#}/{viewing.ActualHeight:0.#}。");
+                view.SetStepDebugPage(true, null);
+                view.UpdateLayout();
+                Assert(grid.Items.Count == 5 && grid.Items.OfType<TaskStationRow>().Any(row => row.Id == "__initialization")
+                    && grid.Items.OfType<TaskStationRow>().Count(row => row.Id.StartsWith("station", StringComparison.Ordinal)) == 4
+                    && session.Machine.GetSnapshot().State == TaskMachineState.NeedsReset,
+                    "流程调试没有同时列出独立初始化与四个生产工位，或仅切换查看就改变了执行状态。");
             }
             finally
             {
@@ -1041,7 +1064,7 @@ namespace MotionControl.TaskMonitor.Checks
                     "测试没有复现报警代码先于工位故障的快照顺序。 ");
                 view.Refresh();
                 var grid = (DataGrid)view.FindName("StationsGrid");
-                grid.SelectedItem = grid.Items.OfType<TaskStationRow>().Single(row => row.Id == "__initialization");
+                grid.SelectedItem = grid.Items.OfType<TaskStationRow>().Single(row => row.Id == "load");
                 var locate = (Button)view.FindName("LocateCurrentCauseButton");
                 locate.RaiseEvent(new RoutedEventArgs(Button.ClickEvent, locate));
                 application.Dispatcher.Invoke(new Action(() => { }), DispatcherPriority.ApplicationIdle);

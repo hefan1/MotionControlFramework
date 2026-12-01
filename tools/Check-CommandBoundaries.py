@@ -21,8 +21,8 @@ def method_body(text, name):
 
 def app_lifecycle_source():
     """读取同一个 App 类型的组合与退出文件，不把拆分当作新的运行层次。"""
-    text = (ROOT / 'src/MotionControl.Host.Wpf/App.xaml.cs').read_text(encoding='utf-8-sig')
-    shutdown = ROOT / 'src/MotionControl.Host.Wpf/App.Shutdown.cs'
+    text = (ROOT / 'src/Host/MotionControl.Host.Wpf/App.xaml.cs').read_text(encoding='utf-8-sig')
+    shutdown = ROOT / 'src/Host/MotionControl.Host.Wpf/App.Shutdown.cs'
     if shutdown.exists():
         text += '\n' + shutdown.read_text(encoding='utf-8-sig')
     return text
@@ -31,7 +31,7 @@ def app_lifecycle_source():
 class CommandBoundaryChecks(unittest.TestCase):
     """维护页面、应用协调、运行时、厂商适配器之间的职责边界。"""
     def test_coordinator_is_a_concrete_non_ui_type(self):
-        path = ROOT / 'src/MotionControl.TaskEngine.MachineDevice/TaskMachineOperations.cs'
+        path = ROOT / 'src/Application/MotionControl.TaskEngine.MachineDevice/TaskMachineOperations.cs'
         self.assertTrue(path.exists(), '缺少独立任务操作协调类，页面仍承担设备操作编排')
         text = path.read_text(encoding='utf-8-sig')
         self.assertIn('public sealed class TaskMachineOperations', text)
@@ -41,7 +41,7 @@ class CommandBoundaryChecks(unittest.TestCase):
             self.assertRegex(text, r'\b' + member + r'\(')
 
     def test_page_does_not_orchestrate_run_commands(self):
-        text = (ROOT / 'src/MotionControl.Host.Wpf/Tasks/TaskMonitorLauncher.cs').read_text(encoding='utf-8-sig')
+        text = (ROOT / 'src/Host/MotionControl.Host.Wpf/Tasks/TaskMonitorLauncher.cs').read_text(encoding='utf-8-sig')
         for method in ['ResetTaskCoreAsync', 'StartTaskCoreAsync', 'PauseTaskCoreAsync', 'StopTaskSessionCoreAsync']:
             body = method_body(text, method)
             for forbidden in ['BeginTaskEngineRunAsync', 'FinishTaskEngineRunAsync', 'ValidateResetPrerequisitesAsync', '.Machine.Start(', '.Machine.PauseAsync(', '.Machine.AbortAsync(']:
@@ -49,7 +49,7 @@ class CommandBoundaryChecks(unittest.TestCase):
             self.assertIn('operations.', body)
 
     def test_old_context_is_explicitly_invalidated(self):
-        text = (ROOT / 'src/MotionControl.Host.Wpf/Tasks/TaskMonitorLauncher.cs').read_text(encoding='utf-8-sig')
+        text = (ROOT / 'src/Host/MotionControl.Host.Wpf/Tasks/TaskMonitorLauncher.cs').read_text(encoding='utf-8-sig')
         for method in ['SetMachineContextAsync', 'MarkControllerConnectionLost', 'CloseTaskSessionCoreAsync']:
             self.assertIn('_taskOperations?.Invalidate()', method_body(text, method))
         self.assertIn('_taskOperations = operations;', text)
@@ -58,7 +58,7 @@ class CommandBoundaryChecks(unittest.TestCase):
 
     def test_task_load_has_a_tracked_owner_before_background_read(self):
         """装载状态由独立具体对象保存；页面只核对身份和挂接展示。"""
-        text = (ROOT / 'src/MotionControl.Host.Wpf/Tasks/TaskMonitorLauncher.cs').read_text(encoding='utf-8-sig')
+        text = (ROOT / 'src/Host/MotionControl.Host.Wpf/Tasks/TaskMonitorLauncher.cs').read_text(encoding='utf-8-sig')
         body = method_body(text, 'LoadTaskSessionAsync')
         for forbidden in ['HostTaskSessionLoader.Load', 'TryConfigurePreparations', 'loaded.Publish(', '_retryUnpublishedCleanup']:
             self.assertNotIn(forbidden, body)
@@ -69,7 +69,7 @@ class CommandBoundaryChecks(unittest.TestCase):
 
     def test_task_load_rollback_keeps_original_runtime_and_versions(self):
         """不引入控件、厂商或测试设备，回滚只操作原会话和本次准备代次。"""
-        text = (ROOT / 'src/MotionControl.Host.Wpf/Tasks/HostTaskSessionLoadOperation.cs').read_text(encoding='utf-8-sig')
+        text = (ROOT / 'src/Host/MotionControl.Host.Wpf/Tasks/HostTaskSessionLoadOperation.cs').read_text(encoding='utf-8-sig')
         self.assertIn('internal sealed class HostTaskSessionLoadOperation', text)
         for forbidden in ['using System.Windows', 'Dispatcher', 'ZAux_', 'FakeAxis', 'InMemoryTaskDevice', 'Activator.CreateInstance']:
             self.assertNotIn(forbidden, text)
@@ -77,7 +77,7 @@ class CommandBoundaryChecks(unittest.TestCase):
         self.assertIn('out _installedPreparationVersion', text)
         self.assertIn('TryConfigurePreparations(_equipmentPreparations, _installedPreparationVersion', text)
         self.assertIn('Session.Machine.CloseAsync()', text)
-        page = (ROOT / 'src/MotionControl.Host.Wpf/Tasks/TaskMonitorLauncher.cs').read_text(encoding='utf-8-sig')
+        page = (ROOT / 'src/Host/MotionControl.Host.Wpf/Tasks/TaskMonitorLauncher.cs').read_text(encoding='utf-8-sig')
         close = method_body(page, 'CloseTaskSessionCoreAsync')
         self.assertIn('var runtime = _runtime;', close)
         self.assertIn('runtime.TryConfigurePreparations(equipmentPreparations, publishedPreparationVersion', close)
@@ -94,7 +94,7 @@ class CommandBoundaryChecks(unittest.TestCase):
 
     def test_shutdown_operation_owns_original_context(self):
         """退出协调使用具体依赖与原连接，不访问界面控件或厂商 SDK。"""
-        text = (ROOT / 'src/MotionControl.Host.Wpf/HostShutdownOperation.cs').read_text(encoding='utf-8-sig')
+        text = (ROOT / 'src/Host/MotionControl.Host.Wpf/HostShutdownOperation.cs').read_text(encoding='utf-8-sig')
         for member in ['readonly MachineRuntime _runtime', 'readonly IMotionCardHostConnection _connection', 'readonly Guid? _connectionSession', 'RequireOriginalContext', 'RequireConnectedContext']:
             self.assertIn(member, text)
         for forbidden in ['System.Windows', 'MessageBox', 'ZAux_', 'FakeAxis', 'InMemoryTaskDevice', 'Activator.CreateInstance']:
@@ -106,7 +106,7 @@ class CommandBoundaryChecks(unittest.TestCase):
         app = app_lifecycle_source()
         self.assertIn('HasUnsettledTaskSession', method_body(app, 'MainWindow_Closing'))
         self.assertIn('HasUnsettledTaskSession', method_body(app, 'OnExit'))
-        page = (ROOT / 'src/MotionControl.Host.Wpf/Tasks/TaskMonitorLauncher.cs').read_text(encoding='utf-8-sig')
+        page = (ROOT / 'src/Host/MotionControl.Host.Wpf/Tasks/TaskMonitorLauncher.cs').read_text(encoding='utf-8-sig')
         body = method_body(page, 'StopTaskSessionForShutdownAsync')
         self.assertIn('await CloseTaskSessionAsync(_sessionClosePreservesBlocked)', body)
         self.assertNotIn('if (_session == null) return;', body)
@@ -114,9 +114,9 @@ class CommandBoundaryChecks(unittest.TestCase):
 
     def test_app_exit_has_one_named_source_file(self):
         """退出事件集中到一个可查找文件，启动入口不再混入完整关窗实现。"""
-        path = ROOT / 'src/MotionControl.Host.Wpf/App.Shutdown.cs'
+        path = ROOT / 'src/Host/MotionControl.Host.Wpf/App.Shutdown.cs'
         self.assertTrue(path.exists(), 'EXIT_LIFECYCLE_NOT_SEPARATED')
-        start = (ROOT / 'src/MotionControl.Host.Wpf/App.xaml.cs').read_text(encoding='utf-8-sig')
+        start = (ROOT / 'src/Host/MotionControl.Host.Wpf/App.xaml.cs').read_text(encoding='utf-8-sig')
         shutdown = path.read_text(encoding='utf-8-sig')
         for name in ['MainWindow_Closing', 'AcquireShutdownProjectGateAsync', 'ReleaseShutdownProjectGate', 'OnExit']:
             pattern = r'\b(?:void|Task)\s+' + name + r'\('

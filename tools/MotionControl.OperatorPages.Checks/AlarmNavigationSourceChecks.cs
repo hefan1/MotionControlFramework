@@ -19,7 +19,6 @@ using MotionControl.TaskEngine.Configuration;
 using MotionControl.TaskEngine.Definitions;
 using MotionControl.TaskEngine.Machine;
 using MotionControl.TaskEngine.Device.Actions;
-using MotionControl.TaskEngine.Device.InMemory;
 using MotionControl.TaskEngine.Wpf.Simulation;
 using MotionControl.TaskEngine.Wpf.Views;
 using MotionControl.TaskEngine.Wpf.Monitoring;
@@ -38,13 +37,24 @@ namespace MotionControl.OperatorPages.Checks
         {
             const BindingFlags fields = BindingFlags.Instance | BindingFlags.NonPublic;
             var alarms = new MachineAlarmService();
-            var session = CreateSession(alarms);
             var nextAlarms = new MachineAlarmService();
-            var nextSession = CreateSession(nextAlarms);
             var card = new GuardCard { IsConnected = true };
             var runtime = new MachineRuntime(new MotionCardGroup(new[] { card }), alarms,
-                new GuardSafety(), controlOwner: MachineControlOwner.TaskEngine);
+                new NavigationSafety(), controlOwner: MachineControlOwner.TaskEngine);
+            runtime.OperatorIdentity = TestIdentity.Engineer();
             await runtime.ConnectAsync(CancellationToken.None);
+            var nextCard = new GuardCard { IsConnected = true };
+            var nextRuntime = new MachineRuntime(new MotionCardGroup(new[] { nextCard }), nextAlarms,
+                new NavigationSafety(), controlOwner: MachineControlOwner.TaskEngine);
+            nextRuntime.OperatorIdentity = TestIdentity.Engineer();
+            await nextRuntime.ConnectAsync(CancellationToken.None);
+            // Host 工位提供器只接受真正绑定控制器且已发布的会话；不再注入未发布的内存任务冒充正式来源。
+            var session = CreateSession(alarms, catalog => new MachineTaskDevice(catalog, runtime.MotionCards,
+                new NavigationIo(), new DeviceVariableStore(new DeviceVariableDefinition[0]), runtime, runtime.ConnectionSessionId.Value));
+            var nextSession = CreateSession(nextAlarms, catalog => new MachineTaskDevice(catalog, nextRuntime.MotionCards,
+                new NavigationIo(), new DeviceVariableStore(new DeviceVariableDefinition[0]), nextRuntime, nextRuntime.ConnectionSessionId.Value));
+            session.Publish("Machine01");
+            nextSession.Publish("Machine01");
             var host = new MainWindow();
             Type type = typeof(MainWindow).Assembly.GetType("MotionControl.Host.Wpf.Tasks.TaskMonitorLauncher", true);
             object launcher = Activator.CreateInstance(type, fields, null, new object[] {
@@ -53,6 +63,7 @@ namespace MotionControl.OperatorPages.Checks
             type.GetField("_runtime", fields).SetValue(launcher, runtime);
             type.GetField("_motionCards", fields).SetValue(launcher, runtime.MotionCards);
             type.GetField("_session", fields).SetValue(launcher, session);
+            type.GetField("_publishedPreparationVersion", fields).SetValue(launcher, runtime.PreparationConfigurationVersion);
             type.GetField("_monitor", fields).SetValue(launcher, new TaskMonitorView(session));
             var read = type.GetMethod("ReadStationOverview", fields);
             IReadOnlyList<StationOverviewData> Read() => (IReadOnlyList<StationOverviewData>)read.Invoke(launcher, null);
@@ -68,14 +79,17 @@ namespace MotionControl.OperatorPages.Checks
                 var page = new CurrentAlarmsView(); page.SetRuntime(runtime); page.SetTaskStationProvider(Read);
                 OperatorNavigationEventArgs navigation = null;
                 page.NavigationRequested += (sender, args) => navigation = args;
-                var flow = (Button)page.FindName("FlowButton"); var input = (Button)page.FindName("IoButton");
+                var flow = (Button)page.FindName("StationButton"); var input = (Button)page.FindName("IoButton");
                 flow.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 Require(navigation?.StationName == "press" && navigation.Page == "工位运行", "当前任务的真实超时不能定位报警工位。");
                 navigation = null; input.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 Require(navigation?.IoPointName == "ClampClosed", "当前任务的真实超时不能定位原等待输入。");
 
-                // 同一个控制器连接内更换任务会话，点击必须重读，不能沿用页面上一轮的关联。
+                // 换成另一个真实发布连接后，点击必须重读，不能沿用页面上一轮同名工位的关联。
+                type.GetField("_runtime", fields).SetValue(launcher, nextRuntime);
+                type.GetField("_motionCards", fields).SetValue(launcher, nextRuntime.MotionCards);
                 type.GetField("_session", fields).SetValue(launcher, nextSession);
+                type.GetField("_publishedPreparationVersion", fields).SetValue(launcher, nextRuntime.PreparationConfigurationVersion);
                 type.GetField("_monitor", fields).SetValue(launcher, new TaskMonitorView(nextSession));
                 navigation = null; flow.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 Require(navigation != null && navigation.StationName == null, "同名新会话接收了旧报警工位定位。");
@@ -85,7 +99,10 @@ namespace MotionControl.OperatorPages.Checks
                 await Until(() => nextAlarms.Alarms.Any());
                 Require(nextAlarms.Alarms.Single().SourceConditionKey != alarm.SourceConditionKey,
                     "另一运行会话复用了旧节点调用编号。");
+                type.GetField("_runtime", fields).SetValue(launcher, runtime);
+                type.GetField("_motionCards", fields).SetValue(launcher, runtime.MotionCards);
                 type.GetField("_session", fields).SetValue(launcher, session);
+                type.GetField("_publishedPreparationVersion", fields).SetValue(launcher, runtime.PreparationConfigurationVersion);
                 type.GetField("_monitor", fields).SetValue(launcher, new TaskMonitorView(session));
                 string otherCondition = "task-node:" + Guid.NewGuid().ToString("N");
                 alarms.ReportConditionGroup(new[] { alarm.Definition }, alarm.SourceName, true, "另一个条件",
@@ -107,7 +124,7 @@ namespace MotionControl.OperatorPages.Checks
             finally
             {
                 await session.Machine.CloseAsync(); await nextSession.Machine.CloseAsync();
-                runtime.InvalidateConnectionSessionOnLoss(); host.Close();
+                runtime.InvalidateConnectionSessionOnLoss(); nextRuntime.InvalidateConnectionSessionOnLoss(); host.Close();
             }
             await PublishedStepNavigationAsync();
         }
@@ -220,13 +237,12 @@ namespace MotionControl.OperatorPages.Checks
         private sealed class NavigationSafety : IMachineSafetyStatus
         { public Task<bool> ReadEmergencyStopActiveAsync(CancellationToken token) => Task.FromResult(false); }
 
-        private static TaskMonitorSession CreateSession(MachineAlarmService alarms, Func<TaskResourceCatalog, ITaskDevice> deviceFactory = null)
+        private static TaskMonitorSession CreateSession(MachineAlarmService alarms, Func<TaskResourceCatalog, ITaskDevice> deviceFactory)
         {
             var catalog = new TaskResourceCatalog(new TaskAxisInfo[0], new[] { "ClampClosed" }, new string[0],
                 new Dictionary<string, DeviceVariableType>(), new TaskTeachPoint[0],
                 alarmDefinitions: new[] { new TaskAlarmInfo("WAIT_TIMEOUT", "夹具等待超时", MachineAlarmKind.StopMachine) });
-            ITaskDevice device = deviceFactory?.Invoke(catalog) ?? new InMemoryTaskDevice(catalog);
-            if (device is InMemoryTaskDevice memory) memory.SetInput("ClampClosed", false);
+            ITaskDevice device = deviceFactory(catalog);
             var definition = new TaskDefinition { TaskId = "Clamp", Name = "等待夹具", Revision = 1,
                 Root = new SequenceNode { Id = "root", Name = "等待", TimeoutMs = 2000,
                     Children = new List<TaskNode> { new WaitInputNode { Id = "wait-clamp", Name = "等待夹紧",

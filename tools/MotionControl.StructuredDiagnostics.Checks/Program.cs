@@ -17,7 +17,7 @@ namespace MotionControl.StructuredDiagnostics.Checks
                 { "标点对象与多项导航", () => Run(DiagnosticChecks.PunctuationAndMultipleWaits) },
                 { "采样质量与快照冻结", () => Run(DiagnosticChecks.QualityAndImmutableSnapshot) },
                 { "数值时限与失败原因", () => Run(DiagnosticChecks.NumericTimeoutAndReason) },
-                { "C# 可选工位契约", () => Run(DiagnosticChecks.OptionalCSharpStatus) },
+                { "任务工位来源与读取失败", () => Run(DiagnosticChecks.TaskStationSourceStatus) },
                 { "列表工位活动末端集合", () => Run(DiagnosticChecks.ParallelStationProjection) },
                 { "组合条件未读取项", () => Run(DiagnosticChecks.UnreadConditionReferences) },
                 { "真实执行器输入等待", RuntimeChecks.InputWait },

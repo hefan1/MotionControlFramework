@@ -9,8 +9,10 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
 using MotionControl.Framework.Runtime.Configuration;
+using MotionControl.Framework.Runtime.Identity;
 using MotionControl.Host.Wpf.Configuration;
 using MotionControl.EquipmentProjects;
+using Newtonsoft.Json;
 
 namespace MotionControl.ConfigurationChangeUi.Checks
 {
@@ -19,7 +21,7 @@ namespace MotionControl.ConfigurationChangeUi.Checks
     {
         /// <summary>创建与用户配置无关的单次隔离目录，分别验证三种导入结果。</summary>
         [STAThread]
-        private static void Main()
+        private static int Main()
         {
             SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
             string temp = Path.GetFullPath(Path.GetTempPath());
@@ -28,15 +30,29 @@ namespace MotionControl.ConfigurationChangeUi.Checks
             try
             {
                 var store = new MachineConfigurationStore(root);
+                Console.WriteLine("[历史检查] 导出当前 v2 工程包");
                 var source = Fixture(store, "Source", "IncomingAxis");
                 string package = Path.Combine(root, "import.mcpkg.json");
                 source.Export(package);
-                Scenario(store, package, "Success");
-                Scenario(store, package, "Denied");
-                Scenario(store, package, "AuditFailed");
-                Scenario(store, package, "Restored");
+                var identity = new LocalIdentityService(Path.Combine(root, "test-identity"));
+                identity.Setup("test-admin", "test-password", "test-recovery");
+                identity.Login("test-admin", "test-password");
+                foreach (string scenario in new[] { "Success", "Denied", "AuditFailed", "Restored" })
+                {
+                    Console.WriteLine("[历史检查] " + scenario);
+                    Scenario(store, package, scenario, identity);
+                }
+                Console.WriteLine("[历史检查] 缓存页卸载与迟到查询");
                 CachedPageLifecycle(store);
                 Console.WriteLine("设备工程应用与历史查询五组独立检查通过。");
+                return 0;
+            }
+            catch (Exception error)
+            {
+                // 保留实际失败入口；WPF 装载故障可能使 Exception.ToString 的堆栈格式化再次失败。
+                for (Exception cause = error; cause != null; cause = cause.InnerException)
+                    Console.Error.WriteLine(cause.GetType().FullName + "：" + cause.Message);
+                return 1;
             }
             finally
             {
@@ -46,7 +62,7 @@ namespace MotionControl.ConfigurationChangeUi.Checks
             }
         }
 
-        /// <summary>建立最小的有效单机工程；仅允许测试定义和选定控制器配置。</summary>
+        /// <summary>建立当前 v2 工程身份和最小硬件配置，不登记旧工位执行入口。</summary>
         private static MachineProjectPackageService Fixture(MachineConfigurationStore store, string id, string axis)
         {
             store.SaveJson(id, "HardwareConfig/MotionCards.json", new { schemaVersion = 1, motionCardVendor = "正运动",
@@ -59,13 +75,17 @@ namespace MotionControl.ConfigurationChangeUi.Checks
             store.SaveJson(id, "HardwareConfig/IoMapping.json", new { schemaVersion = 1, digitalInputs = new[] {
                 new { controllerId = "Card", name = "急停", channel = 0, activeHigh = true } }, digitalOutputs = new object[0] });
             store.SaveJson(id, "HardwareConfig/SafetyInterlock.json", new { schemaVersion = 1, emergencyStopInputName = "急停" });
-            store.SaveJson(id, "Parameters/Equipment.json", new { schemaVersion = 1, definition = "Demo", executionOwner = "StationFlows" });
-            return new MachineProjectPackageService(store, id, new[] { "Demo" }, new[] { "ZMotion" }, null,
-                card => card.AxisCount == 8 && card.CardCount == 1 && card.Backend == "ZMotion" ? null : "卡型不匹配");
+            store.SaveJson(id, "Parameters/ControllerBackend.json", new { backend = "ZMotion" });
+            string root = Path.GetDirectoryName(store.GetMachineDirectory(id));
+            File.WriteAllText(Path.Combine(root, MachineProjectCreationService.ProjectFileName),
+                JsonConvert.SerializeObject(new { schemaVersion = 2, format = "MotionControlEquipmentProject", machineId = id,
+                    equipmentId = "HistoryDevice", name = "配置变更检查设备" }));
+            return new MachineProjectPackageService(store, id, new[] { "ZMotion" },
+                validateCard: card => card.AxisCount == 8 && card.CardCount == 1 && card.Backend == "ZMotion" ? null : "卡型不匹配");
         }
 
         /// <summary>进入确认后的同一页面入口，分别检查门禁拒绝、正常提交与审计失败。</summary>
-        private static void Scenario(MachineConfigurationStore store, string package, string id)
+        private static void Scenario(MachineConfigurationStore store, string package, string id, LocalIdentityService identity)
         {
             var target = Fixture(store, id, "OldAxis");
             var journal = new ConfigurationChangeJournal(store, id);
@@ -80,6 +100,7 @@ namespace MotionControl.ConfigurationChangeUi.Checks
                 return id == "Denied" ? "测试门禁拒绝" : null;
             },
                 () => { gateCalls++; return Task.FromResult<IDisposable>(null); }, () => restartCalls++, journal);
+            page.OperatorIdentity = identity;
             var tabs = (TabControl)page.FindName("DetailsTabs");
             var history = (TabItem)page.FindName("ChangeHistoryTab");
             tabs.SelectedItem = history;
@@ -99,11 +120,17 @@ namespace MotionControl.ConfigurationChangeUi.Checks
             }
             Run(page, "ApplyConfirmedAsync");
             string status = ((TextBlock)page.FindName("StatusText")).Text + ((TextBox)page.FindName("StatusDetailsText")).Text;
-            Check(gateCalls == 1 && restartCalls == 1 && !((Button)page.FindName("ApplyButton")).IsEnabled, "门禁或重启要求不一致。");
+            Check(gateCalls == 1 && restartCalls == 1, "门禁或重启要求不一致。状态=" + status);
             string axisText = File.ReadAllText(Path.Combine(machine, "HardwareConfig", "AxisParameters.json"));
             bool denied = id == "Denied";
             bool failed = denied || id == "Restored";
             Check(axisText.Contains(failed ? "OldAxis" : "IncomingAxis"), "实际配置结果与预期不符。");
+            // 当前页面保留可点击入口说明重启原因；再次提交必须拒绝且不能重复取得工程门或写文件。
+            ((Button)page.FindName("ApplyButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(gateCalls == 1 && restartCalls == 1
+                && File.ReadAllText(Path.Combine(machine, "HardwareConfig", "AxisParameters.json")) == axisText
+                && ((TextBlock)page.FindName("StatusText")).Text.Contains("重新打开"),
+                "重启前重复应用未明确拒绝，或再次取得工程门/改变配置。");
             tabs.SelectedItem = history;
             Run(page, "RefreshHistoryAsync");
             Check(gateCalls == 1 && restartCalls == 1 && !((Button)page.FindName("ExportHistoryButton")).IsEnabled, "只读历史查询产生副作用。");

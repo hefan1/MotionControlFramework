@@ -118,8 +118,7 @@ namespace MotionControl.TaskEditing.Checks
                 preparation["stations"][0]["name"] = "外部修改后的准备组";
                 File.WriteAllText(path, preparation.ToString());
                 Assert(test.Store.ComputeSignature(Workspace.Id) != signature, "准备文件变化没有改变任务来源指纹。");
-                typeof(TaskConfigurationView).GetMethod("RefreshPermission", BindingFlags.Instance | BindingFlags.NonPublic)
-                    .Invoke(page, new object[] { page, EventArgs.Empty });
+                MotionControl.TaskEngine.Wpf.Simulation.TaskSourceObservationWait.Refresh(page);
                 Assert(checkResults.GetValue(page) == null, "准备文件已变化却仍保留旧检查结果。");
                 Assert(!((Button)page.FindName("ApplyButton")).IsEnabled, "外部修改准备文件后旧草稿仍能应用。");
                 Assert(((TextBlock)page.FindName("StatusText")).Text.Contains("旧检查结论失效"), "没有解释准备变化使检查失效。");
