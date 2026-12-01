@@ -23,6 +23,21 @@ namespace MotionControl.OperatorPages.Checks
                     new DeviceVariableDefinition { Name = "Flag", DataType = "Boolean", InitialValue = "false", Description = "夹紧反馈", AllowOperatorWrite = true },
                     new DeviceVariableDefinition { Name = "Other", DataType = "Integer" } });
                 var view = new DeviceVariableView(store, new MachineConfigurationStore(root), "Machine01");
+                Require(!((Button)view.FindName("AddVariableButton")).IsEnabled,
+                    "未登录时仍允许维护变量定义。");
+                var identity = TestIdentity.Engineer();
+                view.OperatorIdentity = identity;
+                view.RefreshLocalizedText();
+                Require(((Button)view.FindName("AddVariableButton")).IsEnabled,
+                    "有配置权限的工程师无法维护变量定义。");
+                identity.Logout();
+                Require(!((Button)view.FindName("AddVariableButton")).IsEnabled
+                    && view.Variables.All(row => !row.CanWriteValue),
+                    "当前页面退出登录后仍保留变量维护或写入许可。");
+                identity.Login("test-engineer", "test-password");
+                Require(((Button)view.FindName("AddVariableButton")).IsEnabled
+                    && view.Variables.Single(row => row.Name == "Flag").CanWriteValue,
+                    "当前页面重新登录后没有刷新变量许可。");
                 // 离屏 DataContext 的继承和绑定会排队，先完成绑定再模拟真实网格选行。
                 var frame = new System.Windows.Threading.DispatcherFrame();
                 view.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle, new Action(() => frame.Continue = false));
@@ -50,6 +65,9 @@ namespace MotionControl.OperatorPages.Checks
                     && emptyText.Text == view.FindResource("变量筛选无匹配").ToString(), "筛选无匹配时未显示正确空态或表头仍可见。");
                 Require(!((Button)view.FindName("EditVariableButton")).IsEnabled && !((Button)view.FindName("DeleteVariableButton")).IsEnabled
                     && !((Button)view.FindName("WriteValueButton")).IsEnabled, "隐藏目标仍开放操作");
+                Require(((TextBlock)view.FindName("HiddenSelectionHint")).Visibility == Visibility.Visible
+                    && ((FrameworkElement)view.FindName("VariableDetailActions")).Visibility == Visibility.Collapsed,
+                    "隐藏目标没有保留说明，或仍显示编辑与删除入口。");
                 foreach (string handler in new[] { "WriteValueButton_Click", "EditVariableButton_Click", "DeleteVariableButton_Click" })
                     typeof(DeviceVariableView).GetMethod(handler, BindingFlags.Instance | BindingFlags.NonPublic).Invoke(view, new object[] { view, new RoutedEventArgs() });
                 Require(store.GetDefinitions().Count == 2 && !store.GetBoolean("Flag") && input.Text == "尚未提交", "隐藏目标事件执行了写入/编辑/删除");
@@ -91,6 +109,11 @@ namespace MotionControl.OperatorPages.Checks
                 ((Button)view.FindName("EditVariableButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 var editor = (DeviceVariableDefinitionEditor)view.FindName("NewDefinitionEditor");
                 Require(editor.Visibility == Visibility.Visible, "编辑定义没有进入右侧表单。");
+                Require(!view.ConfirmCanLeave(), "定义编辑时允许切换配置页签。");
+                var otherRow = view.Variables.Single(row => row.Name == "Other");
+                grid.SelectedItem = otherRow;
+                Require(ReferenceEquals(view.SelectedVariable, selected) && ReferenceEquals(grid.SelectedItem, selected),
+                    "定义编辑时切换了列表变量。");
                 var changedAgain = store.GetDefinitions().Select(item => item.Copy()).ToList();
                 changedAgain.Single(item => item.Name == "Flag").Description = "外部更新";
                 store.ReplaceDefinitions(changedAgain);

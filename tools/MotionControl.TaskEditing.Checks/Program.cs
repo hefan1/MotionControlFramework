@@ -31,6 +31,12 @@ namespace MotionControl.TaskEditing.Checks
                 Check("任务库筛选及编辑导航", V14TaskLibrarySearchChecks.Run, ref failures);
                 return failures == 0 ? 0 : 1;
             }
+            if (args.Length == 1 && args[0] == "--shared-resources")
+            {
+                int failures = 0;
+                Check("共享资源筛选、清场引用与草稿删除", SharedResourcePrototypeChecks.Run, ref failures);
+                return failures == 0 ? 0 : 1;
+            }
             if (args.Length == 1 && args[0] == "--station-prototype")
                 return StationPrototypeParity();
             if (args.Length == 1 && args[0] == "--station-automatic-ui")

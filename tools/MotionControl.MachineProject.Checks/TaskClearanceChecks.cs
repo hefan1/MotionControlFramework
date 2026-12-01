@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using MotionControl.EquipmentProjects;
 using MotionControl.EquipmentProjects.Preparation;
+using MotionControl.Framework.Contracts.Clearance;
 using MotionControl.Framework.Runtime.Configuration;
 using MotionControl.TaskEngine.Device;
 using Newtonsoft.Json.Linq;
@@ -50,8 +51,16 @@ namespace MotionControl.MachineProject.Checks
                 ]
               }]}".Replace('\'', '"'));
             Write(sourceMachine, path, valid.ToString());
-            Require(TaskControlledClearanceLoader.Load(store, "Source01").Single().Plan.Actions.Count == 2,
+            var loadedPlan = TaskControlledClearanceLoader.Load(store, "Source01").Single().Plan;
+            Require(loadedPlan.Actions.Count == 2,
                 "清料动作未按顺序装配。");
+            var resourceProjection = new ControlledClearancePlan(loadedPlan.Actions, new[] { "共享区" });
+            Require(resourceProjection.SharedResources.SequenceEqual(new[] { "共享区" }),
+                "清料共享资源投影必须只包含设备显式声明的共享区域。");
+            Require(resourceProjection.RequiredResources.Contains("共享区")
+                    && resourceProjection.RequiredResources.Contains("Axis:AxisA")
+                    && resourceProjection.RequiredResources.Contains("Output:夹具"),
+                "清料完整资源集合必须保留共享区域、动作轴和输出。");
             var missingInput = (JObject)valid.DeepClone();
             missingInput["profiles"][0]["actions"][0]["completionInputs"][0]["name"] = "未映射输入";
             Write(sourceMachine, path, missingInput.ToString());
