@@ -14,7 +14,9 @@
 | --- | --- | --- |
 | `GantryActionWpfNormal-20261202-05` | 完成 3 次模型确认的放料；顶栏停止确认双轴停稳、无待处理报警。 | 当时的 3000 ms 间隔仍在 `TransferArea` Scope 内，停止取消该 Scope，留下 5 个 `.guard`。Host PID 36380 退出，断卡前 `ShutdownOutputs` 为 Grip=false，控制器 PID 40684 经模型确认关闭。**这是停稳后的保留交接，不是干净资源关闭。** |
 | `GantryActionWpfFault-20261202-06` | 在启动前仅向软件控制器注入夹爪反馈卡滞。正式“当前报警”页显示 1 条 `TASK_DEVICE_ACTION_FAILED`，含工位“双轴龙门上下料”、任务 `GantryCycle`、步骤 `C#夹爪夹紧并确认 (step-3)`、动作 `gantry.closeGrip`、原始原因“夹爪夹紧超时，保持输出并等待现场核查”。 | 常规“终止任务并关闭会话”因资源 Blocked 拒绝后，同会话仍能打开只读资源核查；X=0、Z=10 且均停稳，Grip 输出有效，GripClosed/GripReleased 均无效，解除隔离按钮禁用。顶栏停止再次确认轴停稳。Host PID 51196 关窗退出并留 `ShutdownOutputs` Grip=true；模型拒绝把有效输出当安全关闭。随后独立恢复工具先保存 DO/DI/轴/5 个 guard，再解除卡滞、令 DO4=false，确认 DI4=false/DI5=true 后关闭控制器 PID 29916。原资源与报警证据未删除，**这不是产品清料或产品资源恢复验收**。 |
-| `GantryActionWpfClean-20261202-07` | 修订样例后，正式 Host 运行并由模型确认 9 次完整放料。顶栏停止时工位停在 Scope 外的“等待下一周期间隔”，无待处理报警；在运行工作台诊断中执行“终止任务并关闭会话”，UI 显示“任务已停止，会话已关闭，设备控制权已归还”。 | 当前会话的 `.guard` 文件由 5 降为 0。正式 Host PID 40008 关窗退出，断卡前快照 Grip=false；软件模型 `settled=true`、控制器 PID 39952 退出。重开同工程的 Host PID 41848 可连接同一控制器且无资源 guard，但仍弹“设备恢复状态”，`AutomaticRun.pending` / `AlarmContinuity.pending` 保留。重开窗口也已退出。**任务资源清洁关闭通过；重新启动自动生产未验收。** |
+| `GantryActionWpfClean-20261202-07` | 修订样例后，正式 Host 运行并由模型确认 9 次完整放料。顶栏停止时工位停在 Scope 外的“等待下一周期间隔”，无待处理报警；在运行工作台诊断中执行“终止任务并关闭会话”，UI 显示“任务已停止，会话已关闭，设备控制权已归还”。 | 当前会话的 `.guard` 文件由 5 降为 0。正式 Host PID 40008 关窗退出，断卡前快照 Grip=false；软件模型 `settled=true`、控制器 PID 39952 退出。重开同工程的 Host PID 41848 可连接同一控制器且无资源 guard，但仍弹“设备恢复状态”；原 `AutomaticRun.pending` 未退役。重开窗口也已退出。**任务资源清洁关闭通过；重新启动自动生产未验收。** |
+
+恢复模块核对时间线表明，`AlarmContinuity.pending` 的修改发生在同工程重开之后：新 Host 将原 `.clean` 标记转为本会话 `.pending`。不能把它归为首次正常关窗后遗留的文件。
 
 `GantryActionWpfNormal-20261202-02` 在占用区域内等待来料时超时；`-03` 和 `-04` 两轮在夹取进行中由测试脚本过早撤去来料，造成夹持物料反馈超时。三轮均保留为失败证据，不计入正常退出。之后正常短测始终保持 DI1 有效，避免改变在途物料。
 
