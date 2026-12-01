@@ -66,12 +66,15 @@ namespace MotionControl.TaskEditing.Checks
                 TaskWorkspaceDocument saved = test.Store.Load(machineId);
                 Assert(saved.Machine.Stations.Count == 1 && !saved.Machine.Stations[0].Enabled,
                     "新增草稿工位没有保存，或被默认启用。");
-                Assert(saved.Machine.Stations[0].Mode == StationTaskMode.OnRequest
+                Assert(saved.Machine.Stations[0].Mode == StationTaskMode.Once
                     && string.IsNullOrEmpty(saved.Machine.Stations[0].RequestVariable)
-                    && string.IsNullOrEmpty(saved.Machine.Stations[0].CompletedVariable), "新工位未保持待配置的请求触发草稿。");
-                Assert(saved.Machine.Stations[0].CycleIntervalMs == 1000, "新工位的默认间隔未与浏览器原型一致。");
+                    && string.IsNullOrEmpty(saved.Machine.Stations[0].CompletedVariable), "新工位未保持待配置的单次执行草稿。");
+                Assert(saved.Machine.Stations[0].CycleIntervalMs == 20, "新工位的默认间隔未与浏览器原型一致。");
                 Assert(test.Store.Check(saved).Any(issue => issue.Severity == TaskIssueSeverity.Error), "空任务与未绑定工位被错误判为可运行。");
                 Throws(() => { string warning; test.Store.Apply(saved, out warning); });
+                // 后续检查请求/完成变量编辑，明确从原型默认的单次执行切换到请求触发。
+                var modeField = typeof(TaskConfigurationView).GetField("_mode", BindingFlags.NonPublic | BindingFlags.Instance);
+                ((ComboBox)modeField.GetValue(page)).SelectedValue = StationTaskMode.OnRequest;
                 var requestField = typeof(TaskConfigurationView).GetField("_request", BindingFlags.NonPublic | BindingFlags.Instance);
                 var completeField = typeof(TaskConfigurationView).GetField("_complete", BindingFlags.NonPublic | BindingFlags.Instance);
                 var request = (ComboBox)requestField.GetValue(page);

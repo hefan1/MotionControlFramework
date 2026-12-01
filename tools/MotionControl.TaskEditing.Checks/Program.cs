@@ -31,6 +31,10 @@ namespace MotionControl.TaskEditing.Checks
                 Check("任务库筛选及编辑导航", V14TaskLibrarySearchChecks.Run, ref failures);
                 return failures == 0 ? 0 : 1;
             }
+            if (args.Length == 1 && args[0] == "--station-prototype")
+                return StationPrototypeParity();
+            if (args.Length == 1 && args[0] == "--station-automatic-ui")
+                return StationAutomaticUi();
             if (args.Length == 1 && args[0] == "--device-action-editor")
             {
                 int failures = 0;
@@ -44,7 +48,7 @@ namespace MotionControl.TaskEditing.Checks
             Check("意外退出标记阻止加载并恢复", InterruptedApplyRecovery, ref failed);
             Check("路径、未知字段和缺失版本拒绝", InvalidDraft, ref failed);
             Check("分类表单、复制ID和保存交互", EditingControls, ref failed);
-            Check("空设备新增请求工位及任务草稿与运行隔离", EmptyWorkspaceEditing, ref failed);
+            Check("空设备新增单次工位及任务草稿与运行隔离", EmptyWorkspaceEditing, ref failed);
             Check("关闭时分别保护准备配置与任务草稿", PreparationCloseProtection, ref failed);
             Check("原型步骤目录与结构导航交互", PrototypeTaskEditorInteractions, ref failed);
             Check("中英文及两种尺寸离屏布局", Layouts, ref failed);
@@ -72,7 +76,18 @@ namespace MotionControl.TaskEditing.Checks
             Check("V1.8 工作区定义与后端能力准入分开", V18WorkspaceCapabilityPreflight, ref failed);
             Check("V1.8 异常恢复标记路径阻断装载与应用", V18TaskPendingMarkerDirectory, ref failed);
             Check("具名动作编辑与保存", DeviceActionEditor, ref failed);
-            Console.WriteLine("任务编辑内部检查：35 组，失败 " + failed + "。未连接控制器；不代表实际屏幕验证。");
+            Check("工位原型新增默认值", NewStationUsesPrototypeDefaults, ref failed);
+            Check("工位筛选保留右侧编辑", StationFilterKeepsRightEditor, ref failed);
+            Check("工位增删按钮权限", StationMutationButtonsRequirePermission, ref failed);
+            Check("工位新增入口权限", AddStationHandlerRequiresPermission, ref failed);
+            Check("追加自动任务引用", AdditionalAutomaticTaskIsReferenced, ref failed);
+            Check("追加自动任务草稿保存", AdditionalAutomaticTaskDraftRoundTrip, ref failed);
+            Check("追加任务移除回旧结构", RemovingLastAdditionalTaskRestoresLegacy, ref failed);
+            Check("多自动任务运行方式门禁", MultiTaskStationCannotSwitchToOnce, ref failed);
+            Check("自动任务候选字段与权限", CandidateFieldsAndPermission, ref failed);
+            Check("工位操作候选排除自动任务", OperatorActionCandidatesExcludeAutomaticTasks, ref failed);
+            Check("工位操作即时拒绝自动任务", OperatorActionRejectsAutomaticTask, ref failed);
+            Console.WriteLine("任务编辑内部检查：46 组，失败 " + failed + "。未连接控制器；不代表实际屏幕验证。");
             return failed == 0 ? 0 : 1;
         }
         /// <summary>逐项执行并保留异常堆栈。</summary>

@@ -14,6 +14,7 @@ namespace MotionControl.TaskEngine.Checks
             if (args.Length == 1 && args[0] == "--record-checks") return ExecutionChecks.RunRecordCheck();
             if (args.Length == 1 && args[0] == "--production-demo") return MachineChecks.RunProductionDemo();
             if (args.Length == 1 && args[0] == "--machine-checks") return MachineChecks.RunAll() == 0 ? 0 : 1;
+            if (args.Length == 1 && args[0] == "--station-multi-request") return MachineChecks.RunMultiRequestChecks() == 0 ? 0 : 1;
             if (args.Length == 3 && args[0] == "--four-station-demo") return MachineChecks.RunFourStationDemo(args[1], args[2]);
             if (args.Length == 3 && args[0] == "--clip-welding-demo") return MachineChecks.RunClipWeldingDemo(args[1], args[2]);
             if (args.Length == 3 && args[0] == "--rotary-welding-demo") return MachineChecks.RunRotaryWeldingDemo(args[1], args[2]);

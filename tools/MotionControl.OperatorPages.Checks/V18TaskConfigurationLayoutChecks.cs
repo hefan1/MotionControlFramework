@@ -63,8 +63,11 @@ namespace MotionControl.OperatorPages.Checks
                 Require(stationSearch != null, "宽屏工位列表缺少搜索入口。");
                 int stationCount = stations.Items.Count;
                 stationSearch.Text = "不匹配的工位";
-                Require(stations.Items.Count == 1 && ReferenceEquals(selected, stations.SelectedItem) && !page.HasUnsavedChanges,
-                    "筛选应保留正在编辑的工位，也不能产生草稿修改。");
+                var editingStation = typeof(TaskConfigurationView).GetField("_station", BindingFlags.Instance | BindingFlags.NonPublic);
+                object selectedStation = editingStation.GetValue(page);
+                Require(stations.Items.Count == 0 && ReferenceEquals(selectedStation, editingStation.GetValue(page))
+                    && ContainsText(detail, "不在筛选结果中") && !page.HasUnsavedChanges,
+                    "筛选应隐藏列表行，在右侧保留所选工位并提示，也不能产生草稿修改。");
                 stationSearch.Clear();
                 Require(stations.Items.Count == stationCount && ReferenceEquals(selected, stations.SelectedItem),
                     "清除工位搜索未恢复完整列表及原选择。");
@@ -263,6 +266,14 @@ namespace MotionControl.OperatorPages.Checks
         {
             for (var current = child; current != null; current = LogicalTreeHelper.GetParent(current))
                 if (ReferenceEquals(current, ancestor)) return true;
+            return false;
+        }
+
+        private static bool ContainsText(DependencyObject root, string fragment)
+        {
+            if (root is TextBlock text && text.Text?.Contains(fragment) == true) return true;
+            foreach (object child in LogicalTreeHelper.GetChildren(root))
+                if (child is DependencyObject node && ContainsText(node, fragment)) return true;
             return false;
         }
 

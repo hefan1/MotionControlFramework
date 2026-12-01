@@ -51,12 +51,20 @@ namespace MotionControl.TaskMonitor.Checks
                 application.Shutdown();
                 return failures == 0 ? 0 : 1;
             }
+            if (args.Length == 1 && args[0] == "--station-multi-monitor")
+            {
+                var application = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+                Check("第二请求任务切换监控步骤树", MultiRequestTaskDisplay, ref failures);
+                application.Shutdown();
+                return failures == 0 ? 0 : 1;
+            }
             Check("示例任务与未知输入、整机暂停、恢复和关闭", () => ExampleLifecycle().GetAwaiter().GetResult(), ref failures);
             Check("重复子任务调用与未选择分支", () => TreeAssociations().GetAwaiter().GetResult(), ref failures);
             Check("同工位多条并行活动行及暂停覆盖", () => ParallelRows().GetAwaiter().GetResult(), ref failures);
             Check("正式装载缺少设备时禁止内存回退", RequireDeviceForFormalLoad, ref failures);
             Check("WPF 监控页面、关联详情与操作按钮生产流程", ConstructViews, ref failures);
-            Console.WriteLine("任务监控内部检查完成：5 组，失败 " + failures + "。不代表实际屏幕验证。");
+            Check("第二请求任务切换监控步骤树", MultiRequestTaskDisplay, ref failures);
+            Console.WriteLine("任务监控内部检查完成：6 组，失败 " + failures + "。不代表实际屏幕验证。");
             return failures == 0 ? 0 : 1;
         }
 

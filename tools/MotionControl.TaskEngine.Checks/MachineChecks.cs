@@ -55,6 +55,13 @@ namespace MotionControl.TaskEngine.Checks
                 { "日志写入失败和取消的结算窗口禁止复位", JournalFailureSettlementBlocksReset },
                 { "在途确认与输出异常隔离后才允许暂停", PauseWaitsForDeviceOperations },
                 { "请求提前撤销不重做动作", EarlyRequestWithdrawal },
+                { "多请求配置引用与信号校验", MultiRequestConfiguration },
+                { "同工位两请求分别执行与复归", MultiRequestDispatch },
+                { "多请求首次启动拒绝遗留高电平", MultiRequestRejectsStaleInitialRequest },
+                { "多请求暂停恢复保留绑定身份", MultiRequestResumeKeepsBinding },
+                { "多请求中途撤销禁止下一动作", MultiRequestWithdrawalStopsNextAction },
+                { "多请求运行期另一完成反馈独立复归", OtherCompletionClearsWhileTaskRuns },
+                { "多请求任务直接写完成反馈拒绝", MultiRequestCompletedWriteRejected },
                 { "整机所有权及终止关闭", OwnershipAndAbort }
             };
             int failures = 0;
