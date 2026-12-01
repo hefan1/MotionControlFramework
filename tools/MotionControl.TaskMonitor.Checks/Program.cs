@@ -242,14 +242,18 @@ namespace MotionControl.TaskMonitor.Checks
         private static async Task ParallelRows()
         {
             var task = Definition("Parallel", new ParallelGroupNode { Id = "both", Name = "并行", Branches = new List<TaskNode> {
-                Sequence("a", Delay("waitA", 600)), Sequence("b", Delay("waitB", 600)) } });
+                Sequence("a", Delay("waitA", 20000)), Sequence("b", Delay("waitB", 20000)) } });
             var run = new TaskExecutionEngine().Start(task, Device());
             try
             {
                 await Until(() => run.GetSnapshot().Nodes.Count(node => node.NodeId.StartsWith("wait") && node.State == TaskNodeState.Waiting) == 2);
                 run.Pause();
+                var paused = run.GetSnapshot();
+                Assert(paused.State == TaskRunState.Paused
+                    && paused.Nodes.Count(node => node.NodeId.StartsWith("wait") && node.State == TaskNodeState.Waiting) == 2,
+                    "源任务暂停前已失去并行活动分支，不能用于检查页面投影。");
                 var tree = TaskStepTree.Build(task.TaskId, new Dictionary<string, TaskDefinition> { { task.TaskId, task } });
-                TaskStepTree.Update(tree, run.GetSnapshot(), TaskMachineState.Paused, text => text);
+                TaskStepTree.Update(tree, paused, TaskMachineState.Paused, text => text);
                 Assert(TaskStepTree.Flatten(tree).Count(row => row.Node.Id.StartsWith("wait") && row.StateText == "Paused") == 2, "并行进度被折成一个当前步。");
             }
             finally { run.Cancel(); await run.Completion; }

@@ -23,8 +23,10 @@ namespace MotionControl.RotaryHostAcceptance
             {
                 if (args.Length == 2 && args[0] == "model-check") ModelCheck(args[1]);
                 else if (args.Length == 2 && args[0] == "guard-check") GuardCheck(args[1]);
+                else if (args.Length == 1 && args[0] == "guard-unknown-release") GuardUnknownReleaseInMemory();
                 else if (args.Length == 4 && args[0] == "create") CreateProject(args[1], int.Parse(args[2]), args[3]);
                 else if (args.Length >= 3 && args[0] == "exercise") ExerciseAsync(args[1], args[2], args.Length > 3 ? int.Parse(args[3]) : 50).GetAwaiter().GetResult();
+                else if (args.Length == 3 && args[0] == "exercise-handoff") ExerciseHandoffAsync(args[1], args[2]).GetAwaiter().GetResult();
                 else if (args.Length == 3 && args[0] == "serve") Serve(args[1], args[2]);
                 else if (args.Length == 3 && args[0] == "create-path") CreatePathProject(args[1], int.Parse(args[2]));
                 else if (args.Length == 2 && args[0] == "seed-path") SeedPathProduction(args[1]);

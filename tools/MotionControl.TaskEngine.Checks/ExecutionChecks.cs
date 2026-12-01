@@ -87,6 +87,12 @@ namespace MotionControl.TaskEngine.Checks
                 ,{ "暂停未停稳时取消保留待确认状态", CoordinatedCancelDuringPause }
                 ,{ "插补二次暂停作废续行核验", CoordinatedResumeInvalidated }
                 ,{ "快速暂停恢复不产生迟到暂停", PauseResumeNoLatePause }
+                ,{ "定位前输入未知或无效", CommandInputChangedBeforeMove }
+                ,{ "输出前输入未知", CommandInputChangedBeforeOutput }
+                ,{ "定位前轴位置改变", CommandAxisChangedBeforeMove }
+                ,{ "范围遗漏互锁轴资源", CommandInterlockScopeMissingAxis }
+                ,{ "整组排队后重新采样输入", CommandInterlockQueueRecheck }
+                ,{ "命令互锁定义与文件往返", CommandInterlockDefinitions }
             };
             int failures = 0;
             foreach (var check in checks)

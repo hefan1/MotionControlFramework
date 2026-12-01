@@ -68,6 +68,11 @@ namespace MotionControl.MachineDevice.Checks
                 Run("工位按钮真实任务准入与停止核查", OperatorActionUsesManualTaskGate, ref failures);
                 return failures == 0 ? 0 : 1;
             }
+            if (args.Length == 1 && args[0] == "--command-interlock-runtime")
+            {
+                Run("命令互锁故障同步整机报警并同会话续跑", () => CommandInterlockFaultUpdatesRuntimeAndResumesAsync().GetAwaiter().GetResult(), ref failures);
+                return failures == 0 ? 0 : 1;
+            }
             if (args.Length == 1 && args[0] == "--clearance-completion")
             {
                 Run("成功清料经资源、现场核查后结算", () => MachineClearanceLifecycleScenarioAsync("完成").GetAwaiter().GetResult(), ref failures);
@@ -117,6 +122,7 @@ namespace MotionControl.MachineDevice.Checks
             RunSafetyMonitorResetChecks(ref failures);
             Run("任务运行许可发布前停止不得启动工位", StopBeforeTaskStartPermit, ref failures);
             Run("任务持权后启动提示核对真实轴反馈", TaskStartReadinessUsesTaskOwner, ref failures);
+            Run("命令互锁故障同步整机报警并同会话续跑", () => CommandInterlockFaultUpdatesRuntimeAndResumesAsync().GetAwaiter().GetResult(), ref failures);
             Run("任务轴停止失败时整机保持报警和核查门禁", ProductionStopFailureIsNotConfirmed, ref failures);
             Run("停止失败隔离临时轴与父范围", EndFailureIsIsolated, ref failures);
             Run("收尾回调重复及迟到不会停止新动作", LateStopDoesNotTouchNextMove, ref failures);

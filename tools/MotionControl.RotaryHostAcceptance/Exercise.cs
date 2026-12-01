@@ -47,6 +47,7 @@ namespace MotionControl.RotaryHostAcceptance
                     var runtime = new MachineRuntime(cards, alarms, new LogicalIoEmergencyStopStatus(card, "急停状态DI"), controlInputIo: card);
                     TaskMachineController machine = null;
                     TaskMachineOperations operations = null;
+                    DeviceVariableStore variables = null;
                     try
                     {
                         await runtime.ConnectAsync(CancellationToken.None);
@@ -55,7 +56,7 @@ namespace MotionControl.RotaryHostAcceptance
                         var catalog = new TaskResourceCatalogLoader(store).Load(MachineId, active.Machine.NamedResources);
                         var variableConfig = store.LoadJson<DeviceVariableConfigurationDocument>(MachineId, "Parameters/DeviceVariables.json");
                         variableConfig.Validate();
-                        var variables = new DeviceVariableStore(variableConfig.Variables);
+                        variables = new DeviceVariableStore(variableConfig.Variables);
                         var journal = new TaskResourceJournal(store.GetMachineDirectory(MachineId), MachineId);
                         var device = new MachineTaskDevice(catalog, cards, card, variables, runtime, runtime.ConnectionSessionId.Value, journal);
                         var tasks = active.Tasks.Select(task => task.Definition).ToArray();
@@ -92,8 +93,23 @@ namespace MotionControl.RotaryHostAcceptance
                             long count = snapshot.Stations.Single(s => s.StationId == "RotaryMotionInspect").CompletedCycles;
                             if (count != logged && (count % 5 == 0 || cycles < 5)) { Console.WriteLine("完成周期：" + count); logged = count; }
                             bool Occupied(string name) => string.Equals(variables.GetSnapshot().Single(v => v.Name == name).CurrentValue, "true", StringComparison.OrdinalIgnoreCase);
-                            if (!backlog && Occupied("RotaryMotion.WeldOccupied") && Occupied("RotaryMotion.PressOccupied") && Occupied("RotaryMotion.BufferOccupied"))
-                            { backlog = true; SetInput(port, 66, true); Console.WriteLine("PASS: 出口堵塞时三处保留占料，解除后逐级恢复。"); }
+                            // 压合位载具交接到缓存后，任务会先清除 PressOccupied；此时缓存被检测工位持有，
+                            // 焊接夹位仍保留下一件产品。以这条真实背压链验收，不能等待三个互斥占料标记同时为真。
+                            if (!backlog && Occupied("RotaryMotion.WeldOccupied") && Occupied("RotaryMotion.BufferOccupied")
+                                && snapshot.Resources.Any(resource => resource.TaskId == "RotaryMotionInspect"
+                                    && resource.State.ToString() == "Held" && resource.Resources.Contains("Zone:Buffer")))
+                            {
+                                await Task.Delay(500);
+                                Require(Occupied("RotaryMotion.WeldOccupied") && Occupied("RotaryMotion.BufferOccupied")
+                                    && machine.GetSnapshot().State != TaskMachineState.Faulted,
+                                    "出口堵塞期间上游未能保留载具或工位已故障。");
+                                File.WriteAllText(Path.Combine(root, "BackpressureResult.json"), new JObject {
+                                    ["weldOccupied"] = true, ["bufferOccupied"] = true,
+                                    ["inspectionHeldBuffer"] = true, ["heldForMs"] = 500,
+                                    ["plant"] = Raw(port, new JObject { ["command"] = "readRotaryProductionPlant" }) }.ToString());
+                                backlog = true; SetInput(port, 66, true);
+                                Console.WriteLine("PASS: 出口堵塞时缓存和焊接夹位保料，解除后逐级恢复。");
+                            }
                             if (!pause && count >= 2)
                             {
                                 await Bounded(operations.PauseAsync(), 20000);
@@ -112,7 +128,25 @@ namespace MotionControl.RotaryHostAcceptance
                         await Bounded(operations.PauseAsync(), 20000);
                         await runtime.BeginShutdownAsync(CancellationToken.None);
                         await Bounded(operations.AbortAsync(), 20000);
-                        await Bounded(machine.CloseForShutdownAsync(), 20000); machine = null;
+                        var resourcesBeforeClose = machine.GetSnapshot().Resources;
+                        bool hasBlockedResources = resourcesBeforeClose.Any(resource => resource.State == TaskResourceState.Blocked);
+                        string closeMode = hasBlockedResources
+                            ? "blocked-handoff" : "clear-session";
+                        await Bounded(CloseStoppedMachineAsync(machine), 20000);
+                        string closedState = machine.GetSnapshot().State.ToString();
+                        machine = null;
+                        // 常规关闭必须清掉当前记录；隔离交接必须留下供下次启动核查的记录。
+                        string retainedGuards = TaskResourceJournal.Inspect(store.GetMachineDirectory(MachineId), MachineId);
+                        File.WriteAllText(Path.Combine(root, "JournalCloseResult.json"), new JObject {
+                            ["closeMode"] = closeMode,
+                            ["resourceCountBeforeClose"] = resourcesBeforeClose.Count,
+                            ["blockedResourceCountBeforeClose"] = resourcesBeforeClose.Count(resource => resource.State == TaskResourceState.Blocked),
+                            ["acceptanceExe"] = System.Reflection.Assembly.GetExecutingAssembly().Location,
+                            ["taskEngineDll"] = typeof(TaskMachineController).Assembly.Location,
+                            ["machineDeviceDll"] = typeof(MachineTaskDevice).Assembly.Location,
+                            ["machineStateAfterClose"] = closedState,
+                            ["retainedGuardSummary"] = retainedGuards == null ? JValue.CreateNull() : new JValue(retainedGuards) }.ToString());
+                        Require(hasBlockedResources == (retainedGuards != null), "关闭后的资源记录与实际隔离方式不一致。");
                         // 对每根轴分别提交正式停止 API，并读取停止反馈；运行中的受控停止另由暂停和报警用例覆盖。
                         foreach (IAxis axis in card.Axes)
                         {
@@ -129,7 +163,13 @@ namespace MotionControl.RotaryHostAcceptance
                         await runtime.DisconnectAsync(CancellationToken.None); settled = true;
                         Console.WriteLine("PASS: 十三轴、双夹位、焊压并行、OK/NG、停止；实际控制器 API。");
                     }
-                    catch (Exception error) { Console.Error.WriteLine("验收主错误：" + error); throw; }
+                    catch (Exception error)
+                    {
+                        try { SaveExerciseFailure(root, port, error, machine, variables); }
+                        catch (Exception saveError) { Console.Error.WriteLine("失败现场快照保存失败：" + saveError); }
+                        Console.Error.WriteLine("验收主错误：" + error);
+                        throw;
+                    }
                     finally
                     {
                         try
@@ -138,7 +178,7 @@ namespace MotionControl.RotaryHostAcceptance
                             {
                                 await runtime.BeginShutdownAsync(CancellationToken.None);
                                 if (operations != null) await operations.AbortAsync(); else await machine.AbortAsync();
-                                await machine.CloseForShutdownAsync();
+                                await CloseStoppedMachineAsync(machine);
                             }
                             if (card.IsConnected) await runtime.DisconnectAsync(CancellationToken.None);
                         }
@@ -165,6 +205,40 @@ namespace MotionControl.RotaryHostAcceptance
                     }
                 }
             }
+        }
+
+        /// <summary>先保存失败时的设备模型与工位位置，再执行受控收尾；不把快照视为安全证明。</summary>
+        private static void SaveExerciseFailure(string root, int port, Exception error,
+            TaskMachineController machine, DeviceVariableStore variables)
+        {
+            var evidence = new JObject { ["capturedAtUtc"] = DateTime.UtcNow, ["error"] = error.ToString() };
+            if (machine != null)
+            {
+                TaskMachineSnapshot snapshot = machine.GetSnapshot();
+                evidence["machineState"] = snapshot.State.ToString();
+                evidence["stations"] = new JArray(snapshot.Stations.Select(station => new JObject {
+                    ["stationId"] = station.StationId, ["state"] = station.State.ToString(),
+                    ["completedCycles"] = station.CompletedCycles, ["detail"] = station.Detail }));
+                evidence["faults"] = new JArray(snapshot.Faults.Select(fault => new JObject {
+                    ["source"] = fault.Source, ["message"] = fault.Message }));
+                evidence["resources"] = new JArray(snapshot.Resources.Select(resource => new JObject {
+                    ["taskId"] = resource.TaskId, ["nodeName"] = resource.NodeName,
+                    ["state"] = resource.State.ToString(), ["detail"] = resource.Detail,
+                    ["names"] = new JArray(resource.Resources) }));
+            }
+            if (variables != null)
+                evidence["variables"] = new JArray(variables.GetSnapshot().Select(value => new JObject {
+                    ["name"] = value.Name, ["value"] = value.CurrentValue, ["hasValue"] = value.HasValue }));
+            try { evidence["plant"] = Raw(port, new JObject { ["command"] = "readRotaryProductionPlant" }); }
+            catch (Exception readError) { evidence["plantReadError"] = readError.ToString(); }
+            File.WriteAllText(Path.Combine(root, "FailureSnapshot.json"), evidence.ToString());
+        }
+
+        /// <summary>无待确认资源走常规关闭并核对清理；确有隔离资源才走保留记录的退出交接。</summary>
+        private static Task CloseStoppedMachineAsync(TaskMachineController machine)
+        {
+            bool blocked = machine.GetSnapshot().Resources.Any(resource => resource.State == TaskResourceState.Blocked);
+            return blocked ? machine.CloseForShutdownAsync() : machine.CloseAsync();
         }
 
         private static async Task Bounded(Task action, int milliseconds)

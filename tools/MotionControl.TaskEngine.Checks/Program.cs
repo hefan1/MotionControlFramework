@@ -17,6 +17,8 @@ namespace MotionControl.TaskEngine.Checks
             if (args.Length == 1 && args[0] == "--station-multi-request") return MachineChecks.RunMultiRequestChecks() == 0 ? 0 : 1;
             if (args.Length == 1 && args[0] == "--station-single-request") return MachineChecks.RunSingleRequestChecks() == 0 ? 0 : 1;
             if (args.Length == 1 && args[0] == "--handshake-contract") return MachineChecks.RunHandshakeContractChecks();
+            if (args.Length == 1 && args[0] == "--command-interlock-checks")
+                return ExecutionChecks.RunCommandInterlockChecks() + MachineChecks.RunCommandInterlockChecks() == 0 ? 0 : 1;
             if (args.Length == 3 && args[0] == "--four-station-demo") return MachineChecks.RunFourStationDemo(args[1], args[2]);
             if (args.Length == 3 && args[0] == "--clip-welding-demo") return MachineChecks.RunClipWeldingDemo(args[1], args[2]);
             if (args.Length == 3 && args[0] == "--rotary-welding-demo") return MachineChecks.RunRotaryWeldingDemo(args[1], args[2]);

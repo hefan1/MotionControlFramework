@@ -3,7 +3,9 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using MotionControl.Framework.Contracts.Alarms;
+using MotionControl.Framework.Contracts.Flow;
 using MotionControl.Framework.Runtime.Alarms;
+using MotionControl.Framework.Runtime.Machine;
 using MotionControl.Host.Wpf.Operation;
 
 namespace MotionControl.OperatorPages.Checks
@@ -88,6 +90,44 @@ namespace MotionControl.OperatorPages.Checks
             Require(after.Text.Contains("收到条件恢复上报") && after.Text.Contains("更换料框。"), "非停机状态或报警库指导被隐藏。");
             view.SetLanguage("en-US");
             Require(after.Text.Contains("recovery is reported") && after.Text.Contains("更换料框。"), "切换语言后状态或报警库指导丢失。");
+            CheckTaskFaultWithoutAlarmRecord();
+        }
+
+        /// <summary>任务故障不能因报警服务零条记录被显示为设备无报警。</summary>
+        private static void CheckTaskFaultWithoutAlarmRecord()
+        {
+            var snapshot = new OperationSnapshot { IsPreview = true, HasRuntime = true,
+                State = MachineRunState.Alarmed, ControlOwner = MachineControlOwner.TaskEngine };
+            snapshot.Stations.Add(new StationOverviewData { Id = "Transfer", Name = "交接工位",
+                IndependentState = StationOperationState.WaitingReset });
+            var view = new CurrentAlarmsView();
+            view.SetPreview(snapshot);
+            var empty = (TextBlock)view.FindName("EmptyText");
+            var count = (TextBlock)view.FindName("CountText");
+            var action = (Button)view.FindName("CheckStartConditionsButton");
+            Require(count.Text.Contains("0 条") && empty.Text.Contains("任务工位故障")
+                && empty.Text.Contains("报警服务") && action.Content.ToString().Contains("运行工作台"),
+                "任务故障与报警库零记录未分开说明。");
+            OperatorNavigationEventArgs destination = null;
+            view.NavigationRequested += (sender, args) => destination = args;
+            action.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Require(destination?.Page == "工位运行", "零记录任务故障未进入工位运行查看实际原因。");
+
+            snapshot.Stations[0].IndependentState = StationOperationState.Waiting;
+            view.RefreshDisplay();
+            Require(!empty.Text.Contains("任务工位故障") && empty.Text.Contains("设备处于报警状态")
+                && action.Content.ToString().Contains("启动条件"),
+                "没有工位故障证据时误称任务故障，或隐藏整机报警状态。");
+            snapshot.State = MachineRunState.Ready;
+            view.RefreshDisplay();
+            Require(empty.Text.Contains("报警服务当前无记录") && !empty.Text.Contains("任务工位故障"),
+                "就绪状态错误保留任务故障提示。");
+            snapshot.State = MachineRunState.Alarmed;
+            snapshot.Stations[0].IndependentState = StationOperationState.WaitingReset;
+            view.SetLanguage("en-US");
+            Require(empty.Text.Contains("Task station fault") && empty.Text.Contains("alarm service")
+                && action.Content.ToString().Contains("run workbench"),
+                "英文界面未区分任务故障与报警记录。");
         }
 
         /// <summary>断言报警详情满足现场提示要求。</summary>

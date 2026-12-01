@@ -41,7 +41,7 @@ namespace MotionControl.RotaryHostAcceptance
                     ["presentInputChannel"] = Inputs[position + "有料"], ["emptyInputChannel"] = Inputs[position + "无料"] });
                 Raw(port, new JObject { ["command"] = "setMaterialSensorState", ["name"] = position, ["state"] = "empty" });
             }
-            foreach (int input in new[] { 65, 66, 67, 82, 83, 84, 85, 86, 87, 88 })
+            foreach (int input in new[] { 65, 66, 67, 82, 83, 84, 85, 86, 87, 88, 89 })
                 SetInput(port, input, true);
             Raw(port, new JObject { ["command"] = "configureRotaryProductionPlant" });
         }

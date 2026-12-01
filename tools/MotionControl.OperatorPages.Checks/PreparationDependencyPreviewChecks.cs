@@ -202,15 +202,27 @@ namespace MotionControl.OperatorPages.Checks
             bool published = false;
             var taskPage = new EquipmentPreparationView(() =>
             {
-                taskRuntime.ConfigurePreparations(new[] { taskStep });
-                published = true;
+                if (!published)
+                {
+                    taskRuntime.ConfigurePreparations(new[] { taskStep });
+                    published = true;
+                }
                 return Task.CompletedTask;
             }, null, (observed, session) => published, (title, message, button) => Task.FromResult(true));
             taskPage.SetRuntime(taskRuntime);
             ((Button)taskPage.FindName("PrepareAllButton")).RaiseEvent(new System.Windows.RoutedEventArgs(Button.ClickEvent));
+            await WaitForPreparationPageIdleAsync(taskPage);
+            Require(published && taskStep.ActionCalls == 0
+                && ((TextBlock)taskPage.FindName("InitializationPreviewText")).Text.Contains("TaskStation动作")
+                && ((System.Windows.FrameworkElement)taskPage.FindName("InitializationPreviewPanel")).Visibility == System.Windows.Visibility.Visible,
+                "任务准备按需发布后应先展示完整动作，不能首击就执行。");
+            ((Button)taskPage.FindName("PrepareAllButton")).RaiseEvent(new System.Windows.RoutedEventArgs(Button.ClickEvent));
             for (int i = 0; i < 200 && (taskStep.ActionCalls < 2 || !taskRuntime.IsPrepared); i++) await Task.Delay(10);
             Require(published && taskStep.ActionCalls > 0 && taskRuntime.IsPrepared,
-                "任务准备未发布时无法按需装载并执行全部准备。");
+                "任务准备未发布时无法按需装载并执行全部准备。published=" + published
+                + "，ActionCalls=" + taskStep.ActionCalls + "，IsPrepared=" + taskRuntime.IsPrepared
+                + "，State=" + taskRuntime.State
+                + "，Error=" + ((TextBlock)taskPage.FindName("ErrorText")).Text);
 
             var activeRelease = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             var activeEntered = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -247,18 +259,22 @@ namespace MotionControl.OperatorPages.Checks
             var page = new EquipmentPreparationView(null, null, null, (title, message, button) =>
             { confirmations++; shown = message; return pending.Task; });
             page.SetRuntime(runtime);
-            await page.PreviewInitializationAsync();
-            Require(step.ActionCalls == 0 && ((TextBlock)page.FindName("InitializationPreviewText")).Text.Contains("实际设备准备动作"),
-                "动作预览不得调用准备，并应显示设备提供的动作。");
-            ((Button)page.FindName("PrepareAllButton")).RaiseEvent(new System.Windows.RoutedEventArgs(Button.ClickEvent));
+            var prepareButton = (Button)page.FindName("PrepareAllButton");
+            prepareButton.RaiseEvent(new System.Windows.RoutedEventArgs(Button.ClickEvent));
+            await WaitForPreparationPageIdleAsync(page);
+            Require(confirmations == 0 && step.ActionCalls == 0
+                && ((TextBlock)page.FindName("InitializationPreviewText")).Text.Contains("实际设备准备动作"),
+                "首次点击应在页内展示完整动作，不得确认或执行准备。");
+            prepareButton.RaiseEvent(new System.Windows.RoutedEventArgs(Button.ClickEvent));
             for (int i = 0; i < 200 && confirmations == 0; i++) await Task.Delay(10);
-            Require(confirmations == 1 && shown.Contains("实际设备准备动作") && step.ExecutionCalls == 0,
-                "确认前必须显示真实动作且不得执行。");
+            Require(confirmations == 1 && shown.Contains("1 个工位") && shown.Contains("1 项配置动作")
+                && !shown.Contains("实际设备准备动作") && step.ExecutionCalls == 0,
+                "确认框应显示简短范围摘要，完整动作仍留在页内，确认前不得执行。");
             pending.SetResult(false);
             await WaitForPreparationPageIdleAsync(page);
             Require(step.ExecutionCalls == 0 && !runtime.IsPreparing, "取消确认不得执行准备。");
             pending = new TaskCompletionSource<bool>();
-            ((Button)page.FindName("PrepareAllButton")).RaiseEvent(new System.Windows.RoutedEventArgs(Button.ClickEvent));
+            prepareButton.RaiseEvent(new System.Windows.RoutedEventArgs(Button.ClickEvent));
             for (int i = 0; i < 200 && confirmations < 2; i++) await Task.Delay(10);
             Require(confirmations == 2, "第二次请求未显示确认。");
             pending.SetResult(true);
@@ -268,7 +284,11 @@ namespace MotionControl.OperatorPages.Checks
             runtime.ConfigurePreparations(new[] { step });
             page.SetRuntime(runtime);
             pending = new TaskCompletionSource<bool>();
-            ((Button)page.FindName("PrepareAllButton")).RaiseEvent(new System.Windows.RoutedEventArgs(Button.ClickEvent));
+            prepareButton.RaiseEvent(new System.Windows.RoutedEventArgs(Button.ClickEvent));
+            await WaitForPreparationPageIdleAsync(page);
+            Require(confirmations == 2 && ((TextBlock)page.FindName("InitializationPreviewText")).Text.Contains("实际设备准备动作"),
+                "重读配置后应先展示当前动作，不得沿用旧确认。");
+            prepareButton.RaiseEvent(new System.Windows.RoutedEventArgs(Button.ClickEvent));
             for (int i = 0; i < 200 && confirmations < 3; i++) await Task.Delay(10);
             Require(confirmations == 3, "配置变化测试没有进入确认：" + ((TextBlock)page.FindName("ErrorText")).Text
                 + "；状态=" + runtime.State + "；准备中=" + runtime.IsPreparing + "；次数=" + confirmations);
@@ -279,7 +299,11 @@ namespace MotionControl.OperatorPages.Checks
             Require(step.ExecutionCalls == 1 && replacement.ExecutionCalls == 0 && !runtime.IsPreparing, "确认期间准备定义变化不得执行旧动作。");
             page.SetRuntime(runtime);
             pending = new TaskCompletionSource<bool>();
-            ((Button)page.FindName("PrepareAllButton")).RaiseEvent(new System.Windows.RoutedEventArgs(Button.ClickEvent));
+            prepareButton.RaiseEvent(new System.Windows.RoutedEventArgs(Button.ClickEvent));
+            await WaitForPreparationPageIdleAsync(page);
+            Require(confirmations == 3 && ((TextBlock)page.FindName("InitializationPreviewText")).Text.Contains("新定义动作"),
+                "替换准备定义后应先展示新动作，不得直接确认旧范围。");
+            prepareButton.RaiseEvent(new System.Windows.RoutedEventArgs(Button.ClickEvent));
             for (int i = 0; i < 200 && confirmations < 4; i++) await Task.Delay(10);
             Require(confirmations == 4, "停止测试没有进入确认。");
             await runtime.StopPreparationAsync(CancellationToken.None);
@@ -288,10 +312,19 @@ namespace MotionControl.OperatorPages.Checks
             Require(replacement.ExecutionCalls == 0 && !runtime.IsPreparing, "停止后不得执行先前确认。");
             runtime.ConfigurePanelMode("screen", "both");
             page.SetRuntime(runtime);
-            ((Button)page.FindName("PrepareAllButton")).RaiseEvent(new System.Windows.RoutedEventArgs(Button.ClickEvent));
+            prepareButton.RaiseEvent(new System.Windows.RoutedEventArgs(Button.ClickEvent));
+            await WaitForPreparationPageIdleAsync(page);
+            Require(confirmations == 4 && replacement.ExecutionCalls == 0
+                && ((TextBlock)page.FindName("InitializationPreviewText")).Text.Contains("新定义动作"),
+                "模式反馈未知时允许只读查看动作，但不得确认或执行。");
+            prepareButton.RaiseEvent(new System.Windows.RoutedEventArgs(Button.ClickEvent));
+            await WaitForPreparationPageIdleAsync(page);
             for (int i = 0; i < 200 && string.IsNullOrWhiteSpace(((TextBlock)page.FindName("ErrorText")).Text); i++) await Task.Delay(10);
             Require(confirmations == 4 && replacement.ExecutionCalls == 0
-                && ((TextBlock)page.FindName("ErrorText")).Text.Contains("模式"), "手自动反馈未知时不得确认或执行准备。");
+                && ((TextBlock)page.FindName("ErrorText")).Text.Contains("模式"),
+                "手自动反馈未知时不得确认或执行准备。确认次数=" + confirmations
+                + "，执行次数=" + replacement.ExecutionCalls
+                + "，错误=" + ((TextBlock)page.FindName("ErrorText")).Text);
         }
 
         private static async Task WaitForPreparationPageIdleAsync(EquipmentPreparationView page)

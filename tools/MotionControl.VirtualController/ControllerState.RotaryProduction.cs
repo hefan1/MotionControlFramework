@@ -150,10 +150,15 @@ namespace MotionControl.VirtualController
             if (_rotaryProduction == null || _outputs[channel] == value) return;
             if (!value)
             {
-                if ((channel == 41 && ProductionPresent("A夹位")) || (channel == 42 && ProductionPresent("B夹位")))
-                    ProductionRequire(_rotaryProduction.Transfer == "Shared" && _rotaryProduction.Source == (channel == 41 ? "A夹位" : "B夹位")
-                        && At(0, 1) && ActuatorClosed(51, 75)
-                        && ProductionPresent("下料位"), "带料夹位松开前未确认下料共同夹持。");
+                if (channel == 41 || channel == 42)
+                {
+                    string carrier = channel == 41 ? "A夹位" : "B夹位";
+                    ProductionRequire(MaterialKnown(_materialSensors[carrier]), carrier + "物料反馈未知或冲突，禁止松开。");
+                    if (ProductionPresent(carrier))
+                        ProductionRequire(_rotaryProduction.Transfer == "Shared" && _rotaryProduction.Source == carrier
+                            && At(0, 1) && ActuatorClosed(51, 75)
+                            && ProductionPresent("下料位"), "带料夹位松开前未确认下料共同夹持。");
+                }
                 if (channel == 40 && ProductionPresent("取料夹爪"))
                     ProductionRequire(At(6, 0) && At(7, 0) && At(1, 0) && At(3, 0) && ProductionEmpty("上料滑台"), "取料松开前上料滑台未就位或不空。");
                 if (channel == 51 && ProductionPresent("下料位"))
