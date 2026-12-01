@@ -41,6 +41,47 @@ namespace MotionControl.Host.Wpf
                 e.Cancel = true;
                 return;
             }
+            if (HasPendingRuntimeCleanup)
+            {
+                e.Cancel = true;
+                _shutdownDisconnectInProgress = true;
+                var window = _mainWindow;
+                var runtime = _machineRuntime;
+                var connection = _cardConnection;
+                var card = connection?.ConnectedMotionCard;
+                var logicalIo = connection?.ConnectedLogicalIo;
+                bool connected = connection != null && connection.IsConnected;
+                var tasks = _taskMonitorLauncher;
+                var recovery = _machineRecoveryCoordinator;
+                var continuity = _alarmContinuity;
+                bool preserveRecoveryFiles = _equipmentProjectRestartRequired;
+                try
+                {
+                    await FinishPendingRuntimeCleanupsAsync();
+                    // 原监控可能已经同步结束，仍须先退出本次 Closing，避免 WPF 拒绝重入 Close。
+                    await Task.Yield();
+                    if (_exitingApplication || !ReferenceEquals(window, _mainWindow) || !ReferenceEquals(runtime, _machineRuntime)
+                        || !ReferenceEquals(connection, _cardConnection) || !ReferenceEquals(tasks, _taskMonitorLauncher)
+                        || !ReferenceEquals(recovery, _machineRecoveryCoordinator) || !ReferenceEquals(continuity, _alarmContinuity)
+                        || preserveRecoveryFiles != _equipmentProjectRestartRequired
+                        || connected != (connection != null && connection.IsConnected)
+                        || !ReferenceEquals(card, connection?.ConnectedMotionCard) || !ReferenceEquals(logicalIo, connection?.ConnectedLogicalIo))
+                        throw new InvalidOperationException("原监控收尾期间设备上下文已变化，请核对当前设备后重试关闭。");
+                }
+                catch (Exception error)
+                {
+                    RecordRuntimeCleanupFailure(error);
+                    _taskEditsCloseConfirmed = false;
+                    CancelEquipmentProjectOpen();
+                    ReleaseShutdownProjectGate();
+                    MessageBox.Show("原设备监控收尾或当前连接来源未确认，软件暂不关闭。\n" + error.Message,
+                        "暂不能关闭软件", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
+                finally { _shutdownDisconnectInProgress = false; }
+                window?.Close();
+                return;
+            }
             MachineRunState? runtimeState = _machineRuntime == null
                 ? (MachineRunState?)null
                 : _machineRuntime.State;
@@ -218,6 +259,8 @@ namespace MotionControl.Host.Wpf
         /// <summary>应用退出时断开已连接的控制卡，并报告句柄释放失败。</summary>
         protected override void OnExit(ExitEventArgs e)
         {
+            // 在任何可泵送 UI 的退出步骤之前撤销装配资格，迟到连接不能重新发布运行时或页面。
+            _exitingApplication = true;
             try { DisposeCommunicationRuntime(); }
             catch (Exception error) { Trace.TraceError("关闭通讯运行时失败：" + error); }
             if (_softwareConnectionTimer != null)
@@ -230,16 +273,22 @@ namespace MotionControl.Host.Wpf
             if (_taskMonitorLauncher != null && _taskMonitorLauncher.HasUnsettledTaskSession)
                 Trace.TraceWarning("应用退出时任务会话尚未关闭，保留现有恢复记录以供下次核查。");
 
-            if (_machineRuntime != null)
+            MachineRuntime exitingRuntime = _machineRuntime;
+            var exitingHistory = _alarmHistoryJournal;
+            bool wasPending = IsPendingRuntimeCleanup(exitingRuntime);
+            FinishPendingRuntimeCleanupsAtExit();
+            if (exitingRuntime != null && !wasPending)
             {
                 try
                 {
-                    _machineRuntime.StopControlInputMonitoringAsync().GetAwaiter().GetResult();
+                    // 只登记原对象，再等待原始停止任务；不能创建依赖 UI 续体的异步包装任务。
+                    RememberPendingRuntimeCleanup(exitingRuntime, exitingHistory, _taskMonitorLauncher);
                 }
                 catch (Exception monitorError)
                 {
-                    Trace.TraceWarning("应用退出时停止现场按钮监控失败：" + monitorError.Message);
+                    RecordRuntimeCleanupFailure(monitorError);
                 }
+                FinishPendingRuntimeCleanupsAtExit();
             }
 
             if (_cardConnection != null && (_cardConnection.IsConnected || HasPendingMotionCardCleanup()))
@@ -258,7 +307,6 @@ namespace MotionControl.Host.Wpf
                 }
             }
 
-            _exitingApplication = true;
             DrainMachineStateLog(_machineRuntime);
             CloseAlarmHistory();
             FinishAlarmHistoryAtExit();
@@ -271,7 +319,7 @@ namespace MotionControl.Host.Wpf
                 && (_taskMonitorLauncher == null || (!_taskMonitorLauncher.HasUnsettledTaskSession && !_taskMonitorLauncher.IsCommandInProgress))
                 && _machineRuntime == null && (_cardConnection == null
                     || (!_cardConnection.IsConnected && _cardConnection.ConnectedMotionCard == null && !HasPendingMotionCardCleanup()));
-            _alarmContinuity?.CloseIfSettled(alarmHandoffComplete || defaultProjectNeverConnected);
+            _alarmContinuity?.CloseIfSettled(!HasPendingRuntimeCleanup && (alarmHandoffComplete || defaultProjectNeverConnected));
             ReleaseSingleInstanceMutex();
 
             base.OnExit(e);

@@ -25,7 +25,7 @@ namespace MotionControl.Host.Wpf
         /// <summary>合并同连接通知并拒绝过期排队通知，避免页面首次加载重建正在使用的运行时。</summary>
         private async Task SynchronizeCardConnectionAsync()
         {
-            if (_mainWindow == null || _cardConnection == null) return;
+            if (_mainWindow == null || _cardConnection == null || _exitingApplication) return;
             IMotionCardHostConnection connection = _cardConnection;
             bool connected = connection.IsConnected;
             IMotionCard card = connection.ConnectedMotionCard;
@@ -33,6 +33,13 @@ namespace MotionControl.Host.Wpf
             await _connectionSynchronizationGate.WaitAsync();
             try
             {
+                if (!IsCurrentConnectionNotification(connection, connected, card, logicalIo)) return;
+                try { await FinishPendingRuntimeCleanupsAsync(); }
+                catch (Exception error)
+                {
+                    RecordRuntimeCleanupFailure(error);
+                    return;
+                }
                 if (!IsCurrentConnectionNotification(connection, connected, card, logicalIo)) return;
                 if (HasSynchronizedRuntimeConnection(connection, card, logicalIo)) return;
                 await SynchronizeCardConnectionCoreAsync();
@@ -43,7 +50,7 @@ namespace MotionControl.Host.Wpf
         /// <summary>等待期间断开、重连或换连接对象后，旧通知不得清理或重建新的上下文。</summary>
         private bool IsCurrentConnectionNotification(IMotionCardHostConnection connection, bool connected, IMotionCard card, ILogicalIo logicalIo)
         {
-            return ReferenceEquals(connection, _cardConnection) && connection.IsConnected == connected
+            return !_exitingApplication && ReferenceEquals(connection, _cardConnection) && connection.IsConnected == connected
                 && ReferenceEquals(card, connection.ConnectedMotionCard) && ReferenceEquals(logicalIo, connection.ConnectedLogicalIo);
         }
 

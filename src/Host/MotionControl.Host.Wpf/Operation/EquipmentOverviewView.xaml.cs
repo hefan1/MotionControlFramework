@@ -30,6 +30,8 @@ namespace MotionControl.Host.Wpf.Operation
         private Func<IReadOnlyList<StationOverviewData>> _taskStationProvider;
         /// <summary>当前任务会话中需要现场核查的资源摘要；不得推断为夹具实际状态。</summary>
         private Func<string> _taskSafetySummaryProvider;
+        /// <summary>资源证据独立核对保留会话身份，准备换代不等于资源已解除。</summary>
+        private Func<MachineRuntime, Guid?, object> _taskSafetySessionIdentityProvider;
         /// <summary>当前控制卡连接状态。</summary>
         private bool _isCardConnected;
         /// <summary>Host 是否已提供连接结果；未提供时不臆断独立预览状态。</summary>
@@ -378,9 +380,28 @@ namespace MotionControl.Host.Wpf.Operation
         /// <summary>接入任务入口的只读工位来源；未读取任务时提供方返回空。</summary>
         public void SetTaskStationProvider(Func<IReadOnlyList<StationOverviewData>> provider)
         { _taskStationProvider = provider; RefreshDisplay(); }
-        /// <summary>接入任务资源的只读摘要；读取失败时页面明确提示未知。</summary>
+        /// <summary>兼容独立页面接入；未提供资源身份时沿用任务工位身份校验。</summary>
         public void SetTaskSafetySummaryProvider(Func<string> provider)
-        { _taskSafetySummaryProvider = provider; RefreshDisplay(); }
+        { SetTaskSafetySummaryProvider(provider, null); }
+        /// <summary>正式 Host 同时提供资源摘要与原连接的保留身份，避免混用工位发布的生命周期。</summary>
+        public void SetTaskSafetySummaryProvider(Func<string> provider,
+            Func<MachineRuntime, Guid?, object> sessionIdentityProvider)
+        {
+            _taskSafetySummaryProvider = provider;
+            _taskSafetySessionIdentityProvider = sessionIdentityProvider;
+            RefreshDisplay();
+        }
+
+        private object ReadTaskSafetySessionIdentity(Func<MachineRuntime, Guid?, object> provider,
+            MachineRuntime runtime, Guid? session)
+        {
+            try { return provider(runtime, session); }
+            catch (Exception error)
+            {
+                System.Diagnostics.Trace.TraceWarning("设备总览无法确认资源证据会话：" + error);
+                return null;
+            }
+        }
         /// <summary>同步控制卡连接诊断，供操作员在首页直接查看并跳转设置。</summary>
         public void SetConnectionStatus(bool isConnected, string statusMessage)
         {
@@ -432,6 +453,8 @@ namespace MotionControl.Host.Wpf.Operation
             bool taskIdentitySamplingChanged = false;
             bool taskIdentityAfterKnown = false;
             Exception taskIdentityReadError = null;
+            var safetyIdentityProvider = _taskSafetySessionIdentityProvider;
+            object safetyIdentityBeforeSample = null;
             if (!connectionLost && _preview == null && runtime != null)
             {
                 try
@@ -445,6 +468,8 @@ namespace MotionControl.Host.Wpf.Operation
                 }
                 catch (Exception error) { taskIdentityReadError = error; }
             }
+            if (!connectionLost && _preview == null && taskOwnerBeforeSample && safetyIdentityProvider != null)
+                safetyIdentityBeforeSample = ReadTaskSafetySessionIdentity(safetyIdentityProvider, runtime, session);
             OperationSnapshot snapshot = connectionLost ? null : ReadCurrentSnapshot(runtime);
             string safetySummary = null;
             bool? taskLoaded = null;
@@ -452,7 +477,12 @@ namespace MotionControl.Host.Wpf.Operation
             bool taskIdentityKnown = snapshot == null || snapshot.ControlOwner != MachineControlOwner.TaskEngine;
             if (!connectionLost)
             {
-                try { if (_preview == null && _taskSafetySummaryProvider != null) safetySummary = _taskSafetySummaryProvider(); }
+                try
+                {
+                    if (_preview == null && _taskSafetySummaryProvider != null
+                        && (safetyIdentityProvider == null || safetyIdentityBeforeSample != null))
+                        safetySummary = _taskSafetySummaryProvider();
+                }
                 catch (Exception error) { safetySummary = T("资源状态读取失败请核查") + "：" + error.Message; }
                 if (snapshot.ControlOwner == MachineControlOwner.TaskEngine && _isTaskSessionLoaded != null)
                 {
@@ -482,8 +512,18 @@ namespace MotionControl.Host.Wpf.Operation
                             snapshot.StationReadError = new InvalidOperationException(T("总览任务会话采样期间变化"));
                         else if (taskIdentityReadError != null)
                             snapshot.StationReadError = taskIdentityReadError;
-                        safetySummary = null;
+                        if (safetyIdentityProvider == null) safetySummary = null;
                     }
+                }
+                if (safetyIdentityProvider != null)
+                {
+                    object safetyIdentityAfterSample = safetyIdentityBeforeSample == null ? null
+                        : ReadTaskSafetySessionIdentity(safetyIdentityProvider, runtime, session);
+                    if (safetyIdentityBeforeSample == null
+                        || !ReferenceEquals(safetyIdentityBeforeSample, safetyIdentityAfterSample)
+                        || !ReferenceEquals(safetyIdentityProvider, _taskSafetySessionIdentityProvider)
+                        || snapshot.ControlOwner != MachineControlOwner.TaskEngine)
+                        safetySummary = null;
                 }
             }
             if (!ReferenceEquals(runtime, _runtime)) return;

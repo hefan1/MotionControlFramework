@@ -585,6 +585,14 @@ namespace MotionControl.TaskEngine.Wpf.Editing
         /// <summary>显示任务备份的实际路径，未保存标记仍保留。</summary>
         public void ShowBackupExported(string path)
         { StatusText.Text = T("任务配置备份已导出") + "\n" + path; }
+        /// <summary>外部来源变化只撤销检查呈现，保留任务名、步骤与尚未输入完整的数字。</summary>
+        public void InvalidateSourceCheck(string message)
+        {
+            IssuesGrid.ItemsSource = null;
+            IssuesGrid.Visibility = Visibility.Collapsed;
+            IssuesRow.Height = new GridLength(0);
+            StatusText.Text = message;
+        }
         /// <summary>读取最新设备资源目录检查当前任务，并说明结果不会保存草稿或更新设备级检查状态。</summary>
         private void Check_Click(object sender, RoutedEventArgs e)
         {

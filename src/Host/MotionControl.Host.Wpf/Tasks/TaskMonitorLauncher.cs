@@ -406,13 +406,15 @@ namespace MotionControl.Host.Wpf.Tasks
             button.Click += handler; panel.Children.Add(button); return button;
         }
 
-        /// <summary>提供连接后的设备实例；断开前必须先安全结束任务会话。</summary>
+        /// <summary>提供连接后的设备实例；等待旧任务收尾后重新核对代次，失效请求不得恢复上下文。</summary>
         internal async Task SetMachineContextAsync(MachineRuntime runtime, MotionCardGroup motionCards,
             ILogicalIo logicalIo, DeviceVariableStore variables, IReadOnlyList<IStationPreparation> preparations = null)
         {
-            _machineContextVersion++;
+            long requestedContext = ++_machineContextVersion;
             _taskOperations?.Invalidate();
             if (_session != null || _pendingTaskLoad != null) await CloseTaskSessionAsync().ConfigureAwait(true);
+            if (requestedContext != _machineContextVersion)
+                throw new InvalidOperationException("任务收尾期间设备上下文已变化，未发布旧连接结果。");
             _runtime = runtime; _motionCards = motionCards; _logicalIo = logicalIo; _variables = variables;
             _equipmentPreparations = preparations ?? new IStationPreparation[0];
             _controllerConnectionLost = runtime == null;
@@ -429,6 +431,12 @@ namespace MotionControl.Host.Wpf.Tasks
             UpdateRunStatus();
             UpdateCommandAvailability();
             RefreshPageText();
+        }
+
+        /// <summary>仅撤销仍绑定指定 Runtime 的任务入口，失败收尾不得影响后来安装的上下文。</summary>
+        internal void RevokeMachineContext(MachineRuntime runtime)
+        {
+            if (runtime != null && ReferenceEquals(_runtime, runtime)) MarkControllerConnectionLost();
         }
 
         /// <summary>页面进入可见区域后刷新已保存的任务资源目录。</summary>

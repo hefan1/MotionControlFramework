@@ -293,6 +293,12 @@ namespace MotionControl.TaskEngine.Editing
             return ComputeSignature(machineId, true);
         }
 
+        /// <summary>后台只读观察允许编辑器同时写入；结果只用于撤销旧显示，不能作为检查或应用许可。</summary>
+        public string ComputeObservationSignature(string machineId)
+        {
+            return ComputeSignature(machineId, true, true);
+        }
+
         /// <summary>在持有任务编辑锁时核对准备文件以外的来源，避免同步掩盖其他并发修改。</summary>
         internal string ComputeSignatureWithoutPreparation(string machineId)
         {
@@ -300,7 +306,7 @@ namespace MotionControl.TaskEngine.Editing
         }
 
         /// <summary>计算当前正式文件的内容签名，按调用需要决定是否包含准备文件。</summary>
-        private string ComputeSignature(string machineId, bool includePreparation)
+        private string ComputeSignature(string machineId, bool includePreparation, bool sharedObservation = false)
         {
             string root = _store.GetMachineDirectory(machineId);
             var paths = new List<string> { "Parameters/TaskMachine.json", TaskStationPreparationStore.RelativePath, "HardwareConfig/AxisParameters.json", "HardwareConfig/IoMapping.json",
@@ -316,7 +322,19 @@ namespace MotionControl.TaskEngine.Editing
                 {
                     writer.Write(path);
                     bool exists = File.Exists(Path.Combine(root, path)); writer.Write(exists);
-                    if (exists) { byte[] data = File.ReadAllBytes(Path.Combine(root, path)); writer.Write(data.Length); writer.Write(data); }
+                    if (exists)
+                    {
+                        byte[] data;
+                        if (sharedObservation)
+                        {
+                            using (var input = new FileStream(Path.Combine(root, path), FileMode.Open, FileAccess.Read,
+                                FileShare.ReadWrite | FileShare.Delete))
+                            using (var content = new MemoryStream())
+                            { input.CopyTo(content); data = content.ToArray(); }
+                        }
+                        else data = File.ReadAllBytes(Path.Combine(root, path));
+                        writer.Write(data.Length); writer.Write(data);
+                    }
                 }
                 writer.Flush();
                 return BitConverter.ToString(hash.ComputeHash(bytes.ToArray())).Replace("-", string.Empty);

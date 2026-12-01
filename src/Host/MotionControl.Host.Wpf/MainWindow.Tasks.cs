@@ -97,11 +97,12 @@ namespace MotionControl.Host.Wpf
         {
             _taskMonitorPage = page;
             var launcher = page as Tasks.TaskMonitorLauncher;
-            _equipmentOverviewPage.SetTaskSessionIdentityProvider(launcher == null ? null : (Func<object>) (() => launcher.CurrentTaskSession));
-            _equipmentOverviewPage.SetTaskSessionStateProvider(launcher == null ? (Func<bool>)null : () => launcher.HasTaskSession);
+            _equipmentOverviewPage.SetTaskSessionIdentityProvider(launcher == null ? null : (Func<object>) (() => launcher.CurrentPublishedTaskSession));
+            _equipmentOverviewPage.SetTaskSessionStateProvider(launcher == null ? (Func<bool>)null : () => launcher.CurrentPublishedTaskSession != null);
             _equipmentOverviewPage.SetTaskStationProvider(launcher == null ? null
                 : (Func<System.Collections.Generic.IReadOnlyList<Operation.StationOverviewData>>)launcher.ReadStationOverview);
-            _equipmentOverviewPage.SetTaskSafetySummaryProvider(launcher == null ? null : (Func<string>)launcher.ReadOverviewSafetySummary);
+            _equipmentOverviewPage.SetTaskSafetySummaryProvider(launcher == null ? null : (Func<string>)launcher.ReadOverviewSafetySummary,
+                launcher == null ? null : (Func<MachineRuntime, Guid?, object>)launcher.ReadOverviewSafetySessionIdentity);
             _currentAlarmsPage.SetTaskStationProvider(launcher == null ? null
                 : (Func<System.Collections.Generic.IReadOnlyList<Operation.StationOverviewData>>)launcher.ReadStationOverview);
             UpdatePageContent();

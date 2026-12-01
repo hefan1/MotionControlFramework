@@ -685,6 +685,10 @@ namespace MotionControl.Host.Wpf
                 return;
             }
 
+            IMotionCardHostConnection connection = _cardConnection;
+            bool connected = connection.IsConnected;
+            IMotionCard connectedCard = connection.ConnectedMotionCard;
+            ILogicalIo connectedLogicalIo = connection.ConnectedLogicalIo;
             if (_safetyInterlockPage != null)
             {
                 _safetyInterlockPage.RefreshDigitalInputNames();
@@ -699,65 +703,22 @@ namespace MotionControl.Host.Wpf
                     ? (_cardConnection.IsConnected ? ProjectText("控制器已连接", "Controller connected") : ProjectText("未连接", "Disconnected"))
                     : _axisMappingPage.CardConnectionStatusMessage,
                 softwareController);
-            if (!_cardConnection.IsConnected)
+            if (!connected || _machineRuntime != null)
             {
-                ClearSynchronizedRuntimeConnection();
-                _taskMonitorLauncher?.MarkControllerConnectionLost();
-                if (_taskMonitorLauncher != null)
-                {
-                    try
-                    {
-                        await _taskMonitorLauncher.SetMachineContextAsync(null, null, null, null);
-                    }
-                    catch (Exception taskSessionError)
-                    {
-                        Trace.TraceError("控制卡断开后关闭任务会话失败：" + taskSessionError);
-                    }
-                }
-
-                if (_machineRuntime != null)
-                {
-                    if (_machineRuntime.State != MachineRunState.Disconnected)
-                    {
-                        RetainUnconfirmedAlarms(_machineRuntime);
-                        _alarmContinuity?.MarkUnconfirmed("控制器未经过已确认的断开交接。 ");
-                    }
-                    _machineRuntime.StatusChanged -= MachineRuntime_RecoveryStatusChanged;
-                    try
-                    {
-                        await _machineRuntime.StopControlInputMonitoringAsync();
-                    }
-                    catch (Exception monitorError)
-                    {
-                        Trace.TraceWarning("控制卡断开后停止现场按钮监控失败：" + monitorError.Message);
-                    }
-                    DrainMachineStateLog(_machineRuntime);
-                }
-
-                _machineRuntime = null;
-                Volatile.Write(ref _currentAlarmService, null);
-                CloseAlarmHistory();
-                _machineSafetyStatus = null;
-                _manualMotionDebugPage = null;
-                _mainWindow.SetMachineRuntime(null);
-                _deviceVariablePage.SetMachineRuntime(null);
-                _mainWindow.SetManualMotionDebugPage(null);
-                RefreshAxisMonitorPage(null);
-                RefreshIoMonitorPage();
-                return;
+                if (!await RetireCurrentRuntimeConnectionAsync()) return;
+                if (!IsCurrentConnectionNotification(connection, connected, connectedCard, connectedLogicalIo)) return;
+                if (!connected) return;
             }
 
             MachineRuntime createdRuntime = null;
+            AlarmHistoryJournal createdHistory = null;
             try
             {
-                IMotionCardHostConnection connection = _cardConnection;
-                IMotionCard connectedCard = _cardConnection.ConnectedMotionCard;
                 if (connectedCard == null)
                 {
                     throw new InvalidOperationException("控制卡连接状态有效，但没有可供手动调试使用的卡对象。");
                 }
 
-                ILogicalIo connectedLogicalIo = _cardConnection.ConnectedLogicalIo;
                 if (connectedLogicalIo == null)
                 {
                     throw new InvalidOperationException("控制卡已连接，但没有可供设备运行时使用的逻辑 IO 服务。");
@@ -777,7 +738,8 @@ namespace MotionControl.Host.Wpf
                         + (string.IsNullOrWhiteSpace(_retainedAlarmDetails) ? string.Empty : " 旧报警线索：" + _retainedAlarmDetails));
                 }
                 CloseAlarmHistory();
-                _alarmHistoryJournal = new AlarmHistoryJournal(alarmService, _configurationStore, MachineId);
+                createdHistory = new AlarmHistoryJournal(alarmService, _configurationStore, MachineId);
+                _alarmHistoryJournal = createdHistory;
                 IReadOnlyList<IStationPreparation> preparations = new IStationPreparation[0];
                 IReadOnlyList<ControlledClearanceProfile> clearanceProfiles =
                     TaskControlledClearanceLoader.Load(_configurationStore, MachineId);
@@ -832,30 +794,23 @@ namespace MotionControl.Host.Wpf
             {
                 ClearSynchronizedRuntimeConnection();
                 _alarmContinuity?.MarkUnconfirmed("运行时初始化未完成：" + error.Message);
+                Exception reportedError = error;
                 if (createdRuntime != null)
                 {
                     try
                     {
-                        await createdRuntime.StopControlInputMonitoringAsync();
+                        await CleanupRuntimeConnectionAsync(createdRuntime, createdHistory, _taskMonitorLauncher);
                     }
                     catch (Exception monitorError)
                     {
-                        Trace.TraceWarning("运行时初始化失败后停止现场按钮监控失败：" + monitorError.Message);
+                        reportedError = new AggregateException("运行时初始化失败，且原现场按钮监控未确认收尾。", error, monitorError);
+                        RecordRuntimeCleanupFailure(reportedError);
                     }
                 }
-
-                _machineRuntime = null;
-                Volatile.Write(ref _currentAlarmService, null);
-                CloseAlarmHistory();
-                _machineSafetyStatus = null;
-                _manualMotionDebugPage = null;
-                _mainWindow.SetMachineRuntime(null);
-                _deviceVariablePage.SetMachineRuntime(null);
-                _mainWindow.SetManualMotionDebugPage(null);
-                RefreshAxisMonitorPage(null);
-                RefreshIoMonitorPage();
+                else CloseOwnedAlarmHistory(createdHistory);
+                ClearRuntimeConnectionPages(createdRuntime);
                 MessageBox.Show(
-                    "控制卡已连接，但创建运行时或调试页面失败：" + error.Message,
+                    "控制卡已连接，但创建运行时或调试页面失败：" + reportedError.Message,
                     "设备运行时",
                     MessageBoxButton.OK,
                     MessageBoxImage.Warning);
@@ -1217,9 +1172,15 @@ namespace MotionControl.Host.Wpf
         /// <summary>结束当前报警日志会话，后台收尾并保留未写入对象，不让磁盘等待阻断设备停机。</summary>
         private void CloseAlarmHistory()
         {
-            var history = _alarmHistoryJournal;
-            _alarmHistoryJournal = null;
-            if (history != null) _unfinishedAlarmHistories.Add(history);
+            CloseOwnedAlarmHistory(_alarmHistoryJournal);
+        }
+
+        /// <summary>只结束指定来源的历史；监控未确认结束时继续保留订阅，不能提前放入补写队列。</summary>
+        private void CloseOwnedAlarmHistory(AlarmHistoryJournal history)
+        {
+            if (IsPendingRuntimeHistory(history)) return;
+            if (ReferenceEquals(history, _alarmHistoryJournal)) _alarmHistoryJournal = null;
+            if (history != null && !_unfinishedAlarmHistories.Contains(history)) _unfinishedAlarmHistories.Add(history);
             if (_exitingApplication) return;
             foreach (var item in _unfinishedAlarmHistories.ToArray())
             {

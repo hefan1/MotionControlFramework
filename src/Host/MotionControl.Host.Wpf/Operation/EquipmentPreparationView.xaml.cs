@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -77,10 +78,15 @@ namespace MotionControl.Host.Wpf.Operation
         private bool _stopPreparationPending;
         /// <summary>换设备后旧停止请求不能更新新设备的页面状态。</summary>
         private int _stopPreparationGeneration;
-        /// <summary>保留最近一次页面命令错误，直至下一次操作。</summary>
+        /// <summary>保留当前来源的页面命令错误；换设备、连接或准备定义后撤下。</summary>
         private string _error;
         /// <summary>完整异常供维护人员展开查看，不占据操作员的主要状态区域。</summary>
         private string _diagnostic;
+        /// <summary>错误归属独立于准备行是否可信，普通反馈刷新不会撤下当前错误。</summary>
+        private MachineRuntime _errorRuntime;
+        private Guid? _errorSession;
+        private MachineControlOwner _errorOwner;
+        private long _errorPreparationVersion = -1;
         /// <summary>实际设备配置目录，恢复被拦截时仅供维护人员定位原始证据。</summary>
         private string _recoveryEvidenceDirectory;
         /// <summary>准备未完成或反馈未确认时的摘要标记配色。</summary>
@@ -140,8 +146,7 @@ namespace MotionControl.Host.Wpf.Operation
             _startBlockReason = null;
             _startReadinessChecking = false;
             _startReadinessKnown = false;
-            _error = null;
-            _diagnostic = null;
+            ClearPageCommandError();
             _stopPreparationGeneration++;
             _stopPreparationPending = false;
             _rows.Clear();
@@ -380,6 +385,9 @@ namespace MotionControl.Host.Wpf.Operation
                 : _runtime?.IsTaskEngineControlClaimed == true
                     ? T("回零前请确认相关轴已使能、工位与物料状态安全。如需使能，请先暂停并确认轴停稳，在生产流程停止并关闭任务，再到轴手动操作。")
                     : T("回零前请确认相关轴已使能、工位与物料状态安全；回零完成后再核对其他启动条件。");
+            if (_errorRuntime != null && !IsCommandContextCurrent(
+                _errorRuntime, _errorSession, _errorOwner, _errorPreparationVersion))
+                ClearPageCommandError();
             string failureReason = failed == null ? null : string.Join(" · ",
                 new[] { failed.StationName, failed.Action, failed.Detail }.Where(value => !string.IsNullOrWhiteSpace(value)));
             string errorText = recoveryBlocked ? _runtime.RecoveryBlockReason
@@ -699,8 +707,10 @@ namespace MotionControl.Host.Wpf.Operation
             var runtime = _runtime;
             if (runtime == null || _commandInProgress) return;
             Guid? session = runtime.ConnectionSessionId;
+            var owner = runtime.ControlOwner;
+            long preparationVersion = runtime.PreparationConfigurationVersion;
             _commandInProgress = true;
-            _error = null; _diagnostic = null;
+            ClearPageCommandError();
             Refresh();
             try
             {
@@ -714,8 +724,9 @@ namespace MotionControl.Host.Wpf.Operation
                     || _hasPublishedTaskSession?.Invoke(runtime, session) != true)
                     throw new InvalidOperationException(PageText("设备流程尚未在当前连接发布，请到运行工作台查看具体原因。",
                         "The equipment flow was not published for this connection. Review the operation workbench for details."));
+                preparationVersion = runtime.PreparationConfigurationVersion;
             }
-            catch (Exception error) { SetError(error); }
+            catch (Exception error) { SetCommandError(error, runtime, session, owner, preparationVersion, false); }
             finally { _commandInProgress = false; Refresh(); }
         }
         /// <summary>失败时只打开当前报警，处理与复位仍在各自受控入口。</summary>
@@ -727,6 +738,7 @@ namespace MotionControl.Host.Wpf.Operation
             if (runtime == null || _commandInProgress) { SetError(new InvalidOperationException("设备未连接或准备命令正在处理。")); Refresh(); return; }
             Guid? session = runtime.ConnectionSessionId;
             var owner = runtime.ControlOwner;
+            long preparationVersion = runtime.PreparationConfigurationVersion;
             try
             {
                 long identity = runtime.CaptureOperatorPermission(IdentityPermission.Run);
@@ -736,6 +748,7 @@ namespace MotionControl.Host.Wpf.Operation
                 if (!ReferenceEquals(runtime, _runtime) || !runtime.IsConnectionSessionCurrent(session) || runtime.ControlOwner != owner
                     || (owner == MachineControlOwner.TaskEngine && _hasPublishedTaskSession?.Invoke(runtime, session) != true))
                     throw new InvalidOperationException("设备或任务会话已变化，请重新查看。");
+                preparationVersion = runtime.PreparationConfigurationVersion;
                 long observation = runtime.SafetyObservationVersion;
                 var actions = runtime.ReadPreparationActions(null, out long version);
                 if (!runtime.IsConnectionSessionCurrent(session) || runtime.ControlOwner != owner || observation < 0
@@ -744,9 +757,14 @@ namespace MotionControl.Host.Wpf.Operation
                 _previewRuntime = runtime; _previewSession = session; _previewOwner = owner; _previewVersion = version;
                 InitializationPreviewText.Text = string.Join("\n", actions);
                 InitializationPreviewPanel.Visibility = Visibility.Visible;
-                _error = null; _diagnostic = null;
+                ClearPageCommandError();
             }
-            catch (Exception error) { _previewRuntime = null; InitializationPreviewPanel.Visibility = Visibility.Collapsed; SetError(error); }
+            catch (Exception error)
+            {
+                _previewRuntime = null;
+                InitializationPreviewPanel.Visibility = Visibility.Collapsed;
+                SetCommandError(error, runtime, session, owner, preparationVersion, false);
+            }
             Refresh();
         }
         /// <summary>按框架依赖关系准备所有已配置工位。</summary>
@@ -779,7 +797,11 @@ namespace MotionControl.Host.Wpf.Operation
                 && commandSession == _rowSession && commandOwner == _rowOwner;
             bool selectedScopeValid = stationId == null ? displayedScopeBound || (!_rowScopeTrusted && commandOwner == MachineControlOwner.TaskEngine)
                 : displayedScopeBound && CurrentPreparationSelection()?.Id == stationId;
-            _commandInProgress = true; _error = null; _diagnostic = null; DiagnosticExpander.IsExpanded = false; Refresh();
+            long errorPreparationVersion = displayedScopeBound ? selectedVersion : commandRuntime.PreparationConfigurationVersion;
+            _commandInProgress = true;
+            ClearPageCommandError();
+            DiagnosticExpander.IsExpanded = false;
+            Refresh();
             try
             {
                 long identityVersion = commandRuntime.CaptureOperatorPermission(IdentityPermission.Run, "preparation");
@@ -811,6 +833,8 @@ namespace MotionControl.Host.Wpf.Operation
                     || commandRuntime.SafetyObservationVersion != safetyVersion)
                     throw new InvalidOperationException(PageText("设备准备范围或会话已变化，请重新核对后提交回零。",
                         "The preparation scope or session changed. Review it before requesting homing."));
+                // 首次按需装载已接受此版本，后续动作预检、确认及执行错误都属于该准备范围。
+                errorPreparationVersion = preparationVersion;
                 var actions = commandRuntime.ReadPreparationActions(stationId, out long previewVersion);
                 if (previewVersion != preparationVersion)
                     throw new InvalidOperationException("准备配置已变化，请重新查看动作。");
@@ -837,8 +861,10 @@ namespace MotionControl.Host.Wpf.Operation
                 await commandRuntime.PrepareAsync(stationId, commandSession, preparationVersion, commandOwner,
                     safetyVersion, identityVersion, stopGeneration, CancellationToken.None);
             }
-            catch (OperationCanceledException) { _error = T("回零已停止，请检查当前机构状态后重新回零。"); }
-            catch (Exception error) { SetError(error); }
+            catch (OperationCanceledException error)
+            { SetCommandError(error, commandRuntime, commandSession, commandOwner, errorPreparationVersion, true); }
+            catch (Exception error)
+            { SetCommandError(error, commandRuntime, commandSession, commandOwner, errorPreparationVersion, false); }
             finally { _commandInProgress = false; Refresh(); }
         }
 
@@ -848,12 +874,19 @@ namespace MotionControl.Host.Wpf.Operation
             if (_runtime == null) { SetError(new InvalidOperationException(PageText("设备未连接，无法确认准备停止。", "The device is not connected; preparation stop is unconfirmed."))); Refresh(); return; }
             if (_stopPreparationPending) return;
             var stopRuntime = _runtime;
+            var stopSession = stopRuntime.ConnectionSessionId;
+            var stopOwner = stopRuntime.ControlOwner;
+            long stopPreparationVersion = stopRuntime.PreparationConfigurationVersion;
             int generation = ++_stopPreparationGeneration;
             _stopPreparationPending = true;
             Refresh();
             try { await stopRuntime.StopPreparationAsync(CancellationToken.None); }
             catch (Exception error)
-            { if (ReferenceEquals(stopRuntime, _runtime) && generation == _stopPreparationGeneration) SetError(error); }
+            {
+                if (ReferenceEquals(stopRuntime, _runtime) && generation == _stopPreparationGeneration)
+                    SetCommandError(error, stopRuntime, stopSession, stopOwner, stopPreparationVersion,
+                        error is OperationCanceledException);
+            }
             finally
             {
                 if (ReferenceEquals(stopRuntime, _runtime) && generation == _stopPreparationGeneration)
@@ -865,6 +898,60 @@ namespace MotionControl.Host.Wpf.Operation
         {
             _error = SimplifyError(error.Message);
             _diagnostic = error.ToString();
+            _errorRuntime = _runtime;
+            _errorSession = _runtime?.ConnectionSessionId;
+            _errorOwner = _runtime?.ControlOwner ?? MachineControlOwner.None;
+            _errorPreparationVersion = _runtime?.PreparationConfigurationVersion ?? -1;
+        }
+
+        /// <summary>只清本页缓存，不改变 Runtime 报警、恢复原因和资源隔离证据。</summary>
+        private void ClearPageCommandError()
+        {
+            _error = null;
+            _diagnostic = null;
+            _errorRuntime = null;
+            _errorSession = null;
+            _errorOwner = MachineControlOwner.None;
+            _errorPreparationVersion = -1;
+        }
+
+        private bool IsCommandContextCurrent(MachineRuntime runtime, Guid? session,
+            MachineControlOwner owner, long preparationVersion)
+        {
+            return runtime != null && ReferenceEquals(runtime, _runtime)
+                && runtime.ConnectionSessionId == session && runtime.ControlOwner == owner
+                && runtime.PreparationConfigurationVersion == preparationVersion;
+        }
+
+        /// <summary>迟到异常记录原来源；页面只发布仍属于当前来源的错误，不能覆盖新来源的有效错误。</summary>
+        private void SetCommandError(Exception error, MachineRuntime runtime, Guid? session,
+            MachineControlOwner owner, long preparationVersion, bool canceled)
+        {
+            string diagnostic = "设备准备页面命令结束：Runtime=" + runtime.GetHashCode()
+                + "，连接=" + (session.HasValue ? session.Value.ToString() : "未提供")
+                + "，控制入口=" + owner + "，准备版本=" + preparationVersion + "。\n" + error;
+            if (canceled) Trace.TraceInformation(diagnostic);
+            else Trace.TraceWarning(diagnostic);
+            if (IsCommandContextCurrent(runtime, session, owner, preparationVersion))
+            {
+                _error = canceled ? T("回零已停止，请检查当前机构状态后重新回零。") : SimplifyError(error.Message);
+                _diagnostic = error.ToString();
+                _errorRuntime = runtime;
+                _errorSession = session;
+                _errorOwner = owner;
+                _errorPreparationVersion = preparationVersion;
+                return;
+            }
+            if (_errorRuntime != null && IsCommandContextCurrent(
+                _errorRuntime, _errorSession, _errorOwner, _errorPreparationVersion)) return;
+            ClearPageCommandError();
+            if (_runtime == null) return;
+            _error = PageText("设备准备范围或会话已变化，请重新核对当前范围。",
+                "The preparation scope or session changed. Review the current scope.");
+            _errorRuntime = _runtime;
+            _errorSession = _runtime.ConnectionSessionId;
+            _errorOwner = _runtime.ControlOwner;
+            _errorPreparationVersion = _runtime.PreparationConfigurationVersion;
         }
 
         /// <summary>去掉任务引擎的路径包装，不能从文案推断或替换实际设备条件。</summary>

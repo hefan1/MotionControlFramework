@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -307,22 +307,21 @@ namespace MotionControl.TaskEngine.Wpf.Editing
         /// <summary>完整读取草稿、目录与来源状态后再替换页面；读取失败保留本窗口的编辑内容。</summary>
         public void LoadWorkspace()
         {
+            _sourceObservationVersion++;
             try
             {
                 var loaded = _store.Load(_machineId);
                 var catalog = _store.LoadCatalog(loaded);
                 var active = _store.Load(_machineId, false);
-                bool sourceChanged = _store.ComputeSignature(_machineId) != loaded.BaseSignature;
-                string preparationSignature = _store.ComputePreparationSignature(_machineId);
+                string sourceSignature = _store.ComputeSignature(_machineId);
+                bool sourceChanged = sourceSignature != loaded.BaseSignature;
 
                 _workspace = loaded;
                 _catalog = catalog;
                 _activeWorkspace = active;
                 _lastCheckIssues = null;
                 _sourceChanged = sourceChanged;
-                _observedPreparationSignature = preparationSignature;
-                _sourceReadFailed = false;
-                _sourceReadError = null;
+                AcceptActionSource(sourceSignature);
                 _workspaceLoadError = null;
                 _editor = null;
                 ContentHost.Content = MainTabs;
@@ -340,7 +339,7 @@ namespace MotionControl.TaskEngine.Wpf.Editing
         /// <summary>页面可见时更新按钮边界。</summary>
         private void ViewLoaded(object sender, RoutedEventArgs e) { RefreshPermission(sender, e); _timer.Start(); }
         /// <summary>移出页面停止轮询，草稿仍保留在页面对象中。</summary>
-        private void ViewUnloaded(object sender, RoutedEventArgs e) { _timer.Stop(); }
+        private void ViewUnloaded(object sender, RoutedEventArgs e) { _timer.Stop(); _sourceObservationVersion++; }
         /// <summary>宽屏并列工位与草稿表单，窄屏上下排列并保留足够的可滚动高度。</summary>
         private void StationWorkspace_SizeChanged(object sender, SizeChangedEventArgs e)
         {
@@ -403,7 +402,7 @@ namespace MotionControl.TaskEngine.Wpf.Editing
         /// <summary>显示应用禁用原因，并在来源变化时提供保留草稿或重新载入入口。</summary>
         private void RefreshPermission(object sender, EventArgs e)
         {
-            RefreshPreparationSource();
+            ObserveTaskSources();
             RefreshRuntimeContext();
             bool english = _language == "en-US";
             TaskSessionMetadata metadata = ReadCurrentSessionMetadata(out string sessionError);
@@ -1092,9 +1091,9 @@ namespace MotionControl.TaskEngine.Wpf.Editing
             {
                 // 从工位行或任务库进入时保留原页签；侧栏再次选择可覆盖返回位置。
                 _requestedConfigurationArea = CurrentConfigurationArea;
-                var catalog = _store.LoadCatalog(_workspace);
+                var catalog = LoadEditorCatalog();
                 var editor = new TaskEditorView(entry.Definition, catalog,
-                    () => _store.LoadCatalog(_workspace),
+                    LoadEditorCatalog,
                     _workspace.Tasks.Where(item => !ReferenceEquals(item, entry)).Select(item => item.Definition), _actions);
                 editor.SetLanguage(_language); editor.DraftSaved += EditorSaved; editor.CheckAndUpdateRequested += EditorCheckAndUpdate;
                 editor.BackRequested += EditorBack; editor.ReferenceRequested += EditorReference;
@@ -1294,19 +1293,19 @@ namespace MotionControl.TaskEngine.Wpf.Editing
                 string backupPath = _store.RebaseDraftToCurrentSources(_workspace);
                 _activeWorkspace = _store.Load(_machineId, false);
                 _catalog = _store.LoadCatalog(_workspace);
-                string preparationSignature;
-                _sourceChanged = ComputeSourceSignatureForAction(out preparationSignature) != _workspace.BaseSignature;
+                string before = ComputeSourceSignatureForAction();
+                _sourceChanged = before != _workspace.BaseSignature;
                 Rebuild();
 
-                _lastCheckIssues = _store.Check(_workspace);
-                ShowIssues(_lastCheckIssues);
+                var issues = _store.Check(_workspace);
+                string after = ComputeSourceSignatureForAction();
+                _sourceChanged = after != _workspace.BaseSignature;
+                _lastCheckIssues = before == after ? issues : null;
+                ShowIssues(_lastCheckIssues ?? new TaskValidationIssue[0]);
                 RefreshLibraryRows();
-                _sourceChanged = ComputeSourceSignatureForAction(out preparationSignature) != _workspace.BaseSignature;
-                _observedPreparationSignature = preparationSignature;
-                _sourceReadFailed = false;
-                _sourceReadError = null;
-                bool hasErrors = _lastCheckIssues.Any(issue => issue.Severity == TaskIssueSeverity.Error);
-                SetActionStatusText(T("草稿来源已同步") + "；" + T(hasErrors ? "检查发现问题" : _lastCheckIssues.Count > 0 ? "检查有提醒" : "检查通过")
+                bool hasErrors = _lastCheckIssues?.Any(issue => issue.Severity == TaskIssueSeverity.Error) == true;
+                SetActionStatusText(T("草稿来源已同步") + "；" + T(_lastCheckIssues == null ? "来源文件再次变化，请重新检查"
+                    : hasErrors ? "检查发现问题" : _lastCheckIssues.Count > 0 ? "检查有提醒" : "检查通过")
                     + (_sourceChanged ? "；" + T("来源文件再次变化，请重新检查") : "") + "\n"
                     + T("同步前草稿备份") + "：" + backupPath);
                 RefreshPermission(null, EventArgs.Empty);
@@ -1407,12 +1406,10 @@ namespace MotionControl.TaskEngine.Wpf.Editing
             if (_workspace == null || !ReadSettings()) return;
             try
             {
-                string preparationSignature;
-                string before = ComputeSourceSignatureForAction(out preparationSignature);
+                string before = ComputeSourceSignatureForAction();
                 var issues = _store.Check(_workspace);
                 var catalog = _store.LoadCatalog(_workspace);
-                string after = ComputeSourceSignatureForAction(out preparationSignature);
-                _observedPreparationSignature = preparationSignature;
+                string after = ComputeSourceSignatureForAction();
                 _sourceReadFailed = false;
                 _sourceReadError = null;
                 _sourceChanged = after != _workspace.BaseSignature;
@@ -1463,7 +1460,7 @@ namespace MotionControl.TaskEngine.Wpf.Editing
                 SetActionStatusText(T("任务文件已更新") + (warning == null ? "" : "\n" + warning));
                 return true;
             }
-            catch (Exception error) { ShowError(error); return false; }
+            catch (Exception error) { RefreshSourceAfterActionFailure(); ShowError(error); RefreshPermission(null, EventArgs.Empty); return false; }
         }
         /// <summary>明确放弃草稿并重新读取运行任务文件，执行前保留当前页面内容。</summary>
         private void ReloadRuntimeFiles()

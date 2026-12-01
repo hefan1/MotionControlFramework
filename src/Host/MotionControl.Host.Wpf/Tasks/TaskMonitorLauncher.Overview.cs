@@ -2,8 +2,10 @@
 using System.Collections.Generic;
 using System.Linq;
 using MotionControl.Framework.Contracts.Flow;
+using MotionControl.Framework.Runtime.Machine;
 using MotionControl.Host.Wpf.Operation;
 using MotionControl.TaskEngine.Machine;
+using MotionControl.TaskEngine.MachineDevice;
 using MotionControl.TaskEngine.Execution;
 using MotionControl.TaskEngine.Resources;
 using MotionControl.TaskEngine.Wpf.Monitoring;
@@ -13,6 +15,19 @@ namespace MotionControl.Host.Wpf.Tasks
     /// <summary>将当前任务会话的只读工位快照交给操作员总览，并定位实际监控工位。</summary>
     internal sealed partial class TaskMonitorLauncher
     {
+        /// <summary>资源隔离属于仍绑定原 Runtime 和连接的保留会话，不随准备定义换代自动解除。</summary>
+        internal object ReadOverviewSafetySessionIdentity(MachineRuntime runtime, Guid? connectionSession)
+        {
+            var session = _session;
+            var device = session?.TaskDevice as MachineTaskDevice;
+            if (session == null || runtime == null || !connectionSession.HasValue
+                || !ReferenceEquals(runtime, _runtime) || !IsControllerConnected()
+                || runtime.ControlOwner != MachineControlOwner.TaskEngine || !runtime.IsTaskEngineControlClaimed
+                || !runtime.IsConnectionSessionCurrent(connectionSession)
+                || device?.BoundConnectionSessionId != connectionSession) return null;
+            return ReferenceEquals(session, _session) && ReferenceEquals(runtime, _runtime) ? session : null;
+        }
+
         /// <summary>只读汇总本会话待确认资源；不采样硬件，也不把保持输出的命令当成夹具反馈。</summary>
         internal string ReadOverviewSafetySummary()
         {
@@ -29,16 +44,14 @@ namespace MotionControl.Host.Wpf.Tasks
                     "Holding outputs may remain active. Check fixture feedback and material state on site; open Station operation for resources and handling conditions.");
         }
 
-        /// <summary>仅采样当前连接会话的内存数据；未读取流程时返回空来源，不查询控制卡。</summary>
+        /// <summary>只读取当前有效发布会话的工位内存快照；来源变化后不继续展示旧工位。</summary>
         internal IReadOnlyList<StationOverviewData> ReadStationOverview()
         {
-            if (!IsControllerConnected() || _runtime.ControlOwner != MachineControlOwner.TaskEngine
-                || _session == null || _monitor == null) return null;
-
-            var session = _session;
+            var session = CurrentPublishedTaskSession;
+            var monitor = _monitor;
+            if (session == null || monitor == null) return null;
             Guid? connection = _runtime.ConnectionSessionId;
-            Guid? publication = ReferenceEquals(session, CurrentPublishedTaskSession)
-                ? session.PublishedMetadata?.SessionId : null;
+            Guid? publication = session.PublishedMetadata?.SessionId;
             TaskMachineSnapshot snapshot = session.Machine.GetSnapshot();
             var stations = new List<StationTaskSnapshot>();
             if (snapshot.Initialization != null) stations.Add(snapshot.Initialization);
@@ -47,7 +60,7 @@ namespace MotionControl.Host.Wpf.Tasks
             foreach (StationTaskSnapshot station in stations)
             {
                 var row = new TaskStationRow(station.StationId);
-                row.Update(station, snapshot.State, _monitor.T);
+                row.Update(station, snapshot.State, monitor.T);
                 StationOperationStatus status = TaskStationOperationProjection.Read(station);
                 result.Add(new StationOverviewData
                 {
@@ -55,7 +68,7 @@ namespace MotionControl.Host.Wpf.Tasks
                     Name = status.StationName,
                     IndependentState = status.State,
                     StateText = station.Run?.PauseStatus == TaskPauseStatus.Pending || station.Run?.PauseStatus == TaskPauseStatus.Failed || station.State == StationTaskState.Executing && (station.Run?.State == TaskRunState.Cancelling || station.Run?.State == TaskRunState.Paused && station.Run.PauseStatus == TaskPauseStatus.NotPaused)
-                        ? row.State : _monitor.T(StationOperatorPresentation.StateKey(status.State)),
+                        ? row.State : monitor.T(StationOperatorPresentation.StateKey(status.State)),
                     StateColor = row.Color,
                     CurrentStepId = status.StepId,
                     NodeExecutionIds = station.Run?.Nodes.Select(node => node.ExecutionId).ToArray() ?? new string[0],
@@ -77,17 +90,18 @@ namespace MotionControl.Host.Wpf.Tasks
                     CompletedCycles = station.CompletedCycles
                 });
             }
-            if (!ReferenceEquals(session, _session) || !IsControllerConnected()
-                || !_runtime.IsConnectionSessionCurrent(connection)
-                || publication.HasValue && !ReferenceEquals(session, CurrentPublishedTaskSession)) return null;
+            if (!ReferenceEquals(session, CurrentPublishedTaskSession) || !ReferenceEquals(monitor, _monitor) || !IsControllerConnected()
+                || !_runtime.IsConnectionSessionCurrent(connection)) return null;
             return result.AsReadOnly();
         }
 
-        /// <summary>按工位唯一标识或显示名定位当前步骤；不读取配置、不发运动命令。</summary>
+        /// <summary>只定位当前有效发布会话的工位，定位前后复核同一来源，不发运动命令。</summary>
         internal bool FocusStationByName(string name)
         {
-            return IsControllerConnected() && _runtime.ControlOwner == MachineControlOwner.TaskEngine
-                && _session != null && _monitor != null && _monitor.FocusStationByName(name);
+            var session = CurrentPublishedTaskSession;
+            var monitor = _monitor;
+            if (session == null || monitor == null || !monitor.FocusStationByName(name)) return false;
+            return ReferenceEquals(session, CurrentPublishedTaskSession) && ReferenceEquals(monitor, _monitor);
         }
 
         /// <summary>仅在当前发布的设备会话中定位原插补工步。</summary>
