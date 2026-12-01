@@ -81,6 +81,8 @@
  <sys:String x:Key="操作页.尚无运行时，请先检查控制卡连接">尚无运行时，请先检查控制卡连接</sys:String>
  <sys:String x:Key="操作页.控制卡未连接">控制卡未连接</sys:String>
  <sys:String x:Key="操作页.打开轴映射查看连接原因">打开轴映射配置查看连接参数和失败原因。</sys:String>
+ <sys:String x:Key="操作页.打开设备工程查看连接原因">在设备工程中核对控制器配置和连接原因。</sys:String>
+ <sys:String x:Key="操作页.核对设备工程">核对设备工程</sys:String>
  <sys:String x:Key="操作页.打开轴映射">轴映射配置</sys:String>
  <sys:String x:Key="操作页.设备轴映射未完成">设备轴映射未完成</sys:String>
  <sys:String x:Key="操作页.尚未命名任何设备轴说明">控制卡已连接，但尚未命名任何设备轴。请按本机型需要填写轴名称和运动参数，检查并保存后再进行手动调试或任务配置。</sys:String>

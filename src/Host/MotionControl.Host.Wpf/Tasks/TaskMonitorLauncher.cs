@@ -81,6 +81,10 @@ namespace MotionControl.Host.Wpf.Tasks
         private readonly WrapPanel _nextStepButtons;
         /// <summary>尚未读取会话时提供明确的设备流程装载入口；装载本身不启动设备。</summary>
         private readonly Button _loadButton;
+        private readonly Button _preparationNavigationButton;
+        private readonly Button _stationActionsNavigationButton;
+        /// <summary>运行工作台已有整机摘要和侧栏导航；工位区仅保留工位相关信息。</summary>
+        private bool _workbenchPresentation;
         /// <summary>复位按钮。</summary>
         private readonly Button _resetButton;
         /// <summary>启动按钮。</summary>
@@ -298,8 +302,8 @@ namespace MotionControl.Host.Wpf.Tasks
             _productRecordsButton = new Button { Padding = new Thickness(12, 7, 12, 7), Margin = new Thickness(0, 0, 8, 0),
                 Background = Brush("#FFFFFF"), BorderBrush = Brush("#C9D5E3"), BorderThickness = new Thickness(1) };
             _productRecordsButton.Click += ProductRecords_Click; engineeringToolbar.Children.Add(_productRecordsButton);
-            AddButton(toolbar, "设备准备", EquipmentPreparation_Click);
-            AddButton(toolbar, "工位操作", StationActions_Click);
+            _preparationNavigationButton = AddButton(toolbar, "设备准备", EquipmentPreparation_Click);
+            _stationActionsNavigationButton = AddButton(toolbar, "工位操作", StationActions_Click);
             _stepDebugEntry = AddButton(toolbar, "进入流程调试", StartStepDebug_Click);
             _stepDebugEntry.Visibility = Visibility.Collapsed;
             _stepDebugExit = AddButton(toolbar, "结束流程调试", StopTask_Click);
@@ -440,6 +444,15 @@ namespace MotionControl.Host.Wpf.Tasks
             _runtime?.InvalidateConnectionSessionOnLoss();
             RefreshConnectionDisplay();
         }
+        /// <summary>同一工位视图在运行工作台与流程调试间切换时，只调整呈现，不改变任务会话。</summary>
+        internal void SetWorkbenchPresentation(bool show)
+        {
+            if (_workbenchPresentation == show) return;
+            _workbenchPresentation = show;
+            _preparationNavigationButton.Visibility = show ? Visibility.Collapsed : Visibility.Visible;
+            _stationActionsNavigationButton.Visibility = show ? Visibility.Collapsed : Visibility.Visible;
+            RefreshConnectionDisplay();
+        }
         /// <summary>依据实际连接与会话状态刷新显示，不修改任务或设备。</summary>
         private void RefreshConnectionDisplay()
         {
@@ -456,6 +469,8 @@ namespace MotionControl.Host.Wpf.Tasks
                 : !string.IsNullOrWhiteSpace(_runtime?.RecoveryBlockReason)
                     ? PageText("任务尚未读取；设备恢复信息待确认，请先核查现场和设备准备页的恢复诊断。", "Tasks are not loaded; recovery requires inspection. Check the equipment and recovery diagnostics on the preparation page first.")
                     : PageText("任务尚未读取。读取后可在此查看工位步骤与运行状态。", "Tasks are not loaded. Load tasks to view station steps and run status.");
+            if (_workbenchPresentation && _session == null && string.IsNullOrWhiteSpace(_runtime?.RecoveryBlockReason))
+                _emptyState.Visibility = Visibility.Collapsed;
             UpdateRunStatus();
             UpdateCommandAvailability();
             RefreshAlarmState();
@@ -984,7 +999,7 @@ namespace MotionControl.Host.Wpf.Tasks
         {
             if (_session != null && snapshot == null) snapshot = _session.Machine.GetSnapshot();
             bool connected = IsControllerConnected();
-            _runStatus.Visibility = !_showStepDebug && (!connected || _session == null)
+            _runStatus.Visibility = _workbenchPresentation || !_showStepDebug && (!connected || _session == null)
                 ? Visibility.Collapsed : Visibility.Visible;
             RefreshMachineStateReason();
             UpdateSuccessFeedback(snapshot?.State, connected);
@@ -1074,7 +1089,7 @@ namespace MotionControl.Host.Wpf.Tasks
                      && string.IsNullOrWhiteSpace(_recoveryStartBlockReason?.Invoke())
                      && _host.HasConfirmedAutomaticStartReadiness)
                     || (taskState == TaskMachineState.Running && _runtime.State == MachineRunState.Running));
-            _contextCard.Visibility = settledNormal || (!_showStepDebug && _session == null && _lastError == null)
+            _contextCard.Visibility = _workbenchPresentation || settledNormal || (!_showStepDebug && _session == null && _lastError == null)
                 || (!connected && string.IsNullOrWhiteSpace(_nextAction.Text))
                 ? Visibility.Collapsed : Visibility.Visible;
             // 读取成功已在当前会话和工位内容体现；其他操作结果仍在原位置显示。

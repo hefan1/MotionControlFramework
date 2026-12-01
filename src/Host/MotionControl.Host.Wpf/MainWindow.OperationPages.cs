@@ -128,7 +128,9 @@ namespace MotionControl.Host.Wpf
                 if (ReferenceEquals(ManualDebugContent.Content, _taskMonitorPage))
                     ManualDebugContent.Content = null;
                 _runWorkbenchStationContent.Content = CurrentStationRunPage() ?? _stationRunEmptyPage;
-                (_taskMonitorPage as Tasks.TaskMonitorLauncher)?.SetStepDebugPage(false);
+                var workbenchLauncher = _taskMonitorPage as Tasks.TaskMonitorLauncher;
+                workbenchLauncher?.SetWorkbenchPresentation(true);
+                workbenchLauncher?.SetStepDebugPage(false);
                 page = _runWorkbenchPage;
                 description = "运行工作台页面说明";
             }
@@ -136,6 +138,7 @@ namespace MotionControl.Host.Wpf
             {
                 _runWorkbenchStationContent.Content = null;
                 var debugPage = CurrentStepDebugPage();
+                debugPage?.SetWorkbenchPresentation(false);
                 debugPage?.SetStepDebugPage(true);
                 page = debugPage ?? _stepDebugUnavailablePage;
                 description = "流程调试页面说明";

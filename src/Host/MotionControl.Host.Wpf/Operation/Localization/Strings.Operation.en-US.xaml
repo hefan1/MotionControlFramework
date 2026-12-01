@@ -81,6 +81,8 @@
  <sys:String x:Key="操作页.尚无运行时，请先检查控制卡连接">No Runtime. Check the controller connection.</sys:String>
  <sys:String x:Key="操作页.控制卡未连接">Motion card disconnected</sys:String>
  <sys:String x:Key="操作页.打开轴映射查看连接原因">Open Axis Mapping to review connection settings and the reported error.</sys:String>
+ <sys:String x:Key="操作页.打开设备工程查看连接原因">Review controller settings and the connection reason in Equipment Project.</sys:String>
+ <sys:String x:Key="操作页.核对设备工程">Check equipment project</sys:String>
  <sys:String x:Key="操作页.打开轴映射">Axis Mapping</sys:String>
  <sys:String x:Key="操作页.设备轴映射未完成">Axis mapping is incomplete</sys:String>
  <sys:String x:Key="操作页.尚未命名任何设备轴说明">The controller is connected, but no device axes are named. Enter the axis names and motion parameters required by this machine, then check and save before manual debugging or task setup.</sys:String>

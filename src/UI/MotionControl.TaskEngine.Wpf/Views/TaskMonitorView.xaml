@@ -123,7 +123,7 @@
       <WrapPanel x:Name="StationFilters"/>
      </StackPanel>
      <Grid Grid.Row="1">
-      <DataGrid x:Name="StationsGrid" SelectionChanged="Station_Selected" IsReadOnly="True" AutoGenerateColumns="False" HeadersVisibility="Column" CanUserAddRows="False" CanUserDeleteRows="False" SelectionMode="Single" RowHeight="{x:Static sys:Double.NaN}" MinRowHeight="43" MaxHeight="316" ColumnHeaderStyle="{StaticResource StationListHeader}" RowStyle="{StaticResource StationListRow}" CellStyle="{StaticResource StationListCell}" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto">
+      <DataGrid x:Name="StationsGrid" SelectionChanged="Station_Selected" IsReadOnly="True" AutoGenerateColumns="False" HeadersVisibility="Column" CanUserAddRows="False" CanUserDeleteRows="False" SelectionMode="Single" RowHeight="{x:Static sys:Double.NaN}" MinRowHeight="43" MaxHeight="520" ColumnHeaderStyle="{StaticResource StationListHeader}" RowStyle="{StaticResource StationListRow}" CellStyle="{StaticResource StationListCell}" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto">
        <DataGrid.Columns>
         <DataGridTemplateColumn x:Name="StationNameColumn" Width="*" MinWidth="97"><DataGridTemplateColumn.CellTemplate><DataTemplate>
          <StackPanel Margin="8,3,4,3" VerticalAlignment="Center">
@@ -178,7 +178,7 @@
     </Grid>
    </Border>
    <Border x:Name="TaskStationStatusCard" Grid.Row="1" Grid.Column="4" Style="{StaticResource 内容边框}" VerticalAlignment="Top">
-    <ScrollViewer x:Name="StationStatusScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" MaxHeight="396">
+    <ScrollViewer x:Name="StationStatusScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" MaxHeight="520">
      <StackPanel x:Name="StationStatusFields" Margin="12">
       <TextBlock x:Name="DebugPanelTitle" Text="{DynamicResource 任务监控.现场调试}"
                  FontSize="14" FontWeight="SemiBold" Margin="0,0,0,9" Visibility="Collapsed"/>

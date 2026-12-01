@@ -361,6 +361,8 @@ namespace MotionControl.Host.Wpf.Operation
             _workbenchSummaryOnly = true;
             StationStatusCard.Visibility = Visibility.Collapsed;
             AlertBanner.Visibility = Visibility.Collapsed;
+            // 工作台顶部只保留当前整机引导；准备顺序和启动条件由设备准备页呈现。
+            StartupPathExpander.Visibility = Visibility.Collapsed;
         }
 
         private bool _workbenchSummaryOnly;
@@ -589,7 +591,7 @@ namespace MotionControl.Host.Wpf.Operation
             ConnectionDetailText.Text = _isCardConnected && noNamedAxes
                 ? T("尚未命名任何设备轴说明")
                 : string.IsNullOrWhiteSpace(_connectionStatusMessage)
-                    ? T("打开轴映射查看连接原因")
+                    ? T("打开设备工程查看连接原因")
                     : _connectionStatusMessage;
             var appearance = snapshotFailed || displayState == MachineRunState.Alarmed ? FaultAppearance
                 : recoveryHeadline || startBlocked || waitingForTask || !snapshot.HasRuntime || showConnectionDetails
@@ -671,8 +673,8 @@ namespace MotionControl.Host.Wpf.Operation
             {
                 if (showConnectionDetails)
                 {
-                    target = "轴映射配置";
-                    caption = "打开轴映射";
+                    target = _isCardConnected ? "轴映射配置" : "设备工程";
+                    caption = _isCardConnected ? "打开轴映射" : "核对设备工程";
                 }
                 else if (waitingForTask || state == MachineRunState.Paused || state == MachineRunState.Pausing || state == MachineRunState.Stopped)
                 {
