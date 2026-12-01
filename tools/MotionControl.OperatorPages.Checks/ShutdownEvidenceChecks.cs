@@ -25,6 +25,54 @@ namespace MotionControl.OperatorPages.Checks
             CheckCase(false, false, true);
             CheckOutputObservation();
             CheckOutputMappingGuard();
+            CheckRetainedRunPrompt();
+        }
+
+        /// <summary>资源记录已清也不能推断无料；异常和资源隔离仍沿用同一恢复门禁。</summary>
+        private static void CheckRetainedRunPrompt()
+        {
+            string root = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "mcf-retained-run-prompt-" + Guid.NewGuid().ToString("N")));
+            try
+            {
+                var configuration = new MachineConfigurationStore(root);
+                var store = new MachineRecoveryStore(configuration, "Machine01");
+                store.MarkAutomaticRun();
+                string runtime = Path.Combine(configuration.GetMachineDirectory("Machine01"), "Runtime");
+                string marker = Path.Combine(runtime, "AutomaticRun.pending");
+                string original = File.ReadAllText(marker);
+                var recovery = new MachineRecoveryCoordinator(store,
+                    new DeviceVariableStore(new DeviceVariableDefinition[0]), "Machine01");
+                recovery.Load(out string warning);
+                if (recovery.RecoveryBlockReason == null
+                    || !warning.Contains("受控停机") || !warning.Contains("在制品")
+                    || !warning.Contains("异常退出") || !warning.Contains("停稳")
+                    || !warning.Contains("禁止直接清除运行标记")
+                    || recovery.GetAutomaticStartBlockReason(null) == null
+                    || !store.HasUnfinishedAutomaticRun() || File.ReadAllText(marker) != original)
+                    throw new InvalidOperationException("无资源记录时的恢复提示不准确，或错误清除了运行标记。");
+
+                string guards = Path.Combine(runtime, "ResourceGuards", "old-session");
+                Directory.CreateDirectory(guards);
+                string guard = Path.Combine(guards, "axis.guard");
+                File.WriteAllText(guard, new JObject {
+                    ["Version"] = 1, ["MachineId"] = "Machine01", ["TaskId"] = "GantryCycle",
+                    ["TaskName"] = "龙门搬运", ["NodeId"] = "step-3", ["NodeName"] = "夹爪确认",
+                    ["Resources"] = new JArray("Axis:Gantry_X"),
+                    ["ExitInterlock"] = JValue.CreateNull(), ["ExitCondition"] = JValue.CreateNull()
+                }.ToString());
+                var blocked = new MachineRecoveryCoordinator(store,
+                    new DeviceVariableStore(new DeviceVariableDefinition[0]), "Machine01");
+                blocked.Load(out string blockedWarning);
+                if (!blockedWarning.Contains("Axis:Gantry_X")
+                    || blocked.GetAutomaticStartBlockReason(null) == null
+                    || !File.Exists(guard) || File.ReadAllText(marker) != original)
+                    throw new InvalidOperationException("资源隔离重启时丢失现场警示、运行标记或原始 guard。");
+            }
+            finally
+            {
+                if (root.StartsWith(Path.GetFullPath(Path.GetTempPath()), StringComparison.OrdinalIgnoreCase) && Directory.Exists(root))
+                    Directory.Delete(root, true);
+            }
         }
 
         /// <summary>读取前后的逻辑名、卡、物理通道和极性任一变化，都不得沿用旧样本。</summary>

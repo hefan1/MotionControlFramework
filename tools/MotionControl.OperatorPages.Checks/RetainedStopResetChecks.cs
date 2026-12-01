@@ -93,10 +93,19 @@ namespace MotionControl.OperatorPages.Checks
                 await runtime.StopPanelAsync(CancellationToken.None);
                 host.SetMachineRuntime(runtime); host.SetMotionCardConnectionStatus(true);
                 owner.Resources = TaskResourceRecoveryState.Unknown;
+                typeof(MainWindow).GetMethod("UpdateMachineStateDisplay", Private).Invoke(host, null);
+                var header = (TextBlock)host.FindName("HeaderMessage");
+                Require(header.Text.Contains("已停止") && header.Text.Contains("资源待核查")
+                    && (header.ToolTip as string)?.Contains("轴停稳") == true,
+                    "停止后资源未知时，顶部仍错误宣称资源已收尾或未提示轴停稳与资源核查。");
                 Require(!ReadStopFact(runtime), "资源未知仍被视为当前已确认停止。");
                 Require(await ClickResetAsync(host) && runtime.State == MachineRunState.Stopped,
                     "资源未知的停止被自动确认并复位。");
                 owner.Resources = TaskResourceRecoveryState.Clear;
+                typeof(MainWindow).GetMethod("UpdateMachineStateDisplay", Private).Invoke(host, null);
+                Require(header.Text.Contains("已停止") && !header.Text.Contains("资源待核查")
+                    && !(runtime.StateReason ?? "").Contains("资源已收尾"),
+                    "资源已清后顶部仍显示待核查，或 Runtime 继续宣称未核验的资源已收尾。");
                 owner.ThrowPauseRead = true;
                 Require(!ReadStopFact(runtime), "暂停确认读取失败被当成成功。");
                 owner.ThrowPauseRead = false;
