@@ -38,6 +38,16 @@ namespace MotionControl.MachineProject.Checks
                 });
                 CommunicationCheck(MachineCommunicationConfigurationValidator.Validate(draft).Count == 0,
                     "有效连接与模板被拒绝。");
+                draft.Connections[0].Port = 70000;
+                CommunicationCheck(MachineCommunicationConfigurationValidator.Validate(draft)
+                    .Any(issue => issue.Contains("端口") && issue.Contains("1–65535")),
+                    "无效端口没有显示具体范围。");
+                draft.Connections[0].Port = 5030;
+                draft.Connections[0].Host = "";
+                CommunicationCheck(MachineCommunicationConfigurationValidator.Validate(draft)
+                    .Any(issue => issue.Contains("地址") && !issue.Contains("端口")),
+                    "无效地址没有单独说明。");
+                draft.Connections[0].Host = "127.0.0.1";
                 CommunicationCheck(service.Save(machineId, draft) == null, "首次保存不应产生旧文件备份。");
                 MachineCommunicationConfiguration saved = service.Load(machineId);
                 CommunicationCheck(saved.Revision == 1 && saved.Connections.Count == 2

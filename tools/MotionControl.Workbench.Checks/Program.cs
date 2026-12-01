@@ -21,6 +21,7 @@ namespace MotionControl.Workbench.Checks
             var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
             try
             {
+                StationActionsChecks.Run();
                 var session = TaskMonitorExample.Create();
                 try
                 {
@@ -86,6 +87,22 @@ namespace MotionControl.Workbench.Checks
                         StationTaskState.Stopped, "搬运停止位置", TaskNodeState.Cancelled);
                     CheckRetainedStep(view, session.Machine, TaskMachineState.Running,
                         StationTaskState.Completed, "检测完成步骤", TaskNodeState.Completed);
+                    SetMachineState(session.Machine, TaskMachineState.Running);
+                    SetStation(session.Machine, "load", StationTaskState.Executing,
+                        "本周期已完成。", "上个周期步骤", TaskNodeState.Completed);
+                    Require(view.FocusStationByName("load"), "无法定位周期工位。");
+                    view.Refresh();
+                    Require(((TextBlock)view.FindName("StationStepPositionLabel")).Text == "当前步骤"
+                        && ((TextBlock)view.FindName("ExecutingNodesText")).Text.Contains("本周期已完成"),
+                        "循环间隔被错误显示为保留步骤或丢失周期状态。");
+                    SetStation(session.Machine, "load", StationTaskState.Executing,
+                        "运动中：等待轴到位", "定位", TaskNodeState.Moving, TaskPauseStatus.Confirmed);
+                    var pausedRow = CreateRow(session.Machine.GetSnapshot().Stations.Single(s => s.StationId == "load"), TaskMachineState.Paused);
+                    Require(pausedRow.Detail.StartsWith("暂停前", StringComparison.Ordinal),
+                        "已停稳后旧的运动说明未标明是暂停前记录。");
+                    var readyRow = CreateRow(session.Machine.GetSnapshot().Stations.Single(s => s.StationId == "load"), TaskMachineState.Ready);
+                    Require(readyRow.Detail.StartsWith("暂停前", StringComparison.Ordinal),
+                        "复位后、继续前仍将旧运动说明当成实时反馈。");
                     Console.WriteLine("PASS: 整机故障下各工位独立状态、保留步骤和需处理筛选");
                     return 0;
                 }

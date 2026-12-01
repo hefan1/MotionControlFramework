@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Controls;
 using MotionControl.Framework.Contracts.Alarms;
-using MotionControl.Framework.Contracts.Flow;
 using MotionControl.Framework.Contracts.Motion;
 using MotionControl.Framework.Runtime.Alarms;
 using MotionControl.Framework.Runtime.Machine;
@@ -20,26 +19,27 @@ namespace MotionControl.OperatorPages.Checks
             var card = new GuardCard();
             var service = new FailingAlarmService();
             var runtime = new MachineRuntime(new MotionCardGroup(new IMotionCard[] { card }),
-                new IStationFlow[0], service, new GuardSafety());
+                service, new GuardSafety());
             var view = new CurrentAlarmsView();
             view.SetRuntime(runtime);
             var empty = (TextBlock)view.FindName("EmptyText");
+            var emptyPanel = (FrameworkElement)view.FindName("EmptyPanel");
             var source = (TextBlock)view.FindName("SourceText");
             var grid = (DataGrid)view.FindName("AlarmGrid");
             Require(runtime.State == MachineRunState.Disconnected && empty.Text.Contains("现场报警状态未知")
                 && !source.Text.Contains("仍未确认"), "未连接的初始Runtime被误报现场无报警或恢复阻断。");
             runtime.SetRecoveryBlockReason("AutomaticRun.pending / DO41 guard");
             view.RefreshDisplay();
-            Require(empty.Text.Contains("软件报警服务未记录报警") && source.Text.Contains("设备维护人员")
-                && source.Text.Contains("按设备规程处理") && !source.Text.Contains("后重新准备")
+            Require(empty.Text.Contains("软件报警服务未记录报警") && source.Text.Contains("维护人员")
+                && source.Text.Contains("复位不会启动生产") && !source.Text.Contains("后重新准备")
                 && source.Text.Contains("AutomaticRun.pending"), "空报警列表未保留恢复证据或处理责任。");
             view.SetLanguage("en-US");
             Require(empty.Text.Contains("software service") && source.Text.Contains("Maintenance")
-                && source.Text.Contains("follow the equipment procedures") && !source.Text.Contains("then prepare again")
-                && source.Text.Contains("does not confirm recovery"), "英文丢失会话边界或恢复责任。");
+                && source.Text.Contains("recovery records") && !source.Text.Contains("then prepare again")
+                && source.Text.Contains("does not start production"), "英文丢失会话边界或恢复责任。");
             service.Inner.ReportCondition(new MachineAlarmDefinition("STOP_RESTART", "停止反馈未知", MachineAlarmKind.StopMachine), "工位A", true, "保留输出");
             view.RefreshDisplay();
-            Require(grid.Items.Count == 1 && empty.Visibility == Visibility.Collapsed
+            Require(grid.Items.Count == 1 && emptyPanel.Visibility == Visibility.Collapsed
                 && source.Text.Contains("AutomaticRun.pending"), "停机报警与恢复阻断未同时保留。");
             service.Fail = true;
             view.RefreshDisplay();
@@ -50,10 +50,10 @@ namespace MotionControl.OperatorPages.Checks
                 "读取失败伪装正常、保留可操作旧报警或隐藏恢复责任。");
             view.SetLanguage("zh-CN");
             Require(((TextBlock)view.FindName("FilterCountText")).Text == "筛选匹配：未知", "中文读取失败未显示筛选数量未知。");
-            Require(empty.Text.Contains("未知") && source.Text.Contains("设备维护人员"), "中文读取失败隐藏恢复说明。");
+            Require(empty.Text.Contains("未知") && source.Text.Contains("维护人员"), "中文读取失败隐藏恢复说明。");
             service.Fail = false;
             view.RefreshDisplay();
-            Require(grid.Items.Count == 1 && source.Text.Contains("设备恢复信息仍未确认")
+            Require(grid.Items.Count == 1 && source.Text.Contains("设备恢复待核查")
                 && !source.Text.Contains("alarm-enumeration-failed"), "读取恢复后未还原真实报警与恢复阻断。");
             service.Inner.ReportCondition(new MachineAlarmDefinition("STOP_RESTART", "停止反馈未知", MachineAlarmKind.StopMachine), "工位A", false, "事件结束");
             service.Inner.ResetStopAlarms();

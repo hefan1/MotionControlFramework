@@ -37,11 +37,12 @@ namespace MotionControl.TaskOnlyHostSmoke
             {
                 if (args.Length < 2 || args.Length > 3)
                     throw new ArgumentException("Usage: create <absolute-new-project-root> <port> | check <absolute-project-root> | exercise <absolute-project-root> <Release-controller-exe>");
-                if (args[0] == "create")
+                if (args[0] == "create" || args[0] == "create-ui")
                 {
                     if (args.Length != 3 || !int.TryParse(args[2], out int port) || port < 1024 || port > 65535)
                         throw new ArgumentException("create requires a valid unprivileged port.");
                     Create(args[1], port);
+                    if (args[0] == "create-ui") AddUiStations(args[1]);
                 }
                 else if (args[0] == "check" && args.Length == 2) Check(args[1]);
                 else if (args[0] == "exercise" && args.Length == 3)
