@@ -24,6 +24,14 @@ namespace MotionControl.Workbench.Checks
                 var session = TaskMonitorExample.Create();
                 try
                 {
+                    var freshView = new TaskMonitorView(session);
+                    freshView.Refresh();
+                    var emptyRunHeading = (TextBlock)freshView.FindName("StationStepPositionLabel");
+                    Require(emptyRunHeading.Text == "当前步骤", "从未运行的工位被误称为保留步骤。");
+                    typeof(TaskMonitorView).GetField("_viewedStation", BindingFlags.Instance | BindingFlags.NonPublic)
+                        .SetValue(freshView, null);
+                    typeof(TaskMonitorView).GetMethod("ShowDetails", BindingFlags.Instance | BindingFlags.NonPublic)
+                        .Invoke(freshView, new object[] { null });
                     SetMachineState(session.Machine, TaskMachineState.Faulted);
                     SetStation(session.Machine, "load", StationTaskState.WaitingReset,
                         "夹具反馈超时", "夹具反馈超时", TaskNodeState.Failed);
@@ -62,6 +70,8 @@ namespace MotionControl.Workbench.Checks
                         StationTaskState.Executing, "焊接等待许可", TaskNodeState.Waiting);
                     CheckRetainedStep(view, session.Machine, TaskMachineState.Stopped,
                         StationTaskState.Stopped, "搬运停止位置", TaskNodeState.Cancelled);
+                    CheckRetainedStep(view, session.Machine, TaskMachineState.Running,
+                        StationTaskState.Completed, "检测完成步骤", TaskNodeState.Completed);
                     Console.WriteLine("PASS: 整机故障下各工位独立状态、保留步骤和需处理筛选");
                     return 0;
                 }
@@ -112,13 +122,7 @@ namespace MotionControl.Workbench.Checks
         private static void SetStation(TaskMachineController machine, string stationId, StationTaskState state,
             string detail, string stepName, TaskNodeState nodeState)
         {
-            var controls = (IEnumerable)typeof(TaskMachineController)
-                .GetField("_stations", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(machine);
-            object control = controls.Cast<object>().Single(item =>
-                (string)item.GetType().GetProperty("Configuration", BindingFlags.Instance | BindingFlags.NonPublic)
-                    .GetValue(item).GetType().GetProperty("StationId").GetValue(
-                        item.GetType().GetProperty("Configuration", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(item))
-                == stationId);
+            object control = GetStationControl(machine, stationId);
             Type type = control.GetType();
             type.GetMethod("TransitionTo", BindingFlags.Instance | BindingFlags.NonPublic)
                 .Invoke(control, new object[] { state, detail });
@@ -128,9 +132,21 @@ namespace MotionControl.Workbench.Checks
             var run = (TaskRunSnapshot)typeof(TaskRunSnapshot)
                 .GetConstructors(BindingFlags.Instance | BindingFlags.NonPublic).Single()
                 .Invoke(new object[] { "run-1", "task", 1,
-                    nodeState == TaskNodeState.Failed ? TaskRunState.Failed : TaskRunState.Paused,
+                    nodeState == TaskNodeState.Failed ? TaskRunState.Failed
+                        : nodeState == TaskNodeState.Completed ? TaskRunState.Completed : TaskRunState.Paused,
                     DateTime.UtcNow, 0d, new[] { node }, null, TaskPauseStatus.NotPaused, null });
             type.GetProperty("LastRun", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(control, run);
+        }
+
+        private static object GetStationControl(TaskMachineController machine, string stationId)
+        {
+            var controls = (IEnumerable)typeof(TaskMachineController)
+                .GetField("_stations", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(machine);
+            return controls.Cast<object>().Single(item =>
+                (string)item.GetType().GetProperty("Configuration", BindingFlags.Instance | BindingFlags.NonPublic)
+                    .GetValue(item).GetType().GetProperty("StationId").GetValue(
+                        item.GetType().GetProperty("Configuration", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(item))
+                == stationId);
         }
 
         private static void Require(bool condition, string failure)
