@@ -226,7 +226,8 @@ namespace MotionControl.Framework.Wpf.Materials
             if (AddButton == null) return;
             bool editable = CanEdit();
             AddButton.IsEnabled = editable && _positions.Count < 256;
-            AddButton.ToolTip = _positions.Count >= 256 ? "每台设备最多配置 256 个占料位置。" : null;
+            AddButton.ToolTip = _positions.Count >= 256 ? "每台设备最多配置 256 个占料位置。"
+                : !editable ? "当前角色或设备状态不允许修改位置配置；请先确认权限和设备是否正在运行。" : null;
             PositionsGrid.Tag = editable;
             ReloadButton.IsEnabled = !_saving && !_editing;
             PositionsGrid.Visibility = _positions.Count == 0 ? Visibility.Collapsed : Visibility.Visible;

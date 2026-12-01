@@ -31,13 +31,13 @@
       <DataGridTextColumn Header="{DynamicResource 当前值}" Binding="{Binding CurrentValueWithUnitDisplay}" Width="1.3*" ElementStyle="{StaticResource VariableCellText}"/>
       <DataGridTemplateColumn Header="{DynamicResource 变量写入值}" Width="1.5*" MinWidth="120"><DataGridTemplateColumn.CellTemplate><DataTemplate>
        <Grid Margin="5,3">
-        <TextBox Text="{Binding PendingWriteValue, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" MinHeight="28" ToolTip="{DynamicResource 变量写入值提示}">
+         <TextBox Text="{Binding PendingWriteValue, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanWriteValue}" MinHeight="28" ToolTip="{DynamicResource 变量写入值提示}">
          <TextBox.Style><Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}"><Style.Triggers>
           <DataTrigger Binding="{Binding IsBoolean}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
           <DataTrigger Binding="{Binding AllowOperatorWrite}" Value="False"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
          </Style.Triggers></Style></TextBox.Style>
         </TextBox>
-        <ComboBox SelectedValuePath="Tag" SelectedValue="{Binding PendingWriteValue, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" MinHeight="28">
+         <ComboBox SelectedValuePath="Tag" SelectedValue="{Binding PendingWriteValue, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanWriteValue}" MinHeight="28">
          <ComboBox.Style><Style TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><MultiDataTrigger>
           <MultiDataTrigger.Conditions><Condition Binding="{Binding IsBoolean}" Value="True"/><Condition Binding="{Binding AllowOperatorWrite}" Value="True"/></MultiDataTrigger.Conditions>
           <Setter Property="Visibility" Value="Visible"/>
@@ -48,7 +48,7 @@
        </Grid>
       </DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
       <DataGridTemplateColumn Header="{DynamicResource 变量表格操作}" Width="75"><DataGridTemplateColumn.CellTemplate><DataTemplate>
-       <Grid><Button Content="{DynamicResource 变量表格写入}" Click="WriteRowValue_Click" Padding="8,3" HorizontalAlignment="Left">
+        <Grid><Button Content="{DynamicResource 变量表格写入}" Click="WriteRowValue_Click" IsEnabled="{Binding CanWriteValue}" Padding="8,3" HorizontalAlignment="Left">
         <Button.Style><Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}"><Style.Triggers><DataTrigger Binding="{Binding AllowOperatorWrite}" Value="False"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></Button.Style>
        </Button><TextBlock Text="—" Foreground="#728399" VerticalAlignment="Center"><TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding AllowOperatorWrite}" Value="False"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock></Grid>
       </DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
@@ -82,7 +82,8 @@
         <DataTrigger Binding="{Binding Text, RelativeSource={RelativeSource Self}}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
        </Style.Triggers></Style></TextBlock.Style>
       </TextBlock>
-      <WrapPanel Margin="0,10,0,0"><Button x:Name="EditVariableButton" Content="{DynamicResource 变量编辑定义}" Click="EditVariableButton_Click"/><Button x:Name="DeleteVariableButton" Content="{DynamicResource 变量删除}" Click="DeleteVariableButton_Click"/></WrapPanel>
+       <TextBlock x:Name="HiddenSelectionHint" Text="{DynamicResource 变量筛选目标隐藏}" Visibility="Collapsed" Foreground="#728399" TextWrapping="Wrap" Margin="0,10,0,0"/>
+       <WrapPanel x:Name="VariableDetailActions" Margin="0,10,0,0"><Button x:Name="EditVariableButton" Content="{DynamicResource 变量编辑定义}" Click="EditVariableButton_Click"/><Button x:Name="DeleteVariableButton" Content="{DynamicResource 变量删除}" Click="DeleteVariableButton_Click"/></WrapPanel>
      </StackPanel>
      <StackPanel Visibility="Collapsed">
       <TextBlock x:Name="SelectedVariableContextText"/><TextBlock x:Name="SelectedDefinitionSummaryText"/>

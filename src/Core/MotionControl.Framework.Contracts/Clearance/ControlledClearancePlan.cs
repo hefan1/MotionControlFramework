@@ -21,6 +21,7 @@ namespace MotionControl.Framework.Contracts.Clearance
                 || shared.Distinct(StringComparer.OrdinalIgnoreCase).Count() != shared.Length)
                 throw new ArgumentException("共享资源不能为空、重复或使用轴和输出保留前缀。", nameof(sharedResources));
             Actions = Array.AsReadOnly(copy);
+            SharedResources = Array.AsReadOnly(shared);
             RequiredResources = Array.AsReadOnly(copy.SelectMany(action => action.Axes.Concat(action.MaintainAxes).Select(axis => "Axis:" + axis.Name)
                 .Concat(action.MaintainOutputs.Select(condition => "Output:" + condition.Name))
                 .Concat(action is ClearanceSetOutput output ? new[] { "Output:" + output.OutputName } : new string[0]))
@@ -29,6 +30,8 @@ namespace MotionControl.Framework.Contracts.Clearance
         }
         /// <summary>按顺序执行的不可变步骤集合。</summary>
         public IReadOnlyList<ControlledClearanceAction> Actions { get; }
+        /// <summary>设备项目声明的共享区域资源；不含自动收集的轴和输出资源。</summary>
+        public IReadOnlyList<string> SharedResources { get; }
         /// <summary>预先申请的轴和输出资源；安全条件轴也包含在内。</summary>
         public IReadOnlyCollection<string> RequiredResources { get; }
 

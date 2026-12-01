@@ -929,6 +929,9 @@
     <sys:String x:Key="变量人工可写">允许人工写入</sys:String>
     <sys:String x:Key="变量筛选数量">匹配 {0} / 共 {1}</sys:String>
     <sys:String x:Key="变量筛选目标隐藏">当前变量被筛选隐藏；请先清除筛选或选择可见变量。</sys:String>
+    <sys:String x:Key="变量编辑中禁止切换选择">请先保存或取消当前变量编辑，再选择其他变量。</sys:String>
+    <sys:String x:Key="变量编辑中禁止切换页面">请先保存或取消当前变量编辑，再切换页面。</sys:String>
+    <sys:String x:Key="变量缺少配置权限">当前账号没有设备变量配置权限。</sys:String>
     <sys:String x:Key="轴详情未选择">选择轴查看完整反馈与读取诊断。</sys:String>
     <sys:String x:Key="轴详情未知">未知</sys:String>
     <sys:String x:Key="轴详情无错误">未提供读取诊断</sys:String>

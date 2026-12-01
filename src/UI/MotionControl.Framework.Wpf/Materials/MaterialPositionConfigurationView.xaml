@@ -17,7 +17,7 @@
                     <TextBlock Text="物料位置" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center"/>
                 </DockPanel>
                 <Button x:Name="AddButton" Grid.Row="1" Content="新增位置" Padding="12,6" Margin="0,0,0,10"
-                        HorizontalAlignment="Left" Click="Add_Click"/>
+                        HorizontalAlignment="Left" Click="Add_Click" ToolTipService.ShowOnDisabled="True"/>
                 <Grid Grid.Row="2">
                     <DataGrid x:Name="PositionsGrid" AutoGenerateColumns="False" IsReadOnly="True"
                               CanUserAddRows="False" CanUserDeleteRows="False" SelectionMode="Single"
@@ -50,7 +50,14 @@
                                     <DataTemplate>
                                         <Button Content="编辑" Tag="{Binding}" Click="Edit_Click" Padding="9,4"
                                                 IsEnabled="{Binding Tag, RelativeSource={RelativeSource AncestorType=DataGrid}}"
-                                                HorizontalAlignment="Left" VerticalAlignment="Center"/>
+                                                ToolTipService.ShowOnDisabled="True"
+                                                HorizontalAlignment="Left" VerticalAlignment="Center">
+                                            <Button.Style><Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                                                <Style.Triggers><Trigger Property="IsEnabled" Value="False">
+                                                    <Setter Property="ToolTip" Value="当前角色或设备状态不允许修改位置配置。"/>
+                                                </Trigger></Style.Triggers>
+                                            </Style></Button.Style>
+                                        </Button>
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>

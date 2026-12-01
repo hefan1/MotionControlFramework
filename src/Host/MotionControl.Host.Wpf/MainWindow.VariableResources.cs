@@ -1,5 +1,7 @@
 using System;
 using System.Windows.Controls;
+using MotionControl.Framework.Wpf.Materials;
+using MotionControl.Framework.Wpf.Variables;
 using MotionControl.Host.Wpf.Operation;
 using MotionControl.TaskEngine.Wpf.Editing;
 
@@ -22,6 +24,13 @@ namespace MotionControl.Host.Wpf
         private bool ShowVariableResourcesArea(VariableResourcesArea area)
         {
             if (_variableResourcesWorkspace == null) return false;
+            if (_currentPageResourceKey == "变量与共享资源" && area != _variableResourcesArea)
+            {
+                if (_variableResourcesArea == VariableResourcesArea.Variables
+                    && _deviceVariablePage is DeviceVariableView variables && !variables.ConfirmCanLeave()) return false;
+                if (_variableResourcesArea == VariableResourcesArea.MaterialPositions
+                    && _materialPositionPage is MaterialPositionConfigurationView materials && !materials.ConfirmCanLeave()) return false;
+            }
             if (area == VariableResourcesArea.Resources && _taskConfigurationPage is TaskConfigurationView taskPage)
             {
                 _selectingConfigurationArea = true;

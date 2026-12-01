@@ -22,14 +22,21 @@ namespace MotionControl.Host.Wpf.Operation
             var root = new Grid { Background = new SolidColorBrush(Color.FromRgb(243, 246, 250)) };
             root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-            var tabs = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(14, 8, 14, 4) };
+            var tabBorder = new Border
+            {
+                BorderBrush = new SolidColorBrush(Color.FromRgb(213, 226, 239)),
+                BorderThickness = new Thickness(0, 0, 0, 1),
+                Margin = new Thickness(14, 0, 14, 10)
+            };
+            var tabs = new StackPanel { Orientation = Orientation.Horizontal };
             _variablesButton = MakeButton("设备变量", VariableResourcesArea.Variables);
             _resourcesButton = MakeButton("共享资源", VariableResourcesArea.Resources);
             _materialsButton = MakeButton("物料位置", VariableResourcesArea.MaterialPositions);
             tabs.Children.Add(_variablesButton);
             tabs.Children.Add(_resourcesButton);
             tabs.Children.Add(_materialsButton);
-            root.Children.Add(tabs);
+            tabBorder.Child = tabs;
+            root.Children.Add(tabBorder);
             _content = new ContentControl();
             Grid.SetRow(_content, 1);
             root.Children.Add(_content);
@@ -38,8 +45,12 @@ namespace MotionControl.Host.Wpf.Operation
 
         private Button MakeButton(string label, VariableResourcesArea area)
         {
-            var button = new Button { Padding = new Thickness(12, 7, 12, 7),
-                Margin = new Thickness(0, 0, 8, 0), MinHeight = 34 };
+            var button = new Button { Padding = new Thickness(16, 8, 16, 8),
+                Margin = new Thickness(0, 0, 4, 0), MinHeight = 35,
+                BorderThickness = new Thickness(1),
+                BorderBrush = Brushes.Transparent,
+                Background = Brushes.Transparent,
+                Foreground = new SolidColorBrush(Color.FromRgb(70, 98, 127)) };
             button.SetResourceReference(ContentControl.ContentProperty, label);
             button.Click += (sender, args) => AreaRequested?.Invoke(area);
             return button;
@@ -68,7 +79,10 @@ namespace MotionControl.Host.Wpf.Operation
         private static void Select(Button button, bool selected)
         {
             button.FontWeight = selected ? FontWeights.SemiBold : FontWeights.Normal;
-            button.Background = selected ? new SolidColorBrush(Color.FromRgb(222, 239, 255)) : Brushes.White;
+            button.Background = selected ? new SolidColorBrush(Color.FromRgb(230, 241, 253)) : Brushes.Transparent;
+            button.BorderBrush = selected ? new SolidColorBrush(Color.FromRgb(190, 215, 241)) : Brushes.Transparent;
+            button.Foreground = selected ? new SolidColorBrush(Color.FromRgb(23, 103, 180))
+                : new SolidColorBrush(Color.FromRgb(70, 98, 127));
         }
 
         /// <summary>任务编辑器切到其他导航页前释放同一实例，避免 WPF 重复父控件。</summary>

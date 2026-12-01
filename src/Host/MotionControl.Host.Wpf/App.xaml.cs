@@ -342,6 +342,9 @@ namespace MotionControl.Host.Wpf
                 IsTaskEngineOwner,
                 HostTaskCapabilities.ForCurrentProject(_configurationStore, MachineId),
                 _deviceActions);
+            _taskConfigurationPage.SetClearanceProfileReader(
+                () => TaskControlledClearanceLoader.Load(_configurationStore, MachineId));
+            RefreshTaskClearanceProfiles();
             _taskConfigurationPage.OperatorIdentity = _mainWindow.IdentityService;
             _taskConfigurationPage.SetCurrentTaskSessionProvider(() => _taskMonitorLauncher.CurrentPublishedTaskSession);
             _taskConfigurationPage.SetPreparationUpdateGuard(GetPreparationUpdateBlockedReason, AcquireEquipmentProjectApplyGateAsync);
@@ -822,6 +825,7 @@ namespace MotionControl.Host.Wpf
                     throw new InvalidOperationException("任务上下文装配期间控制器连接已变化，本次运行时未确认。");
                 // 任务上下文先就位，再让可见的设备准备页读取对应入口，避免误用上一会话。
                 _mainWindow.SetMachineRuntime(createdRuntime);
+                _taskConfigurationPage?.SetClearanceProfiles(clearanceProfiles);
                 RememberSynchronizedRuntimeConnection(connection, connectedCard, connectedLogicalIo, createdRuntime);
             }
             catch (Exception error)

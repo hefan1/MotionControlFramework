@@ -18,8 +18,20 @@ namespace MotionControl.Framework.Wpf.Variables
     /// <summary>显示、维护并监控当前单机的全局设备变量。</summary>
     public partial class DeviceVariableView : UserControl, INotifyPropertyChanged
     {
-        /// <summary>Host 注入的独立人员身份，用于设备变量配置保存。</summary>
-        public LocalIdentityService OperatorIdentity { get; set; }
+        /// <summary>Host 注入的人员身份；会话变更时同步刷新页面操作许可。</summary>
+        public LocalIdentityService OperatorIdentity
+        {
+            get { return _operatorIdentity; }
+            set
+            {
+                if (ReferenceEquals(_operatorIdentity, value)) return;
+                if (_operatorIdentity != null) _operatorIdentity.Changed -= OperatorIdentity_Changed;
+                _operatorIdentity = value;
+                if (_operatorIdentity != null) _operatorIdentity.Changed += OperatorIdentity_Changed;
+                RefreshActionAvailabilityOnUiThread();
+            }
+        }
+        private LocalIdentityService _operatorIdentity;
         /// <summary>运行时与设备流程共用的变量表。</summary>
         private readonly IDeviceVariableStore _variableStore;
 
@@ -42,7 +54,7 @@ namespace MotionControl.Framework.Wpf.Variables
 
         /// <summary>刷新表格期间暂时屏蔽选中行事件。</summary>
         private bool _isRefreshingRows;
-        /// <summary>右栏正在填写新增定义；刷新变量值或切换列表选择不会重置该表单。</summary>
+        /// <summary>右栏正在填写新增或编辑定义；刷新变量值不会重置该表单。</summary>
         private bool _isAddingVariable;
         /// <summary>内联编辑时冻结原定义，避免覆盖其他来源更新后的内容；新增时为空。</summary>
         private DeviceVariableDefinition _editingDefinition;
@@ -125,6 +137,11 @@ namespace MotionControl.Framework.Wpf.Variables
             DeviceVariableRow variable = Variables.FirstOrDefault(item =>
                 string.Equals(item.Name, variableName, StringComparison.OrdinalIgnoreCase));
             if (variable == null) return false;
+            if (_isAddingVariable && !ReferenceEquals(variable, SelectedVariable))
+            {
+                StatusText.Text = GetLocalizedText("变量编辑中禁止切换选择");
+                return false;
+            }
             // 外页明确定位的对象须实际可见；只清显示查询，不改定义、值或权限。
             if (!variable.IsSearchMatch)
             {
@@ -135,6 +152,14 @@ namespace MotionControl.Framework.Wpf.Variables
             VariablesGrid.ScrollIntoView(variable);
             SelectedVariable = variable;
             return true;
+        }
+
+        /// <summary>切换配置页签前保留尚未保存的右栏定义，交由人员先保存或取消。</summary>
+        public bool ConfirmCanLeave()
+        {
+            if (!_isAddingVariable) return true;
+            StatusText.Text = GetLocalizedText("变量编辑中禁止切换页面");
+            return false;
         }
 
         /// <summary>通知 WPF 页面绑定属性发生变化。</summary>
@@ -215,13 +240,18 @@ namespace MotionControl.Framework.Wpf.Variables
         /// <summary>整机状态或准备状态变化后，在 UI 线程更新定义维护与人工写值的独立许可。</summary>
         private void MachineRuntime_StatusChanged(object sender, EventArgs e)
         {
-            if (Dispatcher.CheckAccess())
-            {
-                UpdateActionAvailability();
-                return;
-            }
+            RefreshActionAvailabilityOnUiThread();
+        }
 
-            Dispatcher.BeginInvoke(new Action(UpdateActionAvailability), DispatcherPriority.DataBind);
+        private void OperatorIdentity_Changed(object sender, EventArgs e)
+        {
+            RefreshActionAvailabilityOnUiThread();
+        }
+
+        private void RefreshActionAvailabilityOnUiThread()
+        {
+            if (Dispatcher.CheckAccess()) UpdateActionAvailability();
+            else Dispatcher.BeginInvoke(new Action(UpdateActionAvailability), DispatcherPriority.DataBind);
         }
 
         /// <summary>按最新变量快照更新表格行，并保留现场人员的当前选择。</summary>
@@ -315,18 +345,28 @@ namespace MotionControl.Framework.Wpf.Variables
         private void UpdateActionAvailability()
         {
             string definitionBlock = GetDefinitionEditBlockResourceKey();
-            bool canEdit = definitionBlock == null;
+            bool canConfigure = OperatorIdentity != null && OperatorIdentity.Can(IdentityPermission.Configure)
+                && OperatorIdentity.CanPage("variables");
+            bool canEdit = definitionBlock == null && canConfigure;
+            bool canWriteRows = CanWriteCurrentValue() && OperatorIdentity != null
+                && OperatorIdentity.Can(IdentityPermission.Manual) && OperatorIdentity.CanPage("variables");
+            foreach (DeviceVariableRow row in Variables) row.UpdateWriteAvailability(canWriteRows);
             bool visibleTarget = SelectedVariable != null && SelectedVariable.IsSearchMatch;
-            bool canWrite = CanWriteCurrentValue() && visibleTarget && SelectedVariable.AllowOperatorWrite;
+            bool canWrite = visibleTarget && SelectedVariable.CanWriteValue;
             AddVariableButton.IsEnabled = canEdit;
             EditVariableButton.IsEnabled = canEdit && visibleTarget;
             DeleteVariableButton.IsEnabled = canEdit && visibleTarget;
+            VariableDetailActions.Visibility = visibleTarget ? Visibility.Visible : Visibility.Collapsed;
+            HiddenSelectionHint.Visibility = SelectedVariable != null && !visibleTarget
+                ? Visibility.Visible : Visibility.Collapsed;
             ManualValueTextBox.IsEnabled = canWrite;
             WriteValueButton.IsEnabled = canWrite;
             NewDefinitionEditor.SetSaveAllowed(canEdit);
             UpdateSelectedVariableContext();
-            SetStatusResource(SelectedVariable != null && !SelectedVariable.IsSearchMatch
-                ? "变量筛选目标隐藏" : definitionBlock ?? "变量状态可编辑");
+            if (SelectedVariable != null && !visibleTarget) SetStatusResource("变量筛选目标隐藏");
+            else if (definitionBlock != null) SetStatusResource(definitionBlock);
+            else if (!canConfigure) StatusText.Text = GetLocalizedText("变量缺少配置权限");
+            else SetStatusResource("变量状态可编辑");
         }
 
         /// <summary>显示当前选中变量的名称、类型、值和人工写入权限。</summary>
@@ -720,7 +760,17 @@ namespace MotionControl.Framework.Wpf.Variables
         {
             if (!_isRefreshingRows && !_refreshingSearch)
             {
-                SelectedVariable = VariablesGrid.SelectedItem as DeviceVariableRow;
+                DeviceVariableRow next = VariablesGrid.SelectedItem as DeviceVariableRow;
+                if (_isAddingVariable && !ReferenceEquals(next, SelectedVariable))
+                {
+                    _isRefreshingRows = true;
+                    try { VariablesGrid.SelectedItem = SelectedVariable != null && SelectedVariable.IsSearchMatch
+                        ? SelectedVariable : null; }
+                    finally { _isRefreshingRows = false; }
+                    StatusText.Text = GetLocalizedText("变量编辑中禁止切换选择");
+                    return;
+                }
+                SelectedVariable = next;
             }
         }
 
@@ -850,9 +900,11 @@ namespace MotionControl.Framework.Wpf.Variables
             ChangeHistoryWarningText.Text = string.Empty;
             ChangeHistoryWarningScroll.Visibility = Visibility.Collapsed;
         }
-        /// <summary>打开编辑窗口和最终保存都核对任务会话与设备状态，禁止把旧任务目录配上新变量含义。</summary>
+        /// <summary>进入右栏编辑和最终保存都核对权限、任务会话与设备状态。</summary>
         private bool EnsureEditingAllowed()
         {
+            try { OperatorPermissionCheck.Capture(OperatorIdentity, IdentityPermission.Configure, "variables"); }
+            catch (Exception error) { StatusText.Text = error.Message; return false; }
             string block = GetDefinitionEditBlockResourceKey();
             if (block == null)
             {

@@ -95,6 +95,17 @@ namespace MotionControl.Framework.Wpf.Variables
         /// <summary>现场人员是否可以手动修改当前值。</summary>
         public bool AllowOperatorWrite { get; private set; }
 
+        /// <summary>本次页面状态及人员权限是否允许提交当前值；执行入口仍会重新核对。</summary>
+        public bool CanWriteValue { get; private set; }
+
+        public void UpdateWriteAvailability(bool allowed)
+        {
+            bool next = allowed && AllowOperatorWrite;
+            if (CanWriteValue == next) return;
+            CanWriteValue = next;
+            NotifyPropertyChanged(nameof(CanWriteValue));
+        }
+
         /// <summary>仅控制本页筛选显示，不影响变量身份、值或写入权限。</summary>
         public bool IsSearchMatch { get; private set; } = true;
 

@@ -919,6 +919,9 @@ Current memory value: {4}. Saving definitions and writing runtime values are sep
     <sys:String x:Key="变量人工可写">Operator writable</sys:String>
     <sys:String x:Key="变量筛选数量">Matches {0} / Total {1}</sys:String>
     <sys:String x:Key="变量筛选目标隐藏">The selected variable is hidden by the filter. Clear the filter or select a visible variable.</sys:String>
+    <sys:String x:Key="变量编辑中禁止切换选择">Save or cancel the current variable edit before selecting another variable.</sys:String>
+    <sys:String x:Key="变量编辑中禁止切换页面">Save or cancel the current variable edit before changing pages.</sys:String>
+    <sys:String x:Key="变量缺少配置权限">This account cannot configure device variables.</sys:String>
     <sys:String x:Key="轴详情未选择">Select an axis for full feedback and read diagnostics.</sys:String>
     <sys:String x:Key="轴详情未知">Unknown</sys:String>
     <sys:String x:Key="轴详情无错误">No read diagnostics provided</sys:String>
