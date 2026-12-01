@@ -61,6 +61,7 @@ namespace MotionControl.TaskEditing.Checks
             Check("任务草稿、文件与会话来源", V14TaskSourceSummaryChecks.Run, ref failed);
             Check("已发布任务会话身份与来源隔离", TaskSessionMetadataChecks.Run, ref failed);
             Check("V1.8 准备专用任务引用与删除保护", V18PreparationReferences, ref failed);
+            Check("工位操作按钮引用与删除保护", V18OperatorActionReferences, ref failed);
             Check("准备配置选择、展开与任务入口", PreparationEditorInteractionChecks.Run, ref failed);
             Check("准备文件已写入后的通知与门释放异常", PreparationEditorInteractionChecks.WrittenWarning, ref failed);
             Check("V1.8 外部准备变更使来源和检查失效", V18PreparationSourceChanges, ref failed);
@@ -71,7 +72,7 @@ namespace MotionControl.TaskEditing.Checks
             Check("V1.8 工作区定义与后端能力准入分开", V18WorkspaceCapabilityPreflight, ref failed);
             Check("V1.8 异常恢复标记路径阻断装载与应用", V18TaskPendingMarkerDirectory, ref failed);
             Check("具名动作编辑与保存", DeviceActionEditor, ref failed);
-            Console.WriteLine("任务编辑内部检查：34 组，失败 " + failed + "。未连接控制器；不代表实际屏幕验证。");
+            Console.WriteLine("任务编辑内部检查：35 组，失败 " + failed + "。未连接控制器；不代表实际屏幕验证。");
             return failed == 0 ? 0 : 1;
         }
         /// <summary>逐项执行并保留异常堆栈。</summary>
@@ -218,6 +219,7 @@ namespace MotionControl.TaskEditing.Checks
                 Assert(FindButton(backupDialogEn, "Export task configuration backup...") != null,
                     "备份管理窗口未按英语语言切换按钮文字。");
                 var readyPage = new TaskConfigurationView(test.Configuration, Workspace.Id, () => null);
+                readyPage.OperatorIdentity = TestIdentity.Engineer();
                 Render(readyPage, "configuration-ready-zh", 1200, 780);
                 Assert(((Button)readyPage.FindName("ApplyButton")).IsEnabled, "会话空闲且草稿可用时，检查并更新按钮仍被禁用。");
                 var draft = test.Store.Load(Workspace.Id); var task = draft.Tasks.Single(item => item.Definition.TaskId == "Inspect");

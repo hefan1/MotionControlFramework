@@ -7,6 +7,7 @@ using System.Windows;
 using System.Windows.Controls;
 using MotionControl.TaskEngine.Definitions;
 using MotionControl.TaskEngine.Editing;
+using MotionControl.TaskEngine.Machine;
 using MotionControl.TaskEngine.Preparation;
 using MotionControl.TaskEngine.Validation;
 using MotionControl.TaskEngine.Wpf.Editing;
@@ -50,6 +51,51 @@ namespace MotionControl.TaskEditing.Checks
                     .Invoke(page, new object[] { "PreparationOnly" });
                 Assert(viewReferences.Single().Contains("独立准备组") && viewReferences.Single().Contains("stations[0].taskId"),
                     "查看引用没有显示准备名称和真实字段。");
+            }
+        }
+
+        /// <summary>工位操作按钮仍绑定任务时，引用列表与删除入口必须给出具体位置。</summary>
+        private static void V18OperatorActionReferences()
+        {
+            using (var test = new Workspace())
+            {
+                TaskWorkspaceDocument draft = test.Store.Load(Workspace.Id, false);
+                draft.Tasks.Add(new TaskWorkspaceTask { FileName = "OperatorOnly.json", Definition = NewPreparationCheckTask("OperatorOnly") });
+                draft.Machine.Stations[0].OperatorActions.Add(new StationOperatorActionConfiguration
+                {
+                    ActionId = "SingleCheck", Name = "单次检查", TaskId = "OperatorOnly"
+                });
+                test.Store.SaveDraft(draft);
+
+                var references = test.Store.FindTaskReferences(draft, "OperatorOnly");
+                Assert(references.Count == 1 && references[0].Kind == TaskWorkspaceReferenceKind.OperatorAction
+                    && references[0].OwnerId == draft.Machine.Stations[0].StationId
+                    && references[0].NodeId == "SingleCheck"
+                    && references[0].FieldPath.EndsWith("operatorActions[0].taskId"),
+                    "工位操作按钮引用没有进入任务删除保护，或丢失按钮定位。");
+
+                var page = new TaskConfigurationView(test.Configuration, Workspace.Id, () => null);
+                var grid = (DataGrid)page.FindName("TasksGrid");
+                grid.SelectedItem = grid.Items.Cast<TaskLibraryRow>().Single(row => row.Definition.TaskId == "OperatorOnly");
+                var remove = (Button)page.FindName("RemoveTaskButton");
+                Assert(!remove.IsEnabled && remove.ToolTip.ToString().Contains("operatorActions[0].taskId"),
+                    "工位操作任务仍被按钮使用，页面却允许删除或未说明来源。");
+                var focusAction = typeof(TaskConfigurationView).GetMethod("FocusStationOperatorAction",
+                    BindingFlags.Instance | BindingFlags.NonPublic);
+                Assert(!(bool)focusAction.Invoke(page, new object[] { references[0].OwnerId, "MissingButton" })
+                    && (bool)focusAction.Invoke(page, new object[] { references[0].OwnerId, references[0].NodeId }),
+                    "按钮引用定位未按 ActionId 查找具体按钮。");
+                var stationGrid = (DataGrid)page.FindName("StationsGrid");
+                var selectedStation = stationGrid.SelectedItem == null ? null
+                    : stationGrid.SelectedItem.GetType().GetProperty("Source").GetValue(stationGrid.SelectedItem) as StationTaskConfiguration;
+                Assert(selectedStation?.StationId == references[0].OwnerId,
+                    "按钮引用定位没有选中所属工位。");
+                typeof(TaskConfigurationView).GetMethod("RemoveTask_Click", BindingFlags.Instance | BindingFlags.NonPublic)
+                    .Invoke(page, new object[] { page, new RoutedEventArgs() });
+                var loaded = (TaskWorkspaceDocument)typeof(TaskConfigurationView)
+                    .GetField("_workspace", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(page);
+                Assert(loaded.Tasks.Any(task => task.Definition.TaskId == "OperatorOnly"),
+                    "直接调用删除入口绕过了工位操作按钮的引用保护。");
             }
         }
 
