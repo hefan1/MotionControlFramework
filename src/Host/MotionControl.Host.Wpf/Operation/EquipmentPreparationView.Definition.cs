@@ -49,7 +49,7 @@ namespace MotionControl.Host.Wpf.Operation
                         || runtime.PreparationConfigurationVersion != version
                         || owner == MachineControlOwner.TaskEngine
                             && _hasPublishedTaskSession?.Invoke(runtime, session) != true
-                        || !ReferenceEquals(selected, StationsGrid.SelectedItem))
+                        || !ReferenceEquals(selected, CurrentPreparationSelection()))
                         throw new InvalidOperationException(PageText("准备配置已变化，请重新选择。",
                             "Preparation configuration changed; select again."));
                     _definitionRuntime = runtime;

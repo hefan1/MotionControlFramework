@@ -158,7 +158,7 @@ namespace MotionControl.Host.Wpf.Operation
                     foreach (var station in stations)
                         observations.Add(new StartConditionObservation { Key = "preparation/" + station.StationId, ObjectId = station.StationId, Description = station.StationName + " · " + (station.IsPrepared ? PageText("满足：工位准备", "Met: station preparation") : PageText("不满足：工位未准备", "Unmet: station not prepared")) + " · " + station.Action + " · " + station.Detail });
                     if (stations.Count == 0) observations.Add(new StartConditionObservation { Key = "preparation.collection", Description = unknown + PageText("：无工位准备快照", ": no station preparation snapshots") });
-                    observations.Add(new StartConditionObservation { Key = "host.start-readiness", Description = (_startReadinessChecking ? unknown + PageText("：Host 检查中", ": Host checking") : !string.IsNullOrWhiteSpace(_startBlockReason) ? PageText("不满足：", "Unmet: ") + _startBlockReason : unknown + PageText("：Host 未提供已完成结论", ": Host has not supplied a completed conclusion")) });
+                    observations.Add(new StartConditionObservation { Key = "host.start-readiness", Description = (_startReadinessChecking ? unknown + PageText("：Host 检查中", ": Host checking") : !string.IsNullOrWhiteSpace(_startBlockReason) ? PageText("不满足：", "Unmet: ") + _startBlockReason : _startReadinessKnown ? PageText("Host 检查通过；启动提交时重新核对", "Host checks passed; rechecked on start submission") : unknown + PageText("：Host 未提供已完成结论", ": Host has not supplied a completed conclusion")) });
                 }
                 observations.Add(ReadStopAlarmCondition(connected ? runtime : null));
                 if (!ReferenceEquals(runtime, _runtime)) return;

@@ -71,7 +71,8 @@ namespace MotionControl.EquipmentProjects
         {
             if (!string.Equals(_machineId, MachineProjectCreationService.DefaultMachineId, StringComparison.Ordinal))
                 throw new InvalidOperationException("当前运行实例不是新建设备工程。");
-            string equipmentId = MachineProjectCreationService.RequireInitialLoadEquipmentId(Path.GetDirectoryName(_store.GetMachineDirectory(_machineId)));
+            string equipmentId = MachineProjectCreationService.RequireInitialLoadEquipmentId(
+                Path.GetDirectoryName(_store.GetMachineDirectory(_machineId)), _isCurrentAlarmPendingOwned);
             string backups = Path.Combine(_store.GetMachineDirectory(_machineId), "Backups");
             if (Directory.Exists(backups))
                 foreach (string entry in Directory.GetFileSystemEntries(backups))

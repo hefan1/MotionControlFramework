@@ -17,6 +17,7 @@ namespace MotionControl.Host.Wpf.Operation
     public partial class EquipmentPreparationView
     {
         private MachineRuntime _clearanceProfilesRuntime;
+        private IReadOnlyList<ControlledClearanceProfile> _displayedClearanceProfiles;
 
         private void UpdateClearancePanel(bool connected, MachineRuntime runtime)
         {
@@ -26,12 +27,18 @@ namespace MotionControl.Host.Wpf.Operation
             bool completedReview = runtime?.IsControlledClearanceCompletionReviewRequired == true;
             bool inspection = completedReview || runtime?.IsControlledClearanceRecoveryRequired == true;
             ClearancePanel.Visibility = profiles.Count != 0 || clearing ? Visibility.Visible : Visibility.Collapsed;
+            // Runtime 每次读取都会复制列表；只在方案对象或顺序确实变化时重绑，避免轮询打断选择。
             if (!ReferenceEquals(_clearanceProfilesRuntime, runtime)
-                || (ClearanceProfileBox.ItemsSource as IReadOnlyList<ControlledClearanceProfile>)?.Count != profiles.Count)
+                || _displayedClearanceProfiles == null || !_displayedClearanceProfiles.SequenceEqual(profiles))
             {
+                string selectedId = (ClearanceProfileBox.SelectedItem as ControlledClearanceProfile)?.Id;
                 _clearanceProfilesRuntime = runtime;
+                _displayedClearanceProfiles = profiles.ToArray();
                 ClearanceProfileBox.ItemsSource = profiles;
-                ClearanceProfileBox.SelectedIndex = profiles.Count == 0 ? -1 : 0;
+                ClearanceProfileBox.SelectedItem = profiles.FirstOrDefault(item =>
+                    string.Equals(item.Id, selectedId, StringComparison.OrdinalIgnoreCase));
+                if (ClearanceProfileBox.SelectedItem == null)
+                    ClearanceProfileBox.SelectedIndex = profiles.Count == 0 ? -1 : 0;
             }
             string activeProfileId = runtime?.ActiveControlledClearanceProfileId;
             ControlledClearanceProfile activeProfile = null;

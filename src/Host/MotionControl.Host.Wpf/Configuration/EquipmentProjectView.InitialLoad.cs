@@ -47,7 +47,6 @@ namespace MotionControl.Host.Wpf.Configuration
         /// <summary>从已验证的包内文件读取轴、IO、工位和任务规模，供按当前设备确认。</summary>
         private string InitialLoadSummary(MachineProjectPreview preview)
         {
-            var equipment = JObject.Parse(preview.GetFileContent("Parameters/Equipment.json"));
             var axes = JObject.Parse(preview.GetFileContent("HardwareConfig/AxisParameters.json"));
             var io = JObject.Parse(preview.GetFileContent("HardwareConfig/IoMapping.json"));
             int stationCount = 0;
@@ -57,8 +56,7 @@ namespace MotionControl.Host.Wpf.Configuration
                 stationCount = ((JArray)taskMachine["stations"])?.Count ?? 0;
             }
             int taskCount = preview.Files.Count(path => path.StartsWith("Tasks/", StringComparison.OrdinalIgnoreCase));
-            string name = (string)equipment["name"] ?? preview.EquipmentName;
-            return name + "（" + (string)equipment["equipmentId"] + "）"
+            return preview.EquipmentName + "（" + preview.EquipmentId + "）"
                 + $" · {((JArray)axes["axes"]).Count}" + T(" 轴", " axes")
                 + $" · {((JArray)io["digitalInputs"]).Count} DI · {((JArray)io["digitalOutputs"]).Count} DO"
                 + $" · {stationCount}" + T(" 工位", " stations")

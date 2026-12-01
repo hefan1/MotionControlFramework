@@ -879,7 +879,8 @@ namespace MotionControl.Host.Wpf
             }
             if (_equipmentPreparationPage != null)
             {
-                _equipmentPreparationPage.SetAutomaticStartReadiness(blockReason, checking);
+                _equipmentPreparationPage.SetAutomaticStartReadiness(blockReason, checking,
+                    isReady && _automaticStartReadinessKnown);
             }
 
         }

@@ -36,6 +36,8 @@ namespace MotionControl.EquipmentProjects
         private readonly TaskDeviceCapabilities _taskCapabilities;
         private readonly DeviceActionRegistry _actionRegistry;
         private readonly Func<string, TaskDeviceCapabilities> _resolveTaskCapabilities;
+        /// <summary>仅正式 Host 可证明当前报警交接 pending 属于本会话；普通工程服务不提供此证明。</summary>
+        private readonly Func<bool> _isCurrentAlarmPendingOwned;
         /// <summary>本机代码实际声明的任务能力；为空表示本服务没有完成后端执行能力核对。</summary>
         public TaskDeviceCapabilities TaskCapabilities { get { return _taskCapabilities; } }
 
@@ -46,7 +48,8 @@ namespace MotionControl.EquipmentProjects
             TaskDeviceCapabilities taskCapabilities = null,
             Action<string, MachineConfigurationStore, string> validateBackendConfiguration = null,
             DeviceActionRegistry actionRegistry = null,
-            Func<string, TaskDeviceCapabilities> resolveTaskCapabilities = null)
+            Func<string, TaskDeviceCapabilities> resolveTaskCapabilities = null,
+            Func<bool> isCurrentAlarmPendingOwned = null)
         {
             _store = store ?? throw new ArgumentNullException(nameof(store));
             _machineId = machineId ?? throw new ArgumentNullException(nameof(machineId));
@@ -57,6 +60,7 @@ namespace MotionControl.EquipmentProjects
             _taskCapabilities = taskCapabilities;
             _actionRegistry = actionRegistry;
             _resolveTaskCapabilities = resolveTaskCapabilities;
+            _isCurrentAlarmPendingOwned = isCurrentAlarmPendingOwned;
             _parameterPaths = new HashSet<string>(new[] { "Parameters/ControllerBackend.json",
                 "Parameters/StationPreparation.json", "Parameters/TaskMachine.json", "Parameters/DeviceVariables.json",
                 "Parameters/ManualAxisPositions.json", "Parameters/ManualAxisIoAssociations.json", "Parameters/AlarmCatalog.json", "Parameters/IoFeedbackAssociations.json",

@@ -56,6 +56,10 @@ namespace MotionControl.Framework.Runtime.Machine
         /// <summary>各工位最近一次准备结果。</summary>
         private readonly Dictionary<string, StationPreparationSnapshot> _preparationStates =
             new Dictionary<string, StationPreparationSnapshot>(StringComparer.OrdinalIgnoreCase);
+        /// <summary>实际步骤反馈所属连接周期；重连后不能把上次任务运行显示为本次准备。</summary>
+        private readonly Dictionary<string, Guid?> _preparationStepSessions =
+            new Dictionary<string, Guid?>(StringComparer.OrdinalIgnoreCase);
+        private long _preparationStepEvidenceGeneration;
         /// <summary>当前准备操作是否仍在执行或停止收尾。</summary>
         private bool _preparing;
         /// <summary>取消当前准备步骤；必须等后台任务和轴停止后才能归还命令权。</summary>
@@ -157,6 +161,45 @@ namespace MotionControl.Framework.Runtime.Machine
             }
         }
 
+        /// <summary>只读获取当前连接及安装版本的实际准备步骤；没有提供步骤能力时明确返回 NotProvided。</summary>
+        public PreparationStepReport ReadPreparationStepReport(string stationId, Guid? expectedSession,
+            long expectedConfigurationVersion)
+        {
+            if (!IsConnectionSessionCurrent(expectedSession))
+                return PreparationStepReport.Status(PreparationStepAvailability.Unavailable);
+            IStationPreparation selected;
+            IPreparationStepFeedback feedback;
+            long evidenceGeneration;
+            lock (_preparationSync)
+            {
+                if (_preparationConfigurationVersion != expectedConfigurationVersion)
+                    return PreparationStepReport.Status(PreparationStepAvailability.Unavailable);
+                selected = _preparations.FirstOrDefault(value => string.Equals(value.StationId, stationId,
+                    StringComparison.OrdinalIgnoreCase));
+                if (selected == null) return PreparationStepReport.Status(PreparationStepAvailability.Unavailable);
+                feedback = selected as IPreparationStepFeedback;
+                if (feedback != null && (!_preparationStepSessions.TryGetValue(selected.StationId, out Guid? reportSession)
+                    || reportSession != expectedSession))
+                    return PreparationStepReport.Status(PreparationStepAvailability.NotStarted);
+                evidenceGeneration = _preparationStepEvidenceGeneration;
+            }
+            PreparationStepReport report = feedback?.ReadPreparationStepReport()
+                ?? PreparationStepReport.Status(feedback == null
+                    ? PreparationStepAvailability.NotProvided : PreparationStepAvailability.Unavailable);
+            if (!IsConnectionSessionCurrent(expectedSession))
+                return PreparationStepReport.Status(PreparationStepAvailability.Unavailable);
+            lock (_preparationSync)
+            {
+                if (_preparationConfigurationVersion != expectedConfigurationVersion ||
+                    _preparationStepEvidenceGeneration != evidenceGeneration ||
+                    !_preparations.Any(value => string.Equals(value.StationId, stationId,
+                        StringComparison.OrdinalIgnoreCase) && ReferenceEquals(value, selected)))
+                    return PreparationStepReport.Status(PreparationStepAvailability.Unavailable);
+            }
+            return IsConnectionSessionCurrent(expectedSession) ? report
+                : PreparationStepReport.Status(PreparationStepAvailability.Unavailable);
+        }
+
         /// <summary>确认前只读检查现场；提交时仍由准备命令锁内再次执行完整准入。</summary>
         public async Task CheckPreparationBeforeConfirmationAsync(string stationId, Guid? session,
             long preparationVersion, MachineControlOwner owner, long observationVersion, long identityVersion, CancellationToken token)
@@ -252,6 +295,8 @@ namespace MotionControl.Framework.Runtime.Machine
                     if (expectedVersion.HasValue && _preparationConfigurationVersion != expectedVersion.Value) return false;
                     _preparations = ordered;
                     _preparationStates.Clear();
+                    _preparationStepSessions.Clear();
+                    ++_preparationStepEvidenceGeneration;
                     foreach (IStationPreparation item in ordered)
                         _preparationStates.Add(item.StationId, new StationPreparationSnapshot(item.StationId,
                             item.StationName, StationPreparationState.NotPrepared, "尚未准备", "请执行工位回零。"));
@@ -612,7 +657,18 @@ namespace MotionControl.Framework.Runtime.Machine
                         RaisePreparationChanged();
                     });
                     EnsureConnectionSessionCurrent(session, "启动工位准备动作");
-                    try { await item.ExecuteAsync(progress, token).ConfigureAwait(false); }
+                    try
+                    {
+                        // 设备适配器在返回任务前清除旧步骤；发布连接归属后才允许界面读取新记录。
+                        lock (_preparationSync)
+                        {
+                            _preparationStepSessions.Remove(item.StationId);
+                            ++_preparationStepEvidenceGeneration;
+                        }
+                        Task execution = item.ExecuteAsync(progress, token);
+                        lock (_preparationSync) _preparationStepSessions[item.StationId] = session;
+                        await execution.ConfigureAwait(false);
+                    }
                     finally { lock (_preparationSync) acceptingProgress = false; }
                     ThrowIfPreparationStopRequested(token);
                     await item.ValidateReadyAsync(token).ConfigureAwait(false);

@@ -14,7 +14,7 @@ namespace MotionControl.TaskEngine.MachineDevice.Preparation
 {
     /// <summary>把一次任务准备适配为框架通用工位准备；只使用现有会话设备，不创建第二控制器。</summary>
     public sealed class TaskStationPreparation : IStationPreparation, IPreparationActionPreview,
-        IPreparationDefinitionPreview
+        IPreparationDefinitionPreview, IPreparationStepFeedback
     {
         /// <summary>已冻结的工位准备定义。</summary>
         private readonly TaskStationPreparationDefinition _definition;
@@ -69,6 +69,46 @@ namespace MotionControl.TaskEngine.MachineDevice.Preparation
         /// <summary>与当前任务会话一起安装的静态定义；不代表当前轴和 IO 已通过验收。</summary>
         public PreparationDefinitionSummary DefinitionSummary => _definitionSummary;
 
+        /// <summary>只读转发本任务会话的真实执行节点；尚未执行与无反馈分开表示。</summary>
+        public PreparationStepReport ReadPreparationStepReport()
+        {
+            TaskRunSnapshot run = _machine.ReadPreparationTaskSnapshot(_definition.TaskId);
+            if (run == null) return PreparationStepReport.Status(PreparationStepAvailability.NotStarted);
+            return new PreparationStepReport(PreparationStepAvailability.Available,
+                _definitionSummary.TaskName, run.RunId, MapRunState(run.State), run.Error?.Message,
+                run.Nodes.Select(node => new PreparationStepEntry(node.ExecutionId,
+                    node.ParentExecutionId, node.TaskId, node.NodeId, node.Name,
+                    MapStepState(node.State), node.Detail, node.UpdatedAtUtc)));
+        }
+
+        private static PreparationStepRunState MapRunState(TaskRunState state)
+        {
+            switch (state)
+            {
+                case TaskRunState.Running: return PreparationStepRunState.Running;
+                case TaskRunState.Paused: return PreparationStepRunState.Paused;
+                case TaskRunState.Cancelling: return PreparationStepRunState.Cancelling;
+                case TaskRunState.Completed: return PreparationStepRunState.Completed;
+                case TaskRunState.Cancelled: return PreparationStepRunState.Cancelled;
+                case TaskRunState.Failed: return PreparationStepRunState.Failed;
+                default: throw new InvalidOperationException("未知准备任务运行状态：" + state);
+            }
+        }
+
+        private static PreparationStepState MapStepState(TaskNodeState state)
+        {
+            switch (state)
+            {
+                case TaskNodeState.Running: return PreparationStepState.Running;
+                case TaskNodeState.Waiting: return PreparationStepState.Waiting;
+                case TaskNodeState.Moving: return PreparationStepState.Moving;
+                case TaskNodeState.Completed: return PreparationStepState.Completed;
+                case TaskNodeState.Cancelled: return PreparationStepState.Cancelled;
+                case TaskNodeState.Failed: return PreparationStepState.Failed;
+                default: throw new InvalidOperationException("未知准备任务步骤状态：" + state);
+            }
+        }
+
         /// <summary>开始前核对会话未生产、无在制品且关联轴停稳；不把未知信号当作安全。</summary>
         public Task ValidateStartAsync(CancellationToken cancellationToken)
         {
@@ -85,6 +125,7 @@ namespace MotionControl.TaskEngine.MachineDevice.Preparation
         /// <summary>执行已校验准备任务并转发实际活动节点；只完成准备，不进入生产。</summary>
         public async Task ExecuteAsync(IProgress<StationPreparationProgress> progress, CancellationToken cancellationToken)
         {
+            _machine.ClearPreparationTaskSnapshot(_definition.TaskId);
             await ValidateStartAsync(cancellationToken).ConfigureAwait(false);
             await _machine.ExecutePreparationTaskAsync(_definition.TaskId, snapshot =>
             {

@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
 using MotionControl.Framework.Runtime.Configuration;
+using MotionControl.Framework.Runtime.Recovery;
 using MotionControl.TaskEngine.Editing;
 using MotionControl.TaskEngine.Machine;
 using Newtonsoft.Json;
@@ -50,6 +51,10 @@ namespace MotionControl.EquipmentProjects
                 WriteStationDraft(store, selected);
                 // 每个工程独立编号；Host 再绑定最终目录，防止复用其他项目的控制器会话。
                 File.WriteAllText(Path.Combine(temporary, "ProjectSession.id"), Guid.NewGuid().ToString("N"), new UTF8Encoding(false));
+                // 只为当前尚未发布的新软件工程建立首次报警交接基线；旧工程和旧会话绝不自动补写。
+                string runtime = Path.Combine(store.GetMachineDirectory(DefaultMachineId), "Runtime");
+                AlarmContinuityRecordFile.WriteNew(Path.Combine(runtime, AlarmContinuityRecordFile.CleanFileName),
+                    AlarmContinuityRecordFile.CleanContent(DefaultMachineId));
                 var marker = new JObject
                 {
                     ["schemaVersion"] = 2, ["format"] = ProjectFormat,

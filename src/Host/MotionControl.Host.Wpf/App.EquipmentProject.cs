@@ -31,7 +31,8 @@ namespace MotionControl.Host.Wpf
                     null,
                     selection => HostEquipmentProjectCardValidation.Validate(selection, _configurationStore, MachineId),
                     HostTaskCapabilities.ForCurrentProject(_configurationStore, MachineId),
-                    ValidateEquipmentProjectBackend, _deviceActions, HostTaskCapabilities.ForBackend);
+                    ValidateEquipmentProjectBackend, _deviceActions, HostTaskCapabilities.ForBackend,
+                    () => _alarmContinuity?.IsOwnedPendingCurrent() == true);
             return _equipmentProjectService;
         }
 

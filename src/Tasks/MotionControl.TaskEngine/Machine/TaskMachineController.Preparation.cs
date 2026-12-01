@@ -17,6 +17,11 @@ namespace MotionControl.TaskEngine.Machine
         private readonly HashSet<string> _completedPreparationTasks = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         /// <summary>当前准备任务；与生产共用同一设备命令权。</summary>
         private TaskRun _preparationRun;
+        /// <summary>正在执行的准备任务编号；只用于将活动快照归属到正确准备项。</summary>
+        private string _preparationRunTaskId;
+        /// <summary>每项准备最近一次真实执行结果；重新开始该项时清除，不参与准备资格。</summary>
+        private readonly Dictionary<string, TaskRunSnapshot> _preparationRunSnapshots =
+            new Dictionary<string, TaskRunSnapshot>(StringComparer.OrdinalIgnoreCase);
         /// <summary>包括执行前检查在内的准备占用，防止启动或复位插入。</summary>
         private bool _preparationActive;
         /// <summary>准备执行器已完整收尾的信号，关闭会话时必须等待。</summary>
@@ -42,6 +47,29 @@ namespace MotionControl.TaskEngine.Machine
             lock (_sync) ValidatePreparationAllowedCore();
         }
 
+        /// <summary>读取当前或最近一次准备任务的实际节点快照；未执行时返回 null。</summary>
+        public TaskRunSnapshot ReadPreparationTaskSnapshot(string taskId)
+        {
+            if (string.IsNullOrWhiteSpace(taskId)) return null;
+            TaskRun active;
+            TaskRunSnapshot completed;
+            lock (_sync)
+            {
+                if (!_preparationChecks.ContainsKey(taskId)) return null;
+                active = string.Equals(_preparationRunTaskId, taskId, StringComparison.OrdinalIgnoreCase)
+                    ? _preparationRun : null;
+                _preparationRunSnapshots.TryGetValue(taskId, out completed);
+            }
+            return active?.GetSnapshot() ?? completed;
+        }
+
+        /// <summary>新一轮准备已开始时撤销该任务的旧步骤记录；不会改变准备资格。</summary>
+        public void ClearPreparationTaskSnapshot(string taskId)
+        {
+            if (string.IsNullOrWhiteSpace(taskId)) return;
+            lock (_sync) _preparationRunSnapshots.Remove(taskId);
+        }
+
         /// <summary>调用方持锁时检查准备与生产、关闭及其他准备命令互斥。</summary>
         private void ValidatePreparationAllowedCore()
         {
@@ -62,6 +90,7 @@ namespace MotionControl.TaskEngine.Machine
                 ValidatePreparationAllowedCore();
                 if (!_preparationChecks.ContainsKey(taskId)) throw new InvalidOperationException("准备任务尚未登记：" + taskId);
                 _completedPreparationTasks.Remove(taskId);
+                _preparationRunSnapshots.Remove(taskId);
                 _preparationActive = true;
                 _preparationSettled = NewSignal();
             }
@@ -83,6 +112,7 @@ namespace MotionControl.TaskEngine.Machine
                         run = new TaskExecutionEngine(_actions).StartPreparation(_library[taskId], _device,
                             _library.Values.Where(item => !string.Equals(item.TaskId, taskId, StringComparison.OrdinalIgnoreCase)), this, linked.Token);
                         _preparationRun = run;
+                        _preparationRunTaskId = taskId;
                         var gate = AlarmService as IMachineAlarmStartGate;
                         if (gate == null) throw new InvalidOperationException("报警服务不支持原子检查工位准备许可。");
                         // 运行已预先暂停；报警锁内只发放内存许可，设备动作在锁外执行。
@@ -94,6 +124,7 @@ namespace MotionControl.TaskEngine.Machine
                         await Task.WhenAny(run.Completion, Task.Delay(100)).ConfigureAwait(false);
                     }
                     TaskRunSnapshot result = await run.Completion.ConfigureAwait(false);
+                    lock (_sync) _preparationRunSnapshots[taskId] = result;
                     report?.Invoke(result);
                     linked.Token.ThrowIfCancellationRequested();
                     if (result.State == TaskRunState.Cancelled) throw new OperationCanceledException("工位准备已停止。");
@@ -120,9 +151,13 @@ namespace MotionControl.TaskEngine.Machine
                         run.Cancel();
                         await run.Completion.ConfigureAwait(false);
                     }
+                    TaskRunSnapshot finalSnapshot = run?.GetSnapshot();
                     lock (_sync)
                     {
+                        if (finalSnapshot != null)
+                            _preparationRunSnapshots[taskId] = finalSnapshot;
                         _preparationRun = null;
+                        _preparationRunTaskId = null;
                         _preparationActive = false;
                         _preparationSettled.TrySetResult(true);
                     }

@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Text;
 using MotionControl.Framework.Runtime.Configuration;
+using MotionControl.Framework.Runtime.Recovery;
 
 namespace MotionControl.Host.Wpf.Recovery
 {
@@ -32,13 +33,13 @@ namespace MotionControl.Host.Wpf.Recovery
         {
             if (configuration == null) throw new ArgumentNullException(nameof(configuration));
             string directory = Path.Combine(configuration.GetMachineDirectory(machineId), "Runtime");
-            _cleanPath = Path.Combine(directory, "AlarmContinuity.clean");
-            _pendingPath = Path.Combine(directory, "AlarmContinuity.pending");
-            _cleanContent = "MC-ALARM-CONTINUITY|1|" + machineId;
+            _cleanPath = Path.Combine(directory, AlarmContinuityRecordFile.CleanFileName);
+            _pendingPath = Path.Combine(directory, AlarmContinuityRecordFile.PendingFileName);
+            _cleanContent = AlarmContinuityRecordFile.CleanContent(machineId);
             _pendingContent = _cleanContent + "|" + Guid.NewGuid().ToString("N");
         }
 
-        /// <summary>建立动作前的持久待交接记录；首次部署、旧记录或任何读写故障均保持未知。</summary>
+        /// <summary>建立动作前的持久待交接记录；缺失、旧记录或读写故障均保持未知。</summary>
         public void Open()
         {
             lock (_sync)
@@ -62,7 +63,7 @@ namespace MotionControl.Host.Wpf.Recovery
                         BlockReason = "报警交接记录损坏或设备身份不匹配，不能推断旧报警已恢复。";
                         return;
                     }
-                    WriteNew(_pendingPath, _pendingContent);
+                    AlarmContinuityRecordFile.WriteNew(_pendingPath, _pendingContent);
                     _ownsPending = true;
                     File.Delete(_cleanPath);
                 }
@@ -83,6 +84,23 @@ namespace MotionControl.Host.Wpf.Recovery
             }
         }
 
+        /// <summary>仅证明磁盘待交接记录仍由本实例持有；不解除报警或恢复门禁。</summary>
+        public bool IsOwnedPendingCurrent()
+        {
+            lock (_sync)
+            {
+                if (!_ownsPending || BlockReason != null) return false;
+                try
+                {
+                    return Exists(_pendingPath) && !Exists(_cleanPath)
+                        && new FileInfo(_pendingPath).Length == Encoding.UTF8.GetByteCount(_pendingContent)
+                        && string.Equals(File.ReadAllText(_pendingPath, Encoding.UTF8), _pendingContent,
+                            StringComparison.Ordinal);
+                }
+                catch { return false; }
+            }
+        }
+
         /// <summary>仅调用方已核实旧来源和设备停止均安全收尾，且本会话没有未知情况时标记结束。</summary>
         public void CloseIfSettled(bool settled)
         {
@@ -93,7 +111,7 @@ namespace MotionControl.Host.Wpf.Recovery
                 {
                     if (!Exists(_pendingPath) || File.ReadAllText(_pendingPath, Encoding.UTF8) != _pendingContent || Exists(_cleanPath))
                         throw new InvalidOperationException("待交接记录已变化，不能替其他会话收尾。");
-                    WriteNew(_cleanPath, _cleanContent);
+                    AlarmContinuityRecordFile.WriteNew(_cleanPath, _cleanContent);
                     File.Delete(_pendingPath);
                     _ownsPending = false;
                 }
@@ -110,18 +128,6 @@ namespace MotionControl.Host.Wpf.Recovery
             try { File.GetAttributes(path); return true; }
             catch (FileNotFoundException) { return false; }
             catch (DirectoryNotFoundException) { return false; }
-        }
-
-        /// <summary>独占创建并刷新文件，避免覆盖旧证据或以未完成写入放行动作。</summary>
-        private static void WriteNew(string path, string content)
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(path));
-            using (var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.Read))
-            {
-                byte[] bytes = Encoding.UTF8.GetBytes(content);
-                stream.Write(bytes, 0, bytes.Length);
-                stream.Flush(true);
-            }
         }
     }
 }
