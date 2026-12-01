@@ -65,7 +65,7 @@ namespace MotionControl.TaskEngine.Execution
                 {
                     interrupted = 0;
                     stopped = null;
-                    await scope.StepAsync(() =>
+                    await scope.SubmitCommandAsync(() =>
                     {
                         Action begin = () =>
                         {

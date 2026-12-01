@@ -68,6 +68,7 @@ namespace MotionControl.TaskEngine.Execution
                             return;
                         }
                         string result = node.Prefix + number.ToString("D5", CultureInfo.InvariantCulture);
+                        scope.RequireCommandRequest();
                         _device.WriteVariable(node.TargetVariable, result);
                         scope.Diagnostics = new TaskStepDiagnostics("已读取锁存数据并写入变量", new[] {
                             new TaskObservedValue(node.TargetVariable, "非零且稳定", result, true,

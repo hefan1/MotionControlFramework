@@ -55,7 +55,7 @@ namespace MotionControl.Host.Wpf
                 ShowPanelNotice(mode == PanelMode.Auto ? "已切到自动，等待启动。" : "已切到手动。");
             }
             catch (Exception error) { ShowPanelNotice(error.Message); }
-            finally { RefreshPanelMode(); }
+            finally { await RefreshAutomaticStartReadinessAsync(); }
         }
     }
 }

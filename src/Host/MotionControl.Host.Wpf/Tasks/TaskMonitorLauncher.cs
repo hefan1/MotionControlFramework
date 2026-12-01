@@ -263,8 +263,12 @@ namespace MotionControl.Host.Wpf.Tasks
             if (snapshot.IsStepDebug && !stepDebug) return GetText("流程调试请在原页继续");
             if (stepDebug && snapshot.HasStarted && !snapshot.IsStepDebug) return GetText("流程调试自动会话提示");
             var state = snapshot.State;
-            if (state == TaskMachineState.NeedsReset || state == TaskMachineState.Paused || state == TaskMachineState.Faulted)
-                return "请先处理现场状态并按报警复位。";
+            if (state == TaskMachineState.NeedsReset)
+                return "任务尚未复位，请按顶部“复位”；复位不产生运动，之后再明确启动。";
+            if (state == TaskMachineState.Paused)
+                return "任务已暂停并保留工步；核对当前机构和等待条件后按顶部“复位”，再按“继续”。";
+            if (state == TaskMachineState.Faulted)
+                return "任务故障未复位；查看当前报警和工位反馈，排除原因后按顶部“复位”，再核对启动条件。";
             return state == TaskMachineState.Ready ? null : "任务当前不能启动，请查看任务运行状态。";
         }
 

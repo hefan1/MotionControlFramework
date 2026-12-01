@@ -32,11 +32,21 @@ namespace MotionControl.Host.Wpf.Tasks
                     station.Actions.Select(action => new StationOperatorButtonDisplay(action.ActionId, action.Name)).ToArray()))
                 .ToArray();
             TaskRunSnapshot run = operation.Run;
-            var step = run?.Nodes.LastOrDefault(node => node.State == TaskNodeState.Waiting
-                || node.State == TaskNodeState.Moving || node.State == TaskNodeState.Running);
             bool active = run?.State == TaskRunState.Running || run?.State == TaskRunState.Paused || run?.State == TaskRunState.Cancelling;
             string status = active ? DescribeOperatorRunState(run) : operation.ReviewRequired ? "待核查" : DescribeOperatorRunState(run);
-            string detail = step == null ? run?.Error?.Message : step.Name + " · " + step.Detail;
+            string detail = null;
+            if (run != null)
+            {
+                var station = stations.FirstOrDefault(item => item.StationId == operation.StationId);
+                var projection = TaskStationOperationProjection.ReadOperatorAction(operation.StationId,
+                    station?.Name ?? operation.StationId, run);
+                bool showEndReason = run.Error != null || run.State == TaskRunState.Cancelling
+                    || run.PauseStatus == TaskPauseStatus.Pending || run.PauseStatus == TaskPauseStatus.Failed;
+                string feedback = !showEndReason && (projection.WaitItems.Count > 0 || !projection.HasWaitInformation)
+                    ? StationOperatorPresentation.DescribeWaitItems(projection.WaitItems, projection.HasWaitInformation, _monitor.T)
+                    : projection.Description;
+                detail = string.Join(" · ", new[] { projection.StepName, feedback }.Where(value => !string.IsNullOrWhiteSpace(value)));
+            }
             StationOperatorRunDisplay displayedOperation = run == null && !operation.ReviewRequired ? null
                 : new StationOperatorRunDisplay(operation.StationId, operation.ActionId,
                     active,

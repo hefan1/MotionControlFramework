@@ -38,6 +38,8 @@ namespace MotionControl.TaskEngine.Execution
         private readonly TaskExecutionScope _parent;
         /// <summary>所属工位要求的活动请求复核；无多请求工位时为空。</summary>
         private readonly Action _beforeStep;
+        /// <summary>新命令下发前的工位请求复核；采样和已接受动作的收尾不经过此入口。</summary>
+        private readonly Action _beforeCommand;
         /// <summary>本节点的绝对活动时间截止值，单位毫秒。</summary>
         private double _deadline;
         /// <summary>步骤内异常从运行许可传递至故障锁存期间保留的在途凭证。</summary>
@@ -64,12 +66,13 @@ namespace MotionControl.TaskEngine.Execution
 
         /// <summary>从父调用继承取消和时间边界，并生成独立调用编号。</summary>
         internal TaskExecutionScope(TaskRun run, string taskId, TaskNode node,
-            TaskExecutionScope parent, CancellationToken token, Action beforeStep = null)
+            TaskExecutionScope parent, CancellationToken token, Action beforeStep = null, Action beforeCommand = null)
         {
             Run = run; TaskId = taskId; Node = node; ParentId = parent?.ExecutionId; Token = token;
             ResourceLease = parent?.ResourceLease;
             _parent = parent;
             _beforeStep = beforeStep;
+            _beforeCommand = beforeCommand;
             _deadline = run.ActiveMilliseconds + node.TimeoutMs;
         }
 
@@ -103,6 +106,15 @@ namespace MotionControl.TaskEngine.Execution
                 finally { handoff?.Dispose(); }
             }, Token);
         }
+
+        /// <summary>等待资源或恢复许可后，在真正提交新动作的同一运行门内重新核对请求。</summary>
+        internal Task SubmitCommandAsync(Action command)
+        {
+            return StepAsync(() => { RequireCommandRequest(); command(); });
+        }
+
+        /// <summary>供原子采样提交中的变量写入复核，调用方已经处于 StepAsync 的运行门内。</summary>
+        internal void RequireCommandRequest() { _beforeCommand?.Invoke(); }
 
         /// <summary>异步设备动作等待期间也检查活动时限；暂停已冻结运行时钟，无需进入步骤门控。</summary>
         internal void RequireTimeBudget()

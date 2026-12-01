@@ -129,6 +129,45 @@ namespace MotionControl.Framework.Runtime.Machine
             get { lock (_statusLock) return _productionStopReviewRequired; }
         }
 
+        /// <summary>当前连接已停稳且原任务暂停、资源状态可确认。仅供普通复位免重复确认，命令仍须重新校验。</summary>
+        public bool IsCurrentProductionStopConfirmed
+        {
+            get
+            {
+                Guid? session = ConnectionSessionId;
+                if (!MatchesConfirmedProductionStop(session)) return false;
+                IAutomaticProductionPause participant;
+                lock (_controlOwnerLock) participant = _taskEngineOwner as IAutomaticProductionPause;
+                if (participant == null) return false;
+                try
+                {
+                    if (!participant.IsAutomaticPauseConfirmed) return false;
+                }
+                catch (Exception error)
+                {
+                    System.Diagnostics.Trace.TraceError("读取原任务暂停确认失败，保留停止核查：" + error);
+                    return false;
+                }
+                var resources = GetTaskResourceRecoveryState();
+                if (resources == TaskResourceRecoveryState.Blocked || resources == TaskResourceRecoveryState.Unknown) return false;
+                lock (_controlOwnerLock)
+                    if (!ReferenceEquals(_taskEngineOwner, participant)) return false;
+                return IsConnectionSessionCurrent(session) && MatchesConfirmedProductionStop(session);
+            }
+        }
+
+        /// <summary>只读取原停止请求的完成事实，不以旧连接记录或失败任务推断已停稳。</summary>
+        private bool MatchesConfirmedProductionStop(Guid? session)
+        {
+            if (Volatile.Read(ref _panelStopUnconfirmed) != 0 || Volatile.Read(ref _productionStopsPending) != 0
+                || !Volatile.Read(ref _stopFeedbackInFlight).IsCompleted) return false;
+            lock (_readSessionLock)
+            lock (_statusLock)
+                return session.HasValue && _connectionSessionId == session && _productionStopSession == session
+                    && _state == MachineRunState.Stopped && _productionStopReviewRequired
+                    && _productionStop?.Task.Status == TaskStatus.RanToCompletion;
+        }
+
         /// <summary>冻结启动资格，受控暂停当前入口并复核轴和资源；不释放输出或清空工步。</summary>
         public async Task StopAutomaticProductionAsync(CancellationToken cancellationToken)
         {

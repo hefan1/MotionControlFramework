@@ -256,6 +256,7 @@ namespace MotionControl.TaskEngine.Execution
                         _run.Report(scope, TaskNodeState.Waiting, scope.WaitDetail);
                         if (matched)
                         {
+                            scope.RequireCommandRequest();
                             _device.WriteBooleanPair(node.FirstVariableName, first.Value, node.SecondVariableName, second.Value);
                             complete = true;
                         }

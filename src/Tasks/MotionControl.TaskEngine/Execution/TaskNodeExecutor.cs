@@ -50,7 +50,8 @@ namespace MotionControl.TaskEngine.Execution
         private async Task ExecuteNodeAsync(string taskId, TaskNode node, TaskExecutionScope parent, CancellationToken token)
         {
             var scope = new TaskExecutionScope(_run, taskId, node, parent, token,
-                _station == null ? (Action)null : () => _station.Machine.RequireActiveMultiRequest(_station));
+                _station == null ? (Action)null : () => _station.Machine.RequireActiveMultiRequest(_station),
+                _station == null ? (Action)null : () => _station.Machine.RequireActiveSingleRequest(_station));
             bool registered = false;
             bool bodyCompleted = false;
             while (true)
@@ -91,7 +92,7 @@ namespace MotionControl.TaskEngine.Execution
                         scope.CompleteFailureHandoff();
                         throw failure;
                     }
-                    if (!registered || _run.ExpansionLimitHit || error is MultiRequestHandshakeException)
+                    if (!registered || _run.ExpansionLimitHit || error is TaskRequestHandshakeException)
                     {
                         // 活动请求变化及规模上限不能重进可能已执行一半的节点，先锁存工位再收尾。
                         Task failedStop;
@@ -137,6 +138,7 @@ namespace MotionControl.TaskEngine.Execution
                 {
                     bool? value = _device.ReadInput(sample.InputName);
                     if (!value.HasValue) throw new InvalidOperationException("逻辑输入 '" + sample.InputName + "' 当前没有有效数据，未写入变量 '" + sample.VariableName + "'。");
+                    scope.RequireCommandRequest();
                     _device.WriteVariable(sample.VariableName, value.Value);
                     scope.Diagnostics = new TaskStepDiagnostics("本次读取逻辑输入并写入设备变量", new[] {
                         new TaskObservedValue(sample.InputName, "有效采样", value.Value.ToString(), true,
@@ -150,7 +152,7 @@ namespace MotionControl.TaskEngine.Execution
             else if (node is DeviceActionNode deviceAction)
                 await DeviceActionAsync(scope, deviceAction).ConfigureAwait(false);
             else if (node is SetVariableNode assignment)
-                await scope.StepAsync(() =>
+                await scope.SubmitCommandAsync(() =>
                 {
                     object value = ReadRequired(assignment.Value);
                     _device.WriteVariable(assignment.VariableName, value);

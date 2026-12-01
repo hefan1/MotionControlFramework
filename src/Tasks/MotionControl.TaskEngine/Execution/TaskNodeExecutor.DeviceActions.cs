@@ -32,7 +32,7 @@ namespace MotionControl.TaskEngine.Execution
             {
                 acquired = await AcquireActionResourcesAsync(scope, resources).ConfigureAwait(false);
                 actionCancellation = CancellationTokenSource.CreateLinkedTokenSource(scope.Token);
-                await scope.StepAsync(() =>
+                await scope.SubmitCommandAsync(() =>
                 {
                     inFlight = _run.RegisterInFlightOperation();
                     started = true;

@@ -8,9 +8,9 @@ using MotionControl.TaskEngine.Execution;
 namespace MotionControl.TaskEngine.Machine
 {
     /// <summary>活动请求丢失时不能在原调用栈内重试可能已部分执行的动作。</summary>
-    internal sealed class MultiRequestHandshakeException : InvalidOperationException
+    internal sealed class TaskRequestHandshakeException : InvalidOperationException
     {
-        internal MultiRequestHandshakeException(string message, Exception inner = null) : base(message, inner) { }
+        internal TaskRequestHandshakeException(string message, Exception inner = null) : base(message, inner) { }
     }
 
     /// <summary>一个工位的多个独立请求共享一名执行 worker，动作按绑定顺序串行，完成反馈分别复归。</summary>
@@ -25,11 +25,11 @@ namespace MotionControl.TaskEngine.Machine
             try { _device.ReadHandshake(binding.RequestVariable, binding.CompletedVariable, out request, out completed); }
             catch (Exception error)
             {
-                throw new MultiRequestHandshakeException("工位 '" + station.Configuration.StationId + "' 的自动任务 '"
+                throw new TaskRequestHandshakeException("工位 '" + station.Configuration.StationId + "' 的自动任务 '"
                     + binding.Name + "' 活动请求读取失败；未执行下一步骤。", error);
             }
             if (request != true || completed != false)
-                throw new MultiRequestHandshakeException("工位 '" + station.Configuration.StationId + "' 的自动任务 '"
+                throw new TaskRequestHandshakeException("工位 '" + station.Configuration.StationId + "' 的自动任务 '"
                     + binding.Name + "' 活动请求或完成反馈已变化："
                     + binding.RequestVariable + "=" + Show(request) + "；"
                     + binding.CompletedVariable + "=" + Show(completed) + "。未执行下一步骤。");

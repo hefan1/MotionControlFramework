@@ -896,7 +896,7 @@ namespace MotionControl.Host.Wpf
             UpdateMachineStateDisplay();
             try
             {
-                // 对话框可能长时间打开；只有同一个身份确认后才能继续复位。
+                // 保留点击时身份；需要现场核查的确认窗口返回后仍使用同一身份。
                 long identityVersion = runtime.CaptureOperatorPermission(IdentityPermission.Run);
                 if (_isMachineCommandRunning || _isMachineStopRunning) throw new InvalidOperationException("设备命令正在处理，请等待完成。");
                 if (_softwareControllerSelected && !_motionCardSessionConnected) throw new InvalidOperationException("控制器未连接。");
@@ -907,8 +907,8 @@ namespace MotionControl.Host.Wpf
                     && runtime.State != MachineRunState.Stopped && runtime.State != MachineRunState.Alarmed
                     && !(runtime.State == MachineRunState.Ready && taskOwner && taskLauncher?.NeedsResetFromHost == true))
                     throw new InvalidOperationException("当前设备状态不需要或不允许整机复位。");
-                bool confirmedStoppedProduction = false;
-                if (runtime.ProductionStopReviewRequired)
+                bool confirmedStoppedProduction = runtime.IsCurrentProductionStopConfirmed;
+                if (runtime.ProductionStopReviewRequired && !confirmedStoppedProduction)
                 {
                     string message = GetLocalizedText("停止后核查提示");
                     var session = runtime.ConnectionSessionId;
@@ -972,8 +972,7 @@ namespace MotionControl.Host.Wpf
             }
             if (runtime != null && runtime.State == MachineRunState.Ready)
             {
-                var launcher = _taskMonitorPage as Tasks.TaskMonitorLauncher;
-                _automaticStartBlockReason = launcher == null ? "任务运行入口尚未就绪。" : launcher.GetHostStartBlockReason();
+                _automaticStartBlockReason = ReadAutomaticStartBlockReason();
                 _automaticStartReadinessKnown = true;
                 UpdateMachineStateDisplay();
                 return;

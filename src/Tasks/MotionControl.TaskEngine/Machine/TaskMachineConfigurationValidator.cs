@@ -134,15 +134,16 @@ namespace MotionControl.TaskEngine.Machine
                         errors.Add(prefix + "按钮「" + action.Name + "」不能直接绑定自动生产或整机初始化任务；请定义独立的单次任务。");
                 }
             }
-            var multiCompletionSignals = new HashSet<string>(configuration.Stations.Where(station => station?.AutomaticTasks != null)
-                .SelectMany(station => station.AutomaticTasks.Where(binding => binding != null)
-                    .Select(binding => binding.CompletedVariable))
+            // 单请求和多请求遵守同一交接契约：任务只处理工艺，完成反馈由工位在动作收尾后发布。
+            var completionSignals = new HashSet<string>(configuration.Stations.Where(station => station?.Mode == StationTaskMode.OnRequest)
+                .SelectMany(station => station.AutomaticTasks == null ? new[] { station.CompletedVariable }
+                    : station.AutomaticTasks.Where(binding => binding != null).Select(binding => binding.CompletedVariable))
                 .Where(ValidName), StringComparer.OrdinalIgnoreCase);
             errors.AddRange(TaskSharedMechanismValidator.Validate(configuration, catalog));
-            if (multiCompletionSignals.Count != 0)
+            if (completionSignals.Count != 0)
                 foreach (TaskDefinition task in library.Values)
-                    foreach (string written in WrittenVariables(task.Root).Where(multiCompletionSignals.Contains).Distinct(StringComparer.OrdinalIgnoreCase))
-                        errors.Add("任务 " + task.TaskId + " 不能直接写多自动任务完成变量 " + written + "；完成反馈只由工位交接发布。");
+                    foreach (string written in WrittenVariables(task.Root).Where(completionSignals.Contains).Distinct(StringComparer.OrdinalIgnoreCase))
+                        errors.Add("任务 " + task.TaskId + " 不能直接写工位完成变量 " + written + "；完成反馈只由工位交接发布。");
             if (!configuration.Stations.Any(station => station != null && station.Enabled)) errors.Add("至少启用一个自动工位。");
             return errors.AsReadOnly();
         }

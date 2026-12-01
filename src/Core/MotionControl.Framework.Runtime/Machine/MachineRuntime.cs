@@ -611,6 +611,8 @@ namespace MotionControl.Framework.Runtime.Machine
                         }
                     }
 
+                    // 普通工艺报警可先发布Alarmed；旧监控仍可能在SDK读取中，复位不能先于它发布Ready。
+                    await StopEmergencyStopMonitorAsync().ConfigureAwait(false);
                     EnsureConnectionSessionCurrent(session, "读取复位前急停");
                     await UpdateEmergencyStopAlarmAsync(cancellationToken, resetSession: session).ConfigureAwait(false);
                     EnsureResetCanContinue(session, alarmVersion, stopGeneration, "执行报警复位");

@@ -89,12 +89,23 @@ namespace MotionControl.Host.Wpf
         {
             string issue = PanelRunIssue();
             if (issue != null) return issue;
-            issue = GetPanelStartModeIssue();
-            if (!string.IsNullOrWhiteSpace(issue)) return issue;
+            if (_machineRuntime.State == MachineRunState.Ready && !_automaticStartReadinessKnown)
+                return "正在检查启动条件。";
+            return ReadAutomaticStartBlockReason();
+        }
+
+        /// <summary>顶栏与准备页共用当前启动原因；只读运行时、任务入口和模式，不执行设备命令。</summary>
+        private string ReadAutomaticStartBlockReason()
+        {
+            if (_machineRuntime == null) return "控制器未连接。";
+            // 报警、停止和待复位等实际状态优先，不能被“切到自动”遮盖。
             if (_machineRuntime.State != MachineRunState.Ready)
                 return _machineRuntime.StateReason ?? "设备未就绪，请查看当前状态。";
-            if (!_automaticStartReadinessKnown) return "正在检查启动条件。";
-            return _automaticStartBlockReason;
+            string recoveryReason = _recoveryStartBlockReason?.Invoke();
+            if (!string.IsNullOrWhiteSpace(recoveryReason)) return recoveryReason;
+            var launcher = _taskMonitorPage as Tasks.TaskMonitorLauncher;
+            string taskReason = launcher == null ? "任务运行入口尚未就绪。" : launcher.GetHostStartBlockReason();
+            return !string.IsNullOrWhiteSpace(taskReason) ? taskReason : GetPanelStartModeIssue();
         }
 
         private string PanelResetIssue()

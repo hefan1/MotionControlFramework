@@ -696,6 +696,30 @@ namespace MotionControl.Host.Wpf.Operation
             var selected = StationsGrid.SelectedItem as PreparationRow ?? _selectedPreparationRow;
             return selected != null && _rows.Contains(selected) ? selected : null;
         }
+
+        /// <summary>按当前连接及准备版本只读定位关联项；保留筛选，范围外的选择沿用明确提示。</summary>
+        public bool FocusPreparationById(string stationId)
+        {
+            Refresh();
+            var runtime = _runtime;
+            if (!_rowScopeTrusted || runtime == null || string.IsNullOrWhiteSpace(stationId)
+                || !ReferenceEquals(runtime, _rowRuntime) || !runtime.IsConnectionSessionCurrent(_rowSession)
+                || runtime.ControlOwner != _rowOwner || runtime.PreparationConfigurationVersion != _rowVersion)
+                return false;
+            var row = _rows.SingleOrDefault(item => string.Equals(item.Id, stationId, StringComparison.OrdinalIgnoreCase));
+            if (row == null) return false;
+            _selectedPreparationRow = row;
+            StationsGrid.SelectedItem = _visibleRows.Contains(row) ? row : null;
+            Refresh();
+            if (ReferenceEquals(row, CurrentPreparationSelection()) && _rowScopeTrusted
+                && ReferenceEquals(runtime, _rowRuntime) && runtime.IsConnectionSessionCurrent(_rowSession)
+                && runtime.ControlOwner == _rowOwner && runtime.PreparationConfigurationVersion == _rowVersion)
+            {
+                if (StationsGrid.SelectedItem != null) StationsGrid.ScrollIntoView(row);
+                return true;
+            }
+            return false;
+        }
         /// <summary>筛选当前准备清单，不装载任务或提交准备。</summary>
         private void PreparationSearch_Changed(object sender, TextChangedEventArgs e)
         { if (_visibleRows != null) Refresh(); }

@@ -108,7 +108,7 @@ namespace MotionControl.TaskEngine.Execution
             try
             {
                 acquired = await AcquireActionAsync(scope, "Output:" + node.OutputName).ConfigureAwait(false);
-                await scope.StepAsync(() =>
+                await scope.SubmitCommandAsync(() =>
                 {
                     writeSettled = _run.RegisterInFlightOperation();
                     // 驱动抛错不能证明输出没有变化；从尝试下发开始按状态未知处理。

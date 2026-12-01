@@ -29,7 +29,7 @@ namespace MotionControl.TaskEngine.Execution
                         foreach (string name in names) _device.Resources.RequireHeld(scope.ResourceLease, name);
                     }).ConfigureAwait(false);
 
-                await scope.StepAsync(() =>
+                await scope.SubmitCommandAsync(() =>
                 {
                     moves = _device.BeginGroupMove(ReadGroupTargets(scope, node));
                     foreach (ITaskAxisGroupMove move in moves)

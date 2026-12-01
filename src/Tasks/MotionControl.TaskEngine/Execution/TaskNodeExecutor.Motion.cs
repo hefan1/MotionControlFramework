@@ -67,7 +67,7 @@ namespace MotionControl.TaskEngine.Execution
                     double duration = 0;
                     try
                     {
-                        await scope.StepAsync(() =>
+                        await scope.SubmitCommandAsync(() =>
                         {
                             double target = 0;
                             bool acceptedBefore = !home && scope.AcceptedAxisTargets.TryGetValue(axisName, out target);

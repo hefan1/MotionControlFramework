@@ -9,6 +9,34 @@ namespace MotionControl.TaskEngine.Machine
     /// <summary>请求和完成两变量的四阶段交接，完成方不擅自清请求。</summary>
     public sealed partial class TaskMachineController
     {
+        /// <summary>单请求工位在新的设备命令或变量提交前复核握手，不打断已经接受的运动采样和收尾。</summary>
+        internal void RequireActiveSingleRequest(StationExecutionControl station)
+        {
+            if (station.Configuration.Mode != StationTaskMode.OnRequest || station.Configuration.AutomaticTasks != null) return;
+            bool? request, completed;
+            try { _device.ReadHandshake(station.Configuration.RequestVariable, station.Configuration.CompletedVariable, out request, out completed); }
+            catch (Exception error)
+            {
+                throw new TaskRequestHandshakeException("工位 '" + station.Configuration.StationId
+                    + "' 的交接反馈读取失败，未提交新动作：" + station.Configuration.RequestVariable
+                    + " / " + station.Configuration.CompletedVariable + "。", error);
+            }
+            if (request != true || completed != false)
+                throw new TaskRequestHandshakeException("工位 '" + station.Configuration.StationId
+                    + "' 的交接反馈已变化，未提交新动作：" + station.Configuration.RequestVariable + "=" + Show(request)
+                    + "；" + station.Configuration.CompletedVariable + "=" + Show(completed) + "。");
+        }
+
+        /// <summary>尚在执行原周期的单请求工位，恢复前必须仍持有原请求；完成交接阶段不重放任务。</summary>
+        private void ValidateSingleRequestResumeState()
+        {
+            // 单步入口已有按 AuthorizedDebugRun 核对的续跑许可；未授权步骤不应提前要求请求成立。
+            if (_isStepDebug) return;
+            foreach (StationExecutionControl station in _stations)
+                if (station.Configuration.Enabled && station.CurrentRun != null)
+                    RequireActiveSingleRequest(station);
+        }
+
         /// <summary>旧完成为 true 时先等待请求复归，不把上一周期信号当作新请求。</summary>
         private async Task WaitRequestAsync(StationExecutionControl station, CancellationToken token)
         {

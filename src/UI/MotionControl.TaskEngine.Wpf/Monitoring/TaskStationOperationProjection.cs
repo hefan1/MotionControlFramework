@@ -14,14 +14,30 @@ namespace MotionControl.TaskEngine.Wpf.Monitoring
         public static StationOperationStatus Read(StationTaskSnapshot station)
         {
             if (station == null) throw new ArgumentNullException(nameof(station));
+            return ReadRun(station.StationId, station.Name, station.State, station.Run, station.Detail, station.Diagnostics);
+        }
+
+        /// <summary>独立工位操作沿用自动工位的活动末端、完整等待和未知反馈投影。</summary>
+        public static StationOperationStatus ReadOperatorAction(string stationId, string name, TaskRunSnapshot run)
+        {
+            if (run == null) throw new ArgumentNullException(nameof(run));
+            var state = run.State == TaskRunState.Failed ? StationTaskState.WaitingReset
+                : run.State == TaskRunState.Completed ? StationTaskState.Completed
+                : run.State == TaskRunState.Cancelled ? StationTaskState.Stopped : StationTaskState.Executing;
+            return ReadRun(stationId, name, state, run, run.Error?.Message, null);
+        }
+
+        private static StationOperationStatus ReadRun(string stationId, string name, StationTaskState state,
+            TaskRunSnapshot run, string detail, TaskStepDiagnostics stationDiagnostics)
+        {
             var activeNodes = new List<TaskNodeSnapshot>();
             var nodes = new List<TaskNodeSnapshot>();
-            if ((station.State == StationTaskState.Executing || station.State == StationTaskState.WaitingReset)
-                && station.Run != null)
+            if ((state == StationTaskState.Executing || state == StationTaskState.WaitingReset)
+                && run != null)
             {
-                activeNodes.AddRange(station.Run.Nodes.Where(node => node.State == TaskNodeState.Running
+                activeNodes.AddRange(run.Nodes.Where(node => node.State == TaskNodeState.Running
                     || node.State == TaskNodeState.Waiting || node.State == TaskNodeState.Moving
-                    || (station.State == StationTaskState.WaitingReset && node.State == TaskNodeState.Failed)));
+                    || (state == StationTaskState.WaitingReset && node.State == TaskNodeState.Failed)));
                 nodes = activeNodes.Where(node => !activeNodes.Any(child => child.ParentExecutionId == node.ExecutionId)).ToList();
             }
             var waits = new List<StationWaitItem>();
@@ -37,7 +53,7 @@ namespace MotionControl.TaskEngine.Wpf.Monitoring
                 foreach (StationWaitItem item in parent.Diagnostics.WaitItems)
                 {
                     if (item.ObjectKind != StationObjectKind.Step || string.IsNullOrEmpty(item.ObjectId)) continue;
-                    bool registered = station.Run.Nodes.Any(child => child.ParentExecutionId == parent.ExecutionId
+                    bool registered = run.Nodes.Any(child => child.ParentExecutionId == parent.ExecutionId
                         && child.NodeId == item.ObjectId);
                     if (registered) continue;
                     waits.Add(item);
@@ -60,10 +76,10 @@ namespace MotionControl.TaskEngine.Wpf.Monitoring
                 if (!captured.HasValue || diagnostics.CapturedAtUtc < captured.Value)
                     captured = diagnostics.CapturedAtUtc;
             }
-            if (nodes.Count == 0 && (station.State == StationTaskState.WaitingRequest
-                || station.State == StationTaskState.WaitingReset))
+            if (nodes.Count == 0 && (state == StationTaskState.WaitingRequest
+                || state == StationTaskState.WaitingReset))
             {
-                TaskStepDiagnostics diagnostics = station.Diagnostics;
+                TaskStepDiagnostics diagnostics = stationDiagnostics;
                 provided = diagnostics != null && diagnostics.HasWaitInformation;
                 if (diagnostics != null)
                 {
@@ -71,29 +87,29 @@ namespace MotionControl.TaskEngine.Wpf.Monitoring
                     captured = diagnostics.CapturedAtUtc;
                 }
             }
-            string description = descriptions.Count == 0 ? station.Detail : string.Join("；", descriptions);
-            if (station.Run != null)
+            string description = descriptions.Count == 0 ? detail : string.Join("；", descriptions);
+            if (run != null)
             {
-                if (station.Run.PauseStatus == TaskPauseStatus.Pending || station.Run.State == TaskRunState.Paused && station.Run.PauseStatus == TaskPauseStatus.NotPaused)
+                if (run.PauseStatus == TaskPauseStatus.Pending || run.State == TaskRunState.Paused && run.PauseStatus == TaskPauseStatus.NotPaused)
                     description = "暂停中，等待动作停止确认" + (string.IsNullOrWhiteSpace(description) ? "" : "；" + description);
-                else if (station.Run.PauseStatus == TaskPauseStatus.Failed)
-                    description = "暂停失败，停止状态未确认" + (string.IsNullOrWhiteSpace(station.Run.PauseFailure) ? "" : "：" + station.Run.PauseFailure);
-                else if (station.Run.State == TaskRunState.Cancelling)
+                else if (run.PauseStatus == TaskPauseStatus.Failed)
+                    description = "暂停失败，停止状态未确认" + (string.IsNullOrWhiteSpace(run.PauseFailure) ? "" : "：" + run.PauseFailure);
+                else if (run.State == TaskRunState.Cancelling)
                     description = "停止中，等待动作收尾" + (string.IsNullOrWhiteSpace(description) ? "" : "；" + description);
             }
-            return new StationOperationStatus(station.StationId, station.Name,
+            return new StationOperationStatus(stationId, name,
                 nodes.Count == 1 && pendingBranchNames.Count == 0 ? nodes[0].NodeId : null,
                 nodes.Count == 0 ? null : string.Join(" / ", nodes.Select(node => node.Name).Concat(pendingBranchNames)),
-                ReadState(station, nodes), waits, description, capturedAtUtc: captured,
+                ReadState(state, run, nodes), waits, description, capturedAtUtc: captured,
                 hasWaitInformation: provided);
         }
 
         /// <summary>只使用工位阶段和该工位运行状态，不把整机状态复制给所有工位。</summary>
-        private static StationOperationState ReadState(StationTaskSnapshot station, IReadOnlyList<TaskNodeSnapshot> nodes)
+        private static StationOperationState ReadState(StationTaskState state, TaskRunSnapshot run, IReadOnlyList<TaskNodeSnapshot> nodes)
         {
-            if (station.Run?.PauseStatus == TaskPauseStatus.Pending || station.Run?.PauseStatus == TaskPauseStatus.Failed)
+            if (run?.PauseStatus == TaskPauseStatus.Pending || run?.PauseStatus == TaskPauseStatus.Failed)
                 return StationOperationState.NotProvided;
-            switch (station.State)
+            switch (state)
             {
                 case StationTaskState.Disabled: return StationOperationState.Disabled;
                 case StationTaskState.WaitingInitialization: return StationOperationState.Idle;
@@ -102,10 +118,10 @@ namespace MotionControl.TaskEngine.Wpf.Monitoring
                 case StationTaskState.Completed: return StationOperationState.Completed;
                 case StationTaskState.Stopped: return StationOperationState.Stopped;
                 case StationTaskState.Executing:
-                    if (station.Run == null) return StationOperationState.NotProvided;
-                    if (station.Run.State == TaskRunState.Cancelling) return StationOperationState.NotProvided;
-                    if (station.Run.State == TaskRunState.Paused)
-                        return station.Run.PauseStatus == TaskPauseStatus.Confirmed ? StationOperationState.Paused : StationOperationState.NotProvided;
+                    if (run == null) return StationOperationState.NotProvided;
+                    if (run.State == TaskRunState.Cancelling) return StationOperationState.NotProvided;
+                    if (run.State == TaskRunState.Paused)
+                        return run.PauseStatus == TaskPauseStatus.Confirmed ? StationOperationState.Paused : StationOperationState.NotProvided;
                     if (nodes.Any(node => node.State == TaskNodeState.Waiting)) return StationOperationState.Waiting;
                     return StationOperationState.Running;
                 default: return StationOperationState.NotProvided;

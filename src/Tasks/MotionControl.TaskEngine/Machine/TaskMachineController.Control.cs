@@ -107,7 +107,11 @@ namespace MotionControl.TaskEngine.Machine
                 if (HasUnsettledPauseWork())
                     throw new InvalidOperationException("任务停止或故障处理仍未确认收尾，不能启动。");
                 EnsurePreparationCompletedForStart();
-                if (_workersStarted) ValidateMultiRequestResumeState();
+                if (_workersStarted)
+                {
+                    ValidateSingleRequestResumeState();
+                    ValidateMultiRequestResumeState();
+                }
                 else ValidateMultiRequestInitialState();
                 var startGate = AlarmService as IMachineAlarmStartGate;
                 if (startGate == null)
