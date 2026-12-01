@@ -25,7 +25,7 @@ namespace MotionControl.OperatorPages.Checks
             var host = new MainWindow();
             var type = typeof(MainWindow).Assembly.GetType("MotionControl.Host.Wpf.Tasks.TaskMonitorLauncher", true);
             object page = Activator.CreateInstance(type, BindingFlags.Instance | BindingFlags.NonPublic, null,
-                new object[] { new MachineConfigurationStore(Path.Combine(Path.GetTempPath(), "LauncherCloseChecks")), "MissingMachine", host, null }, null);
+                new object[] { new MachineConfigurationStore(Path.Combine(Path.GetTempPath(), "LauncherCloseChecks")), "MissingMachine", host, new MotionControl.TaskEngine.Device.Actions.DeviceActionRegistry(), (Action)(() => { }), null }, null);
             var session = TaskMonitorExample.Create();
             var content = (ContentControl)Field(type, "_monitorContent").GetValue(page);
             var marker = new TextBlock { Text = "retained monitor" };

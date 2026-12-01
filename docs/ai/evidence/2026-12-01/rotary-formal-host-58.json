@@ -1,0 +1,206 @@
+{
+  "ok": true,
+  "configured": true,
+  "plant": {
+    "aStage": "Welded",
+    "bStage": "Empty",
+    "transfer": "Idle",
+    "picks": 60,
+    "welds": 59,
+    "presses": 58,
+    "okProducts": 29,
+    "ngProducts": 29,
+    "rotations": 59,
+    "parallelSeen": true,
+    "rejectedCommands": 0,
+    "lastRejection": null,
+    "axes": [
+      {
+        "axis": 0,
+        "homes": 1,
+        "moves": 116,
+        "stops": 2,
+        "targets": [
+          1.0,
+          0.0
+        ],
+        "arrivals": [
+          1.0,
+          0.0
+        ]
+      },
+      {
+        "axis": 1,
+        "homes": 1,
+        "moves": 118,
+        "stops": 2,
+        "targets": [
+          1.0,
+          0.0
+        ],
+        "arrivals": [
+          1.0,
+          0.0
+        ]
+      },
+      {
+        "axis": 2,
+        "homes": 1,
+        "moves": 116,
+        "stops": 2,
+        "targets": [
+          1.0,
+          0.0
+        ],
+        "arrivals": [
+          1.0,
+          0.0
+        ]
+      },
+      {
+        "axis": 3,
+        "homes": 1,
+        "moves": 118,
+        "stops": 2,
+        "targets": [
+          1.0,
+          0.0
+        ],
+        "arrivals": [
+          1.0,
+          0.0
+        ]
+      },
+      {
+        "axis": 4,
+        "homes": 1,
+        "moves": 116,
+        "stops": 2,
+        "targets": [
+          1.0,
+          0.0
+        ],
+        "arrivals": [
+          1.0,
+          0.0
+        ]
+      },
+      {
+        "axis": 5,
+        "homes": 1,
+        "moves": 116,
+        "stops": 2,
+        "targets": [
+          1.0,
+          0.0
+        ],
+        "arrivals": [
+          1.0,
+          0.0
+        ]
+      },
+      {
+        "axis": 6,
+        "homes": 1,
+        "moves": 120,
+        "stops": 4,
+        "targets": [
+          1.0,
+          0.0
+        ],
+        "arrivals": [
+          1.0,
+          0.0
+        ]
+      },
+      {
+        "axis": 7,
+        "homes": 1,
+        "moves": 120,
+        "stops": 2,
+        "targets": [
+          1.0,
+          0.0
+        ],
+        "arrivals": [
+          1.0,
+          0.0
+        ]
+      },
+      {
+        "axis": 8,
+        "homes": 1,
+        "moves": 173,
+        "stops": 2,
+        "targets": [
+          1.0,
+          0.0,
+          2.0
+        ],
+        "arrivals": [
+          1.0,
+          0.0,
+          2.0
+        ]
+      },
+      {
+        "axis": 9,
+        "homes": 1,
+        "moves": 173,
+        "stops": 2,
+        "targets": [
+          1.0,
+          2.0,
+          0.0
+        ],
+        "arrivals": [
+          1.0,
+          2.0,
+          0.0
+        ]
+      },
+      {
+        "axis": 10,
+        "homes": 1,
+        "moves": 57,
+        "stops": 2,
+        "targets": [
+          1.0,
+          0.0
+        ],
+        "arrivals": [
+          1.0,
+          0.0
+        ]
+      },
+      {
+        "axis": 11,
+        "homes": 1,
+        "moves": 60,
+        "stops": 2,
+        "targets": [
+          -90.0,
+          90.0
+        ],
+        "arrivals": [
+          -90.0,
+          90.0
+        ]
+      },
+      {
+        "axis": 12,
+        "homes": 1,
+        "moves": 118,
+        "stops": 2,
+        "targets": [
+          1.0,
+          0.0
+        ],
+        "arrivals": [
+          1.0,
+          0.0
+        ]
+      }
+    ]
+  }
+}

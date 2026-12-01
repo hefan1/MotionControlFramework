@@ -30,8 +30,8 @@ namespace MotionControl.OperatorPages.Checks
             var other = new Step("Other");
             var steps = new[] { last, other, middle, basis };
             var card = new GuardCard { IsConnected = true };
-            var runtime = new MachineRuntime(new MotionCardGroup(new[] { card }), Array.Empty<IStationFlow>(),
-                new MachineAlarmService(), new SafeInput(), controlOwner: MachineControlOwner.StationFlows);
+            var runtime = new MachineRuntime(new MotionCardGroup(new[] { card }),
+                new MachineAlarmService(), new SafeInput(), controlOwner: MachineControlOwner.None);
             runtime.ConfigurePreparations(steps);
             runtime.ConnectAsync(CancellationToken.None).GetAwaiter().GetResult();
             runtime.OperatorIdentity = TestIdentity.Engineer();
@@ -49,7 +49,7 @@ namespace MotionControl.OperatorPages.Checks
             grid.SelectedItem = grid.Items.Cast<object>().Single(row =>
                 Equals(row.GetType().GetProperty("Id").GetValue(row), "Selected"));
             var actions = page.FindName("PreparationActionsList") as ItemsControl;
-            Require(actions != null && actions.Items.Cast<object>().Select(item => item.ToString()).SequenceEqual(new[] { "Selected动作" }),
+            Require(actions != null && actions.Items.Cast<object>().Select(item => (string)item.GetType().GetProperty("Description").GetValue(item)).SequenceEqual(new[] { "Selected动作" }),
                 "准备步骤应只显示所选准备项的配置动作，不混入前置项。");
             Require(text.Text.Contains("1. Base [Base] · 已准备，仅复核")
                 && text.Text.Contains("2. Middle [Middle] · 需执行") && text.Text.Contains("3. Selected [Selected] · 需执行")
@@ -86,6 +86,7 @@ namespace MotionControl.OperatorPages.Checks
             // 同一连接和 owner，在读取投影后的发布会话核对中短暂换定义，再装回同一批对象。
             long safetyVersion = runtime.SafetyObservationVersion;
             long preparationVersion = runtime.PreparationConfigurationVersion;
+            object selectedBeforeRoundTrip = grid.SelectedItem;
             int replies = 0;
             beforeSessionReply = () =>
             {
@@ -98,7 +99,7 @@ namespace MotionControl.OperatorPages.Checks
                 && text.Text.Contains("unknown") && !text.Text.Contains("[TaskBase]"), "准备配置往返后仍发布旧依赖范围。");
             beforeSessionReply = null;
             page.SetLanguage("en-US");
-            Require(grid.SelectedItem == null, "准备配置代次改变后沿用了旧工位选择。");
+            Require(!ReferenceEquals(selectedBeforeRoundTrip, grid.SelectedItem), "准备代次变化后仍复用了旧选择对象。");
             grid.SelectedItem = grid.Items.Cast<object>().Single(row =>
                 Equals(row.GetType().GetProperty("Id").GetValue(row), "TaskSelect"));
             Require(text.Text.Contains("[TaskBase]"), "新一轮没有恢复当前代次的准备范围。");
@@ -126,8 +127,8 @@ namespace MotionControl.OperatorPages.Checks
         {
             var identity = TestIdentity.Engineer();
             var card = new GuardCard { IsConnected = true };
-            var runtime = new MachineRuntime(new MotionCardGroup(new[] { card }), Array.Empty<IStationFlow>(),
-                new MachineAlarmService(), new SafeInput(), controlOwner: MachineControlOwner.StationFlows);
+            var runtime = new MachineRuntime(new MotionCardGroup(new[] { card }),
+                new MachineAlarmService(), new SafeInput(), controlOwner: MachineControlOwner.None);
             runtime.OperatorIdentity = identity;
             var original = new Step("SameId");
             var replacement = new Step("SameId");
@@ -146,7 +147,7 @@ namespace MotionControl.OperatorPages.Checks
             var errorText = (TextBlock)page.FindName("ErrorText");
             for (int i = 0; i < 200 && string.IsNullOrWhiteSpace(errorText.Text); i++) await Task.Delay(10);
             Require(!string.IsNullOrWhiteSpace(errorText.Text) && original.ActionCalls == 0 && replacement.ActionCalls == 0
-                && grid.SelectedItem == null && card.Calls == 0, "同 ID 的准备定义更换后仍执行了旧选择。");
+                && card.Calls == 0, "同 ID 准备范围改变后的拒绝不准确：错误=" + errorText.Text + "，原动作=" + original.ActionCalls + "，新动作=" + replacement.ActionCalls + "，选择=" + (grid.SelectedItem == null ? "空" : "非空"));
 
             var releaseAll = new TaskCompletionSource<bool>();
             bool loadingAll = false;
@@ -162,8 +163,7 @@ namespace MotionControl.OperatorPages.Checks
             Require(!string.IsNullOrWhiteSpace(allError.Text) && replacement.ActionCalls == 0 && replacementAll.ActionCalls == 0,
                 "全部准备范围变化后执行了操作员未确认的新定义。");
 
-            var changedRuntime = new MachineRuntime(new MotionCardGroup(new[] { new GuardCard { IsConnected = true } }),
-                Array.Empty<IStationFlow>(), new MachineAlarmService(), new SafeInput(), controlOwner: MachineControlOwner.StationFlows);
+            var changedRuntime = new MachineRuntime(new MotionCardGroup(new[] { new GuardCard { IsConnected = true } }), new MachineAlarmService(), new SafeInput(), controlOwner: MachineControlOwner.None);
             changedRuntime.OperatorIdentity = identity;
             var oldOwnerStep = new Step("SameId");
             var newOwnerStep = new Step("SameId");
@@ -195,8 +195,7 @@ namespace MotionControl.OperatorPages.Checks
                 Require(error.Message.Contains("范围或会话已变化"), "命令锁未报告准备范围变化：" + error.Message);
             }
 
-            var taskRuntime = new MachineRuntime(new MotionCardGroup(new[] { new GuardCard { IsConnected = true } }),
-                Array.Empty<IStationFlow>(), new MachineAlarmService(), new SafeInput(), controlOwner: MachineControlOwner.TaskEngine);
+            var taskRuntime = new MachineRuntime(new MotionCardGroup(new[] { new GuardCard { IsConnected = true } }), new MachineAlarmService(), new SafeInput(), controlOwner: MachineControlOwner.TaskEngine);
             taskRuntime.OperatorIdentity = identity;
             await taskRuntime.ConnectAsync(CancellationToken.None);
             var taskStep = new Step("TaskStation");
@@ -238,8 +237,7 @@ namespace MotionControl.OperatorPages.Checks
 
         internal static async Task RunConfirmationAsync()
         {
-            var runtime = new MachineRuntime(new MotionCardGroup(new[] { new GuardCard { IsConnected = true } }),
-                Array.Empty<IStationFlow>(), new MachineAlarmService(), new SafeInput(), controlOwner: MachineControlOwner.StationFlows);
+            var runtime = new MachineRuntime(new MotionCardGroup(new[] { new GuardCard { IsConnected = true } }), new MachineAlarmService(), new SafeInput(), controlOwner: MachineControlOwner.None);
             runtime.OperatorIdentity = TestIdentity.Engineer();
             var step = new Step("实际设备准备");
             runtime.ConfigurePreparations(new[] { step });

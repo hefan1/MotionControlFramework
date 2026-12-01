@@ -18,13 +18,15 @@ namespace MotionControl.OperatorPages.Checks
         {
             var token = CancellationToken.None;
             var card = new GuardCard { IsConnected = true };
-            var flow = new WaitingFlow();
+            var flow = new WaitingStationProvider();
             var alarms = new MachineAlarmService();
-            var runtime = new MachineRuntime(new MotionCardGroup(new[] { card }), new IStationFlow[] { flow }, alarms, new GuardSafety());
+            var runtime = new MachineRuntime(new MotionCardGroup(new[] { card }), alarms, new GuardSafety(), controlOwner: MachineControlOwner.TaskEngine);
             runtime.ConnectAsync(token).GetAwaiter().GetResult();
             alarms.ReportCondition(new MachineAlarmDefinition("NOTE", "会话提醒", MachineAlarmKind.NonStop), "工位", true, "测试记录");
             var page = new EquipmentOverviewView();
             page.SetConnectionStatus(true, "连接状态缓存");
+            page.SetTaskSessionIdentityProvider(() => flow);
+            page.SetTaskStationProvider(flow.Read);
             page.SetRuntime(runtime);
             var input = (Button)page.FindName("SelectedInputButton");
             var detail = (TextBlock)page.FindName("SelectedStationText");
@@ -70,7 +72,7 @@ namespace MotionControl.OperatorPages.Checks
             Require(target?.IoPointName == "DI_B" && card.Calls == 0, "新会话没有恢复只读定位，或页面操作了卡。");
 
             var taskCard = new GuardCard { IsConnected = true };
-            var taskRuntime = new MachineRuntime(new MotionCardGroup(new[] { taskCard }), new IStationFlow[0],
+            var taskRuntime = new MachineRuntime(new MotionCardGroup(new[] { taskCard }),
                 alarms, new GuardSafety(), controlOwner: MachineControlOwner.TaskEngine);
             taskRuntime.ConnectAsync(token).GetAwaiter().GetResult();
             object taskSessionIdentity = new object();
@@ -169,7 +171,7 @@ namespace MotionControl.OperatorPages.Checks
                 "工位采样期间替换任务会话后仍把旧会话数据发布为当前列表。");
 
             var recoveryTaskCard = new GuardCard { IsConnected = true };
-            var recoveryTaskRuntime = new MachineRuntime(new MotionCardGroup(new[] { recoveryTaskCard }), new IStationFlow[0],
+            var recoveryTaskRuntime = new MachineRuntime(new MotionCardGroup(new[] { recoveryTaskCard }),
                 alarms, new GuardSafety(), controlOwner: MachineControlOwner.TaskEngine);
             recoveryTaskRuntime.SetRecoveryBlockReason("保留恢复现场");
             recoveryTaskRuntime.ConnectAsync(token).GetAwaiter().GetResult();
@@ -204,12 +206,13 @@ namespace MotionControl.OperatorPages.Checks
                 "卡仍报告在线时忽略了失效的 Runtime 会话。");
 
             var lifecycleCard = new GuardCard { IsConnected = true };
-            var lifecycleFlow = new WaitingFlow();
-            var lifecycleRuntime = new MachineRuntime(new MotionCardGroup(new[] { lifecycleCard }),
-                new IStationFlow[] { lifecycleFlow }, alarms, new GuardSafety());
+            var lifecycleFlow = new WaitingStationProvider();
+            var lifecycleRuntime = new MachineRuntime(new MotionCardGroup(new[] { lifecycleCard }), alarms, new GuardSafety(), controlOwner: MachineControlOwner.TaskEngine);
             lifecycleRuntime.ConnectAsync(token).GetAwaiter().GetResult();
             var lifecyclePage = new EquipmentOverviewView();
             lifecyclePage.SetConnectionStatus(true, null);
+            lifecyclePage.SetTaskSessionIdentityProvider(() => lifecycleFlow);
+            lifecyclePage.SetTaskStationProvider(lifecycleFlow.Read);
             lifecyclePage.SetRuntime(lifecycleRuntime);
             var lifecycleStations = (ListView)lifecyclePage.FindName("StationTable");
             var lifecycleDetail = (TextBlock)lifecyclePage.FindName("SelectedStationText");
@@ -217,8 +220,7 @@ namespace MotionControl.OperatorPages.Checks
             Require(lifecycleStations.SelectedIndex == 0, "首次建立 Runtime 后没有保留原有的首工位默认选择。");
             lifecyclePage.SetRuntime(null);
             var replacementCard = new GuardCard { IsConnected = true };
-            var replacementRuntime = new MachineRuntime(new MotionCardGroup(new[] { replacementCard }),
-                new IStationFlow[] { lifecycleFlow }, alarms, new GuardSafety());
+            var replacementRuntime = new MachineRuntime(new MotionCardGroup(new[] { replacementCard }), alarms, new GuardSafety(), controlOwner: MachineControlOwner.TaskEngine);
             replacementRuntime.ConnectAsync(token).GetAwaiter().GetResult();
             lifecyclePage.SetRuntime(replacementRuntime);
             Require(lifecycleStations.SelectedIndex == -1 && !lifecycleInput.IsEnabled
@@ -226,20 +228,22 @@ namespace MotionControl.OperatorPages.Checks
                 "正式 Host Runtime 从实例切到 null 再创建新实例后，总览自动恢复了旧工位选择。");
 
             var ownershipCard = new GuardCard { IsConnected = true };
-            var ownershipFlow = new WaitingFlow();
-            var ownershipRuntime = new MachineRuntime(new MotionCardGroup(new[] { ownershipCard }),
-                new IStationFlow[] { ownershipFlow }, alarms, new GuardSafety());
+            var ownershipFlow = new WaitingStationProvider();
+            var ownershipRuntime = new MachineRuntime(new MotionCardGroup(new[] { ownershipCard }), alarms, new GuardSafety(), controlOwner: MachineControlOwner.TaskEngine);
             ownershipRuntime.ConnectAsync(token).GetAwaiter().GetResult();
             var ownershipPage = new EquipmentOverviewView();
             ownershipPage.SetConnectionStatus(true, null);
+            object ownershipIdentity = new object();
+            ownershipPage.SetTaskSessionIdentityProvider(() => ownershipIdentity);
+            ownershipPage.SetTaskStationProvider(ownershipFlow.Read);
             ownershipPage.SetRuntime(ownershipRuntime);
             var ownershipInput = (Button)ownershipPage.FindName("SelectedInputButton");
             OperatorNavigationEventArgs ownershipTarget = null;
             ownershipPage.NavigationRequested += (sender, args) => ownershipTarget = args;
-            ownershipFlow.OnRead = () => ownershipRuntime.AcquireTaskEngineControlAsync(new object(), token).GetAwaiter().GetResult();
+            ownershipFlow.OnRead = () => ownershipIdentity = new object();
             ownershipInput.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Require(ownershipTarget == null && ownershipCard.Calls == 0,
-                "工位采样期间控制权切换后仍按旧的 C# 工位来源导航。");
+                "工位采样期间任务身份切换后仍按旧来源导航。");
         }
 
         private static void Require(bool value, string message)
@@ -247,7 +251,7 @@ namespace MotionControl.OperatorPages.Checks
             if (!value) throw new InvalidOperationException(message);
         }
 
-        private sealed class WaitingFlow : IStationFlow, IStationInputWaitState
+        private sealed class WaitingStationProvider
         {
             internal string InputName = "DI_A";
             internal int StepReads;
@@ -255,8 +259,14 @@ namespace MotionControl.OperatorPages.Checks
             public string StationName => "工位";
             public string CurrentStepName { get { StepReads++; OnRead?.Invoke(); return "当前步骤"; } }
             public string WaitingInputName => InputName;
-            public Task ExecuteCurrentStepAsync(CancellationToken token) { throw new InvalidOperationException("只读页面不应运行工位。"); }
-            public Task ResetAsync(CancellationToken token) { throw new InvalidOperationException("只读页面不应复位。"); }
+            public System.Collections.Generic.IReadOnlyList<StationOverviewData> Read()
+            {
+                string step = CurrentStepName;
+                return new[] { new StationOverviewData { Id = "fixture", Name = StationName, CurrentStep = step,
+                    WaitingInputName = InputName, HasWaitInformation = true,
+                    WaitItems = new[] { new StationWaitItem(StationWaitKind.Input, "fixture.wait", StationObjectKind.Input,
+                        InputName, InputName, "True", "False", StationValueQuality.Good, false) } } };
+            }
         }
     }
 }

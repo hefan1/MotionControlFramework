@@ -19,7 +19,7 @@ using MotionControl.TaskEngine.Wpf.Views;
 
 namespace MotionControl.OperatorPages.Checks
 {
-    /// <summary>核对两种工位运行入口的宽窄布局、选择和真实状态边界。</summary>
+    /// <summary>核对任务工位运行与流程调试的宽窄布局、选择和真实状态边界。</summary>
     internal static class V18StationRunLayoutChecks
     {
         /// <summary>先显示工位列表和实时详情，需要时展开任务步骤。</summary>
@@ -45,7 +45,7 @@ namespace MotionControl.OperatorPages.Checks
                 CheckTaskStepColumns(view);
                 var stationText = Descendants(stations).OfType<TextBlock>().ToArray();
                 Require(stationText.Any(item => item.Name == "StationActionText")
-                    && stationText.Any(item => item.Name == "StationDetailText"),
+                    && stationText.Any(item => item.GetBindingExpression(TextBlock.TextProperty)?.ParentBinding.Path?.Path == "Detail"),
                     "工位概览未保留各工位的真实动作及等待或异常摘要。");
                 Require(double.IsNaN(stations.RowHeight), "工位摘要被固定行高截断。");
                 Layout(view, 660, 760);
@@ -103,7 +103,7 @@ namespace MotionControl.OperatorPages.Checks
                 Layout(view, 1440, 760);
                 Require(flow.IsExpanded && Bounds(list, view).Right <= Bounds(flow, view).Left
                     && Bounds(flow, view).Right <= Bounds(status, view).Left
-                    && ReferenceEquals(detail.Parent, view.FindName("StationStatusFields")),
+                    && ReferenceEquals(((FrameworkElement)view.FindName("TaskStepDetailsExpander")).Parent, view.FindName("StationStatusFields")),
                     "流程调试未按工位、任务步骤、现场详情三列排列。");
                 Layout(view, 660, 760);
                 Require(Bounds(list, view).Bottom <= Bounds(flow, view).Top
@@ -111,103 +111,11 @@ namespace MotionControl.OperatorPages.Checks
                     "流程调试窄屏未按工位、步骤、详情顺序排列。");
                 view.SetStepDebugPage(false, null);
                 Layout(view, 1200, 760);
-                Require(!flow.IsExpanded && ReferenceEquals(detail.Parent, view.FindName("TaskFlowWorkspace"))
+                Require(!flow.IsExpanded && ReferenceEquals(((FrameworkElement)view.FindName("TaskStepDetailsExpander")).Parent, view.FindName("TaskFlowWorkspace"))
                     && Bounds(list, view).Right <= Bounds(status, view).Left,
                     "退出流程调试后未恢复工位运行的布局。");
             }
             finally { session.Machine.CloseAsync().GetAwaiter().GetResult(); }
-        }
-
-        /// <summary>C# 工位使用相同阅读顺序，只显示真实提供的当前步骤和详情。</summary>
-        internal static void CSharpLayout()
-        {
-            var completed = new CompletedFlow();
-            var flows = new IStationFlow[] { new ReadOnlyFlow("工位甲"), new ReadOnlyFlow("工位乙"), new ReadOnlyInputFlow(), completed };
-            var runtime = new MachineRuntime(new MotionCardGroup(new[] { new GuardCard { IsConnected = true } }),
-                flows, new MachineAlarmService(), new GuardSafety());
-            runtime.ConnectAsync(CancellationToken.None).GetAwaiter().GetResult();
-            var view = new FlowStatusView(runtime);
-            var list = (FrameworkElement)view.FindName("CSharpStationListCard");
-            var steps = (FrameworkElement)view.FindName("CSharpStepsCard");
-            var detail = (FrameworkElement)view.FindName("CSharpStationDetailsCard");
-            Require(list != null && steps != null && detail != null, "C# 工位运行缺少工位、步骤和详情分区。");
-            Layout(view, 1200, 760);
-            CheckWide(view, list, steps, detail, "C# 工位运行");
-            Require(Descendants(view).OfType<Button>().Count(button => Equals(button.Content, "查看任务运行")) == 1,
-                "C# 工位运行出现返回自身的任务运行入口。");
-            Layout(view, 760, 760);
-            CheckNarrow(view, list, steps, detail, "C# 工位运行");
-            var picker = (ComboBox)view.FindName("NarrowCSharpStationPicker");
-            var stationList = (ListBox)view.FindName("StationList");
-            Require(picker != null && picker.Visibility == Visibility.Visible && stationList.Visibility == Visibility.Collapsed,
-                "C# 窄屏没有使用工位选择栏。");
-            picker.SelectedIndex = 1;
-            Require(ReferenceEquals(((ListBoxItem)stationList.SelectedItem).Tag, flows[1])
-                && ((TextBlock)view.FindName("StationDetailText")).Text.Contains("工位乙")
-                && ((TextBlock)view.FindName("CSharpCurrentStepText")).Text.Contains("20 等待测试输入"),
-                "C# 窄屏切换后没有显示所选工位的真实当前步骤。");
-            picker.SelectedIndex = 2;
-            Require(((TextBlock)view.FindName("StationDetailText")).Text.Contains("工位提供的等待输入：夹紧到位")
-                && !((TextBlock)view.FindName("StationDetailText")).Text.Contains("当前等待输入："),
-                "尚未启动时把工位提供的输入名称表述为当前正在等待。");
-            picker.SelectedIndex = 3;
-            Require(((TextBlock)view.FindName("StationStepHeadingText")).Text == "当前步骤"
-                && ((TextBlock)view.FindName("StationDetailText")).Text.Contains("已完成"),
-                "有独立状态的工位仍使用整机状态描述步骤。");
-            var runtimeState = typeof(MachineRuntime).GetField("_state", BindingFlags.Instance | BindingFlags.NonPublic);
-            var before = runtime.State;
-            try
-            {
-                runtimeState.SetValue(runtime, MachineRunState.Running);
-                view.RefreshLocalizedText();
-                Require(((TextBlock)view.FindName("StationStepHeadingText")).Text == "当前步骤",
-                    "已完成工位被整机运行状态标为正在执行。");
-                picker.SelectedIndex = 1;
-                Require(((TextBlock)view.FindName("StationStepHeadingText")).Text == "当前步骤",
-                    "独立状态未提供时将整机运行推断为工位正在执行。");
-                picker.SelectedIndex = 3;
-                completed.State = StationOperationState.Paused;
-                runtimeState.SetValue(runtime, MachineRunState.Paused);
-                view.RefreshLocalizedText();
-                Require(((TextBlock)view.FindName("StationStepHeadingText")).Text == "暂停保留步骤",
-                    "工位明确暂停时丢失步骤保留提示。");
-                completed.State = StationOperationState.Stopped;
-                runtimeState.SetValue(runtime, MachineRunState.Stopped);
-                view.RefreshLocalizedText();
-                Require(((TextBlock)view.FindName("StationStepHeadingText")).Text == "停止保留步骤",
-                    "工位明确停止时丢失步骤保留提示。");
-                picker.SelectedIndex = 1;
-                Require(((TextBlock)view.FindName("StationStepHeadingText")).Text == "停止保留步骤",
-                    "停止后工位未提供独立状态时无法刷新保留步骤。");
-                picker.SelectedIndex = 3;
-                completed.FailRead = true;
-                view.RefreshLocalizedText();
-                Require(((TextBlock)view.FindName("StationStepHeadingText")).Text == "当前步骤"
-                    && ((TextBlock)view.FindName("StationDetailText")).Text.Contains("读取失败")
-                    && !((Button)view.FindName("StationInputButton")).IsEnabled,
-                    "工位状态读取失败后仍使用旧数据或允许输入定位。");
-            }
-            finally { runtimeState.SetValue(runtime, before); }
-            view.MarkControllerConnectionLost();
-            Require(((TextBlock)view.FindName("CSharpCurrentStepText")).Text.Contains("未知")
-                && !((Button)view.FindName("StationInputButton")).IsEnabled,
-                "C# 断连后仍把旧步骤或输入导航视为当前状态。");
-        }
-
-        /// <summary>内存中的已完成工位，只用于验证页面不把整机状态冒充独立工位状态。</summary>
-        private sealed class CompletedFlow : IStationFlow, IStationOperationStatusProvider
-        {
-            public string StationName => "已完成工位";
-            public string CurrentStepName => "保留步骤";
-            public StationOperationState State { get; set; } = StationOperationState.Completed;
-            public bool FailRead { get; set; }
-            public StationOperationStatus ReadOperationStatus()
-            {
-                if (FailRead) throw new InvalidOperationException("测试工位读取失败");
-                return new StationOperationStatus("completed", StationName, "step", CurrentStepName, State);
-            }
-            public Task ExecuteCurrentStepAsync(CancellationToken token) { throw new InvalidOperationException("只读页面不能运行工位。"); }
-            public Task ResetAsync(CancellationToken token) { throw new InvalidOperationException("只读页面不能复位工位。"); }
         }
 
         /// <summary>步骤、类型、执行位置和查看状态各占独立列，层级行不能相互挤占或溢出。</summary>
@@ -288,22 +196,6 @@ namespace MotionControl.OperatorPages.Checks
                 state.SetValue(session.Machine, original);
                 session.Machine.CloseAsync().GetAwaiter().GetResult();
             }
-        }
-
-        /// <summary>检查宽屏工位、步骤、详情由左到右排列。</summary>
-        private static void CheckWide(FrameworkElement view, FrameworkElement list, FrameworkElement steps, FrameworkElement detail, string page)
-        {
-            Rect a = Bounds(list, view), b = Bounds(steps, view), c = Bounds(detail, view);
-            Require(a.Width > 150 && b.Width > 300 && c.Width > 200 && a.Right <= b.Left && b.Right <= c.Left,
-                page + "宽屏没有同时呈现三栏。");
-        }
-
-        /// <summary>检查窄屏工位选择、步骤和详情按阅读顺序向下排列。</summary>
-        private static void CheckNarrow(FrameworkElement view, FrameworkElement list, FrameworkElement steps, FrameworkElement detail, string page)
-        {
-            Rect a = Bounds(list, view), b = Bounds(steps, view), c = Bounds(detail, view);
-            Require(a.Width > 300 && b.Width > 300 && c.Width > 300 && a.Bottom <= b.Top && b.Bottom <= c.Top,
-                page + "窄屏没有按选择、步骤、详情排列。");
         }
 
         /// <summary>执行真实 WPF 测量与排列，不调用设备动作。</summary>

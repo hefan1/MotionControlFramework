@@ -19,6 +19,7 @@ namespace MotionControl.OperatorPages.Checks
                 var page = new TaskConfigurationView(files.Configuration, "TaskEditorPreview", () => "测试更新拦截",
                     () => "等待复位", () => new[] { "真实工位甲" }, () => null);
                 page.OperatorIdentity = TestIdentity.Engineer();
+                page.SelectConfigurationArea(false);
                 var list = page.FindName("StationListCard") as FrameworkElement;
                 var detail = page.FindName("StationSettingsCard") as FrameworkElement;
                 Require(list != null && detail != null, "工位安排缺少列表或选中工位设置区域。");
@@ -141,6 +142,7 @@ namespace MotionControl.OperatorPages.Checks
                 var page = new TaskConfigurationView(files.Configuration, "TaskEditorPreview", () => null,
                     () => "等待复位", () => new[] { new string('工', 1000) }, () => new string('拦', 300));
                 page.OperatorIdentity = TestIdentity.Engineer();
+                page.SelectConfigurationArea(false);
                 ((Expander)page.FindName("SourceDetailsExpander")).IsExpanded = true;
                 ((Expander)page.FindName("RuntimeDetailsExpander")).IsExpanded = true;
                 var scroll = (ScrollViewer)page.FindName("ConfigurationStatusScroll");
@@ -296,7 +298,7 @@ namespace MotionControl.OperatorPages.Checks
                 foreach (string name in new[] { "CopyTaskButton", "EditTaskButton", "ReferencesButton" })
                 {
                     var button = page.FindName(name) as Button;
-                    Require(button != null && !button.IsEnabled && button.ToolTip != null, "任务未选中时仍开放无目标操作。");
+                    Require(button != null && button.IsEnabled && ((TextBlock)page.FindName("LibrarySelectionText")).Text.Contains("不在筛选结果"), "筛选隐藏后未保持稳定任务目标或未提示目标被隐藏。");
                 }
                 search.Text = string.Empty;
                 Require(!page.HasUnsavedChanges && grid.Items.Count > 0 && ((TaskLibraryRow)grid.SelectedItem).Definition.TaskId == selectedId
@@ -306,7 +308,13 @@ namespace MotionControl.OperatorPages.Checks
         }
 
         private static void Layout(FrameworkElement view, double width, double height)
-        { view.Measure(new Size(width, height)); view.Arrange(new Rect(0, 0, width, height)); view.UpdateLayout(); }
+        {
+            view.ApplyTemplate();
+            var frame = new System.Windows.Threading.DispatcherFrame();
+            view.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle, new Action(() => frame.Continue = false));
+            System.Windows.Threading.Dispatcher.PushFrame(frame);
+            view.Measure(new Size(width, height)); view.Arrange(new Rect(0, 0, width, height)); view.UpdateLayout();
+        }
 
         private static Rect Bounds(FrameworkElement element, FrameworkElement page)
         { return new Rect(element.TransformToAncestor(page).Transform(new Point(0, 0)), element.RenderSize); }

@@ -33,21 +33,21 @@ namespace MotionControl.OperatorPages.Checks
                 CheckClearancePreparationDisplay();
                 var store = new MachineConfigurationStore(Path.Combine(Path.GetTempPath(), "TaskRunPageChecks"));
                 var page = Activator.CreateInstance(type, BindingFlags.Instance | BindingFlags.NonPublic,
-                    null, new object[] { store, "MissingMachine", host, null }, null);
+                    null, new object[] { store, "MissingMachine", host, new MotionControl.TaskEngine.Device.Actions.DeviceActionRegistry(), (Action)(() => { }), null }, null);
                 var guidance = Field<TextBlock>(type, page, "_nextAction");
                 var alarm = Field<TextBlock>(type, page, "_alarmState");
                 var details = Field<Expander>(type, page, "_diagnostics");
                 var empty = Field<TextBlock>(type, page, "_emptyState");
                 Require(string.IsNullOrEmpty(guidance.Text)
                     && Field<TextBlock>(type, page, "_runStatus").Text.Contains("连接"), "未连接提示重复或缺失。");
-                Require(alarm.Text.Contains("未知") && Field<Border>(type, page, "_alarmCard").Visibility == Visibility.Visible,
-                    "没有报警来源却当成无报警或隐藏了未知提示。");
-                Require(empty.Text.Contains("未确认") && !details.IsExpanded, "未连接状态或诊断默认折叠错误。");
+                Require(alarm.Text.Contains("未知") && Field<Border>(type, page, "_alarmCard").Visibility == Visibility.Collapsed,
+                    "工作台断连摘要未保留报警未知，或仍重复显示同一未知卡片。");
+                Require(empty.Text.Contains("配置") && empty.Text.Contains("运行反馈") && !details.IsExpanded, "离线配置与运行反馈边界或诊断默认折叠错误。");
 
                 var card = new ConnectedReadOnlyCard();
                 var group = new MotionCardGroup(new IMotionCard[] { card });
                 var alarmService = new MachineAlarmService();
-                var runtime = new MachineRuntime(group, new IStationFlow[] { new ReadOnlyFlow() }, alarmService, new GuardSafety());
+                var runtime = new MachineRuntime(group, alarmService, new GuardSafety());
                 type.GetField("_runtime", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(page, runtime);
                 type.GetField("_motionCards", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(page, group);
                 var updateNext = type.GetMethod("UpdateNextAction", BindingFlags.Instance | BindingFlags.NonPublic);
@@ -79,19 +79,19 @@ namespace MotionControl.OperatorPages.Checks
                     "恢复信息未确认时任务空状态错误引导直接控制。");
                 runtime.SetRecoveryBlockReason(null);
                 lost.Invoke(page, null);
-                Require(empty.Text.Contains("未确认") && monitor.Visibility == Visibility.Collapsed, "无会话断线未立即更新状态。");
+                Require(empty.Text.Contains("配置") && empty.Text.Contains("运行反馈") && monitor.Visibility == Visibility.Collapsed, "无会话断线未区分静态配置与运行反馈。");
                 type.GetField("_controllerConnectionLost", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(page, false);
                 type.GetField("_session", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(page, TaskMonitorExample.Create());
                 refresh.Invoke(page, null);
                 Require(monitor.Visibility == Visibility.Visible && empty.Visibility == Visibility.Collapsed, "已读取时没有显示任务监控。");
                 lost.Invoke(page, null);
                 Require(monitor.Visibility == Visibility.Collapsed
-                    && empty.Text.Contains("未确认") && alarm.Text.Contains("未知"), "已读取会话断线后仍显示旧监控或报警。");
+                    && empty.Text.Contains("连接已失效") && alarm.Text.Contains("未知"), "已读取会话断线后仍显示旧监控或报警。");
                 refresh.Invoke(page, null);
                 Require(monitor.Visibility == Visibility.Collapsed, "心跳恢复前旧会话被重新当作实时状态。");
                 type.GetField("_session", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(page, null);
                 var setContext = type.GetMethod("SetMachineContextAsync", BindingFlags.Instance | BindingFlags.NonPublic);
-                // 反射调用不自动填充可选参数；第五项表示当前设备未配置 C# 准备项。
+                // 反射调用不自动填充可选参数；第五项表示尚未安装任务准备项。
                 ((Task)setContext.Invoke(page, new object[] { runtime, group, null, null, null })).GetAwaiter().GetResult();
                 Require(empty.Text.Contains("尚未读取") && monitor.Visibility == Visibility.Collapsed, "重新建立上下文后未检查会话状态。");
 
@@ -142,8 +142,7 @@ namespace MotionControl.OperatorPages.Checks
             Require(((TextBlock)disconnectedPage.FindName("ErrorText")).Text.Contains("无法确认准备停止"),
                 "未登录且未连接时停止入口没有说明停稳未知。");
             var card = new ConnectedReadOnlyCard();
-            var runtime = new MachineRuntime(new MotionCardGroup(new IMotionCard[] { card }),
-                new IStationFlow[] { new ReadOnlyFlow() }, new MachineAlarmService(), new GuardSafety());
+            var runtime = new MachineRuntime(new MotionCardGroup(new IMotionCard[] { card }), new MachineAlarmService(), new GuardSafety());
             runtime.OperatorIdentity = TestIdentity.Engineer();
             var runtimeType = typeof(MachineRuntime);
             // 正式连接提供会话标识。此离线页面夹具只布置内存，不调用卡驱动。
@@ -154,9 +153,9 @@ namespace MotionControl.OperatorPages.Checks
             runtimeType.GetField("_clearing", BindingFlags.Instance | BindingFlags.NonPublic).SetValue(runtime, true);
             var page = new MotionControl.Host.Wpf.Operation.EquipmentPreparationView(null, null);
             page.SetRuntime(runtime);
-            page.SetAutomaticStartReadiness("工位准备尚未完成", false);
+            page.SetAutomaticStartReadiness("工位准备尚未完成", false, true);
             Require(((TextBlock)page.FindName("ReadOnlyChecksText")).Text.Contains("工位准备尚未完成"), "准备页没有显示来自 Host 的实际启动阻断原因。");
-            page.SetAutomaticStartReadiness(null, false);
+            page.SetAutomaticStartReadiness(null, false, true);
             Require(!((TextBlock)page.FindName("ReadOnlyChecksText")).Text.Contains("工位准备尚未完成"), "启动阻断解除后准备页保留了旧原因。");
             var summary = (TextBlock)page.FindName("SummaryText");
             var guidance = (TextBlock)page.FindName("GuidanceText");
@@ -171,7 +170,7 @@ namespace MotionControl.OperatorPages.Checks
             page.SetLanguage("en-US");
             Require(summary.Text.Contains("requires inspection") && stop.Content.ToString() == "Stop clearance", "清料状态没有随语言切换。");
             session.SetValue(runtime, null);
-            page.SetAutomaticStartReadiness("obsolete session blocker", false);
+            page.SetAutomaticStartReadiness("obsolete session blocker", false, true);
             var checks = ((TextBlock)page.FindName("ReadOnlyChecksText")).Text;
             Require(checks.Contains("Unknown") && !checks.Contains("obsolete session blocker") && stop.IsEnabled,
                 "会话失效后仍显示旧 Host 阻断，或丢失已有清料的停止入口。");

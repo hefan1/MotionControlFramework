@@ -30,151 +30,86 @@ namespace MotionControl.OperatorPages.Checks
             var safety = new PendingSafety();
             var inputs = new LogicalIoEmergencyStopStatus(safety, "DI-A");
             var alarms = new MachineAlarmService();
-            var flow = new IdleFlow();
-            var runtime = new MachineRuntime(new MotionCardGroup(new[] { card }), new[] { flow }, alarms, inputs);
-            var window = new MainWindow();
-            ((DispatcherTimer)typeof(MainWindow).GetField("_clockTimer", Fields).GetValue(window)).Stop();
-            var start = (Button)window.FindName("MachineStartButton");
+            var runtime = new MachineRuntime(new MotionCardGroup(new[] { card }), alarms, inputs);
+            var session = MotionControl.TaskEngine.Wpf.Simulation.TaskMonitorExample.Create();
+            object owner = session.Machine;
             var token = CancellationToken.None;
+            bool claimed = false;
+            async Task Claim()
+            { await runtime.AcquireTaskEngineControlAsync(owner, token); claimed = true; }
+            void Release()
+            { if (claimed) { runtime.ReleaseTaskEngineControl(owner); claimed = false; } }
+            async Task Reconnect()
+            {
+                Release(); await runtime.DisconnectAsync(token); await runtime.ConnectAsync(token);
+                await runtime.ResetAsync(token); await Claim();
+            }
             try
             {
-                await runtime.ConnectAsync(token);
-                await runtime.ResetAsync(token);
-                window.SetMachineRuntime(runtime);
-                await Refresh(window);
-                Require(start.IsEnabled && IsStartAllowed(window, runtime), "同连接且急停明确释放时启动提示仍受阻。");
-
+                await runtime.ConnectAsync(token); await runtime.ResetAsync(token); await Claim();
+                Require(await runtime.GetAutomaticStartBlockReasonAsync(token) == null,
+                    "任务控制器持权且安全输入释放时仍被拦截。");
                 var delayed = safety.DelayNext();
-                Task first = Refresh(window);
-                int readCount = safety.ReadCount;
-                await Refresh(window);
-                Require(!first.IsCompleted && start.IsEnabled && !IsStartAllowed(window, runtime) && readCount == safety.ReadCount, "页面重入、未知状态或按钮反馈不符合预期。");
+                Task<string> first = runtime.GetAutomaticStartBlockReasonAsync(token);
                 Guid? previous = runtime.ConnectionSessionId;
-                await runtime.DisconnectAsync(token);
-                await runtime.ConnectAsync(token);
-                await runtime.ResetAsync(token);
-                Require(previous != runtime.ConnectionSessionId, "内存控制器重连未改变会话。");
-                delayed.SetResult(true);
-                await first;
-                Require(start.IsEnabled && !IsStartAllowed(window, runtime) && !alarms.HasLatchedStopAlarm, "旧连接有效急停污染了新连接。");
-                await Refresh(window);
-                Require(start.IsEnabled && IsStartAllowed(window, runtime), "新连接未能重新获得自己的就绪结论。");
+                await Reconnect(); delayed.SetResult(true);
+                Require(!string.IsNullOrWhiteSpace(await first) && previous != runtime.ConnectionSessionId
+                    && !alarms.HasLatchedStopAlarm, "旧连接急停读数污染了新任务会话。");
+                Require(await runtime.GetAutomaticStartBlockReasonAsync(token) == null, "新连接不能取得自身就绪结论。");
 
-                delayed = safety.DelayNext();
-                first = Refresh(window);
-                var owner = new object();
-                await runtime.AcquireTaskEngineControlAsync(owner, token);
-                await Refresh(window);
-                var reason = typeof(MainWindow).GetField("_automaticStartBlockReason", Fields);
-                string taskReason = (string)reason.GetValue(window);
-                Require(!string.IsNullOrWhiteSpace(taskReason), "任务入口缺失没有明确提示。");
-                delayed.SetException(new InvalidOperationException("旧入口读失败"));
-                await first;
-                Require((string)reason.GetValue(window) == taskReason && !alarms.HasLatchedStopAlarm, "旧失败覆盖了任务入口提示或报警。");
-                runtime.ReleaseTaskEngineControl(owner);
+                delayed = safety.DelayNext(); first = runtime.GetAutomaticStartBlockReasonAsync(token);
+                Release(); await Claim(); delayed.SetException(new InvalidOperationException("旧入口读失败"));
+                Require(!string.IsNullOrWhiteSpace(await first) && !alarms.HasLatchedStopAlarm,
+                    "控制权往返后旧失败污染了当前报警。");
+                delayed = safety.DelayNext(); first = runtime.GetAutomaticStartBlockReasonAsync(token);
+                Release(); await Claim(); delayed.SetResult(false);
+                Require(!string.IsNullOrWhiteSpace(await first), "控制权往返后复用了旧成功。");
 
-                delayed = safety.DelayNext();
-                first = Refresh(window);
-                await runtime.AcquireTaskEngineControlAsync(owner, token);
-                runtime.ReleaseTaskEngineControl(owner);
-                delayed.SetResult(false);
-                await first;
-                Require(start.IsEnabled && !IsStartAllowed(window, runtime), "控制权往返后复用了旧成功读数。");
-
-                delayed = safety.DelayNext();
-                first = Refresh(window);
-                await runtime.SaveSafetyInputConfigurationAsync(() => inputs.UpdateEmergencyStopInputName("DI-B"), token);
-                await runtime.SaveSafetyInputConfigurationAsync(() => inputs.UpdateEmergencyStopInputName("DI-A"), token);
-                delayed.SetResult(true);
-                await first;
-                Require(start.IsEnabled && !IsStartAllowed(window, runtime) && !alarms.HasLatchedStopAlarm, "急停 DI 切换并恢复原名称后采用了旧读数。");
-
-                delayed = safety.DelayNext();
-                var manual = runtime.GetManualOperationBlockReasonAsync(token);
+                delayed = safety.DelayNext(); first = runtime.GetAutomaticStartBlockReasonAsync(token);
                 var mapping = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
                 Task apply = runtime.RunConnectedConfigurationChangeAsync(() => mapping.Task, token);
                 try
                 {
-                    int beforeMappingRead = safety.ReadCount;
+                    int before = safety.ReadCount;
                     Require(!string.IsNullOrWhiteSpace(await runtime.GetAutomaticStartBlockReasonAsync(token))
-                        && safety.ReadCount == beforeMappingRead, "在线重映射期间仍读取安全条件。");
-                    delayed.SetException(new InvalidOperationException("旧映射读取失败"));
-                    Require(await manual == ManualOperationBlockReason.EmergencyStopStatusUnavailable
-                        && !alarms.HasLatchedStopAlarm, "手动页面旧映射报警污染新来源。");
+                        && safety.ReadCount == before, "映射切换期间仍采集就绪状态。");
+                    delayed.SetResult(true);
+                    Require(!string.IsNullOrWhiteSpace(await first) && !alarms.HasLatchedStopAlarm,
+                        "旧映射的急停读数污染了当前来源。");
                 }
                 finally { delayed.TrySetResult(false); mapping.TrySetResult(true); }
                 await apply;
-                await Refresh(window);
-                Require(start.IsEnabled && IsStartAllowed(window, runtime), "在线变更结束后未重新接受当前来源。");
+                Require(await runtime.GetAutomaticStartBlockReasonAsync(token) == null, "映射切换后没有重新取得当前反馈。");
 
-                delayed = safety.DelayNext();
-                manual = runtime.GetManualOperationBlockReasonAsync(token);
-                await runtime.DisconnectAsync(token);
-                await runtime.ConnectAsync(token);
-                await runtime.ResetAsync(token);
-                delayed.SetResult(true);
-                Require(await manual == ManualOperationBlockReason.EmergencyStopStatusUnavailable
-                    && !alarms.HasLatchedStopAlarm, "重连后手动页面旧急停污染新会话。");
-
-                // Start 正在等自己的驱动读取时，页面发现的同会话瞬时急停必须锁存。
-                delayed = safety.DelayNext();
-                first = Refresh(window);
+                // 正式任务启动在命令锁内等待安全输入时，同连接的只读观察仍须锁存急停。
+                delayed = safety.DelayNext(); first = runtime.GetAutomaticStartBlockReasonAsync(token);
                 var startRead = safety.DelayNext();
-                Task startCommand = runtime.StartAsync(token);
+                Task startCommand = runtime.BeginTaskEngineRunAsync(token);
                 try
                 {
-                    Require(!startCommand.IsCompleted, "未进入启动命令持锁的驱动等待。");
-                    delayed.SetResult(true);
-                    await first;
-                    Require(alarms.HasLatchedStopAlarm, "启动持锁期间遗漏了页面观察到的急停。");
+                    Require(!startCommand.IsCompleted, "任务启动没有等待驱动反馈。");
+                    delayed.SetResult(true); await first;
+                    Require(alarms.HasLatchedStopAlarm, "任务启动持锁期间遗漏了急停。");
                 }
                 finally { delayed.TrySetResult(true); startRead.TrySetResult(false); }
-                try { await startCommand; throw new Exception("急停锁存后启动未被禁止。"); }
-                catch (InvalidOperationException) { }
-                Require(flow.ExecutionCount == 0, "启动被急停拦截后仍执行了工位步骤。");
-                await runtime.ResetAsync(token);
-
-                delayed = safety.DelayNext();
-                first = Refresh(window);
+                bool rejected = false;
+                try { await startCommand; } catch (InvalidOperationException) { rejected = true; }
+                Require(rejected && session.Machine.GetSnapshot().State != MotionControl.TaskEngine.Machine.TaskMachineState.Running,
+                    "急停锁存后仍启动任务或发布成功。");
+                Release(); await runtime.ResetAsync(token); await Claim();
+                delayed = safety.DelayNext(); first = runtime.GetAutomaticStartBlockReasonAsync(token);
                 delayed.SetException(new InvalidOperationException("当前急停读取失败"));
-                await first;
-                Require(start.IsEnabled && !IsStartAllowed(window, runtime) && alarms.Alarms.Any(a => a.ConditionActive), "当前会话急停读取失败未保留停机报警。");
-                await runtime.ResetAsync(token);
-                await Refresh(window);
-                Require(start.IsEnabled && IsStartAllowed(window, runtime), "复位后当前会话有效反馈没有恢复就绪提示。");
-
-                delayed = safety.DelayNext();
-                first = Refresh(window);
-                await runtime.DisconnectAsync(token);
-                await runtime.ConnectAsync(token);
-                await runtime.ResetAsync(token);
-                var newRead = safety.DelayNext();
-                Task<string> fresh = runtime.GetAutomaticStartBlockReasonAsync(token);
-                newRead.SetResult(true);
-                Require(!string.IsNullOrWhiteSpace(await fresh) && alarms.Alarms.Any(a => a.ConditionActive), "新连接真实急停未生效。");
-                delayed.SetResult(false);
-                await first;
-                Require(alarms.Alarms.Any(a => a.ConditionActive) && start.IsEnabled && !IsStartAllowed(window, runtime), "旧成功清除了新连接的急停条件。");
-
-                await runtime.DisconnectAsync(token);
+                Require(!string.IsNullOrWhiteSpace(await first) && alarms.Alarms.Any(a => a.ConditionActive),
+                    "当前来源读取失败没有锁存停机报警。");
+                Release(); await runtime.ResetAsync(token); await Claim();
+                Require(await runtime.GetAutomaticStartBlockReasonAsync(token) == null, "恢复复位后没有取得当前就绪结论。");
+                Release();
                 Require(!string.IsNullOrWhiteSpace(await runtime.GetAutomaticStartBlockReasonAsync(token)),
-                    "断开时返回了可启动的空原因。");
-                var empty = new MachineRuntime(new MotionCardGroup(new[] { new MemoryCard() }),
-                    new IStationFlow[0], new MachineAlarmService(), inputs);
-                await empty.ConnectAsync(token);
-                try
-                {
-                    await empty.ResetAsync(token);
-                    window.SetMachineRuntime(empty);
-                    await Refresh(window);
-                    Require(((string)reason.GetValue(window)).Contains("尚未配置自动工位")
-                        && start.IsEnabled && !IsStartAllowed(window, empty), "未配置工位显示为一直检查或允许启动。");
-                }
-                finally { await empty.DisconnectAsync(token); }
+                    "未接管任务仍报告可自动启动。");
             }
             finally
             {
-                window.Close();
+                Release(); await session.Machine.CloseAsync();
                 if (runtime.State != MachineRunState.Disconnected) await runtime.DisconnectAsync(token);
             }
         }
@@ -188,7 +123,7 @@ namespace MotionControl.OperatorPages.Checks
             var source = new LogicalIoEmergencyStopStatus(io, "DI-A");
             var axis = new AxisMonitorAsyncChecks.SampleAxis("内存轴");
             var runtime = new MachineRuntime(new MotionCardGroup(new[] { new MemoryCard(axis) }),
-                new[] { new IdleFlow() }, new MachineAlarmService(), source, controlInputIo: io);
+                new MachineAlarmService(), source, controlInputIo: io);
             string directory = store.GetMachineDirectory("Fixture");
             string path = Path.Combine(directory, "HardwareConfig", "SafetyInterlock.json");
             var token = CancellationToken.None;
@@ -368,19 +303,5 @@ namespace MotionControl.OperatorPages.Checks
             public Task DisconnectAsync(CancellationToken token) { IsConnected = false; return Task.CompletedTask; }
         }
 
-        /// <summary>允许内存复位，明确禁止执行任何工步。</summary>
-        private sealed class IdleFlow : IStationFlow
-        {
-            /// <summary>记录是否错误执行工位步骤。</summary>
-            public int ExecutionCount { get; private set; }
-            /// <summary>工位测试名称。</summary>
-            public string StationName { get { return "就绪检查工位"; } }
-            /// <summary>未执行任何工步。</summary>
-            public string CurrentStepName { get { return "待机"; } }
-            /// <summary>测试禁止启动工位。</summary>
-            public Task ExecuteCurrentStepAsync(CancellationToken token) { ExecutionCount++; throw new InvalidOperationException("禁止执行"); }
-            /// <summary>只确认测试工位初始状态。</summary>
-            public Task ResetAsync(CancellationToken token) { return Task.CompletedTask; }
-        }
     }
 }

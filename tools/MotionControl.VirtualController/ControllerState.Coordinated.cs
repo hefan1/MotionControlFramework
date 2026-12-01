@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Newtonsoft.Json.Linq;
+using MotionControl.Framework.Contracts.Motion;
 
 namespace MotionControl.VirtualController
 {
@@ -71,10 +72,11 @@ namespace MotionControl.VirtualController
             public double PeakSpeed;
             public double AccelerationTime;
             public double CruiseTime;
+            public CoordinatedArcGeometry Arc;
         }
 
         /// <summary>原子检查参与轴后，建立共享时钟直线；速度为合成工程单位每秒。</summary>
-        private void StartCoordinatedMove(JObject request)
+        private void StartCoordinatedMove(JObject request, bool arc = false)
         {
             if (LinearSafetyUnavailable()) throw new InvalidOperationException("急停输入未绑定、有效或不可读取，拒绝插补。");
             string commandId = RequireCommandId(request);
@@ -82,6 +84,7 @@ namespace MotionControl.VirtualController
             if (_coordinatedStates.Count >= 100000) throw new InvalidOperationException("插补命令记录已满，请安全关闭并重新连接。");
             var items = request["targets"] as JArray;
             if (items == null || items.Count < 2 || items.Count > AxisCount) throw new ArgumentException("插补需要至少两根轴。");
+            if (arc && items.Count != 2) throw new ArgumentException("平面圆弧必须恰好使用两轴。");
             double speed = RequireNumber(request, "speed");
             if (speed <= 0) throw new ArgumentOutOfRangeException("speed");
             double acceleration = RequireNumber(request, "acceleration");
@@ -98,6 +101,8 @@ namespace MotionControl.VirtualController
                 if (axis < 0 || axis >= AxisCount || !seen.Add(axis) || GroupForAxis(axis) != null) throw new InvalidOperationException("插补轴无效、重复或已被占用。");
                 double target = RequireNumber(item, "position");
                 double start = _axes[axis].PrepareGroup(target);
+                if (arc && Math.Abs(RequireNumber(item, "startPosition") - start) > 1e-8)
+                    throw new InvalidOperationException("圆弧起点已变化，拒绝使用过期几何参数。");
                 group.Axes[i] = axis; group.Starts[i] = start; group.Targets[i] = target;
                 double delta = target - start;
                 distanceSquared += delta * delta;
@@ -105,20 +110,42 @@ namespace MotionControl.VirtualController
             if (double.IsInfinity(distanceSquared)) throw new ArgumentOutOfRangeException("targets");
             group.StartSeconds = _leaseClock.Elapsed.TotalSeconds;
             group.Distance = Math.Sqrt(distanceSquared);
+            if (arc)
+            {
+                group.Arc = new CoordinatedArcGeometry(group.Starts[0], group.Starts[1], group.Targets[0], group.Targets[1],
+                    RequireNumber(request, "centerX"), RequireNumber(request, "centerY"), RequireBool(request, "clockwise"));
+                group.Distance = group.Arc.Length;
+                foreach (var point in group.Arc.CriticalPoints())
+                {
+                    _axes[group.Axes[0]].ValidateGroupTravel(point.X);
+                    _axes[group.Axes[1]].ValidateGroupTravel(point.Y);
+                }
+            }
             group.Acceleration = acceleration;
             group.Deceleration = deceleration;
             group.PeakSpeed = Math.Min(speed, Math.Sqrt(2 * group.Distance / (1 / acceleration + 1 / deceleration)));
             group.AccelerationTime = group.PeakSpeed / acceleration;
             double accelerationDistance = group.PeakSpeed * group.AccelerationTime / 2;
-            double decelerationDistance = group.PeakSpeed * group.PeakSpeed / (2 * deceleration);
+            double decelerationTime = group.PeakSpeed / deceleration;
+            double decelerationDistance = group.PeakSpeed * decelerationTime / 2;
             group.CruiseTime = group.PeakSpeed == 0 ? 0 : Math.Max(0, group.Distance - accelerationDistance - decelerationDistance) / group.PeakSpeed;
-            group.Duration = group.AccelerationTime + group.CruiseTime + group.PeakSpeed / deceleration;
-            if (double.IsInfinity(group.Duration)) throw new ArgumentOutOfRangeException("speed");
+            group.Duration = group.AccelerationTime + group.CruiseTime + decelerationTime;
+            double rampDistance = accelerationDistance + decelerationDistance;
+            // 有限输入也可能使派生时序溢出、下溢或超过弧长；必须在登记组和修改轴状态之前拒绝。
+            if (!FiniteCoordinatedValue(group.PeakSpeed) || !FiniteCoordinatedValue(group.AccelerationTime)
+                || !FiniteCoordinatedValue(decelerationTime) || !FiniteCoordinatedValue(group.CruiseTime)
+                || !FiniteCoordinatedValue(group.Duration) || !FiniteCoordinatedValue(rampDistance)
+                || group.Distance > 0 && (group.PeakSpeed <= 0 || group.Duration <= 0)
+                || rampDistance > group.Distance && rampDistance - group.Distance > Math.Max(1e-12, group.Distance * 1e-10))
+                throw new ArgumentOutOfRangeException("profile", "速度或加减速度范围过大/过小，无法建立有限且有效的插补时序。");
+            ValidateRotaryProductionGroup();
             if (group.Duration == 0) { _coordinatedStates.Add(commandId, "completed"); return; }
             _coordinatedStates.Add(commandId, "running");
             _coordinatedMoves.Add(group);
             RefreshCoordinatedMoves();
         }
+
+        private static bool FiniteCoordinatedValue(double value) => !double.IsNaN(value) && !double.IsInfinity(value);
 
         /// <summary>在每次请求及看门狗时按同一时刻更新全部轴。</summary>
         private void RefreshCoordinatedMoves()
@@ -127,6 +154,9 @@ namespace MotionControl.VirtualController
             for (int index = _coordinatedMoves.Count - 1; index >= 0; index--)
             {
                 CoordinatedMove group = _coordinatedMoves[index];
+                bool stateValid = true;
+                foreach (int axis in group.Axes) if (!_axes[axis].ConfirmGroupMotionState()) stateValid = false;
+                if (!stateValid) { EndCoordinatedMove(group, "fault"); continue; }
                 double elapsed = Math.Min(group.Duration, Math.Max(0, now - group.StartSeconds));
                 double path, velocity;
                 if (elapsed < group.AccelerationTime)
@@ -150,7 +180,17 @@ namespace MotionControl.VirtualController
                 for (int i = 0; i < group.Axes.Length; i++)
                 {
                     double delta = group.Targets[i] - group.Starts[i];
-                    if (!_axes[group.Axes[i]].SetGroupPosition(group.Starts[i] + delta * progress, group.Targets[i], delta / group.Distance * velocity, elapsed >= group.Duration)) valid = false;
+                    double position = group.Starts[i] + delta * progress;
+                    double axisVelocity = delta / group.Distance * velocity;
+                    if (group.Arc != null)
+                    {
+                        var point = group.Arc.At(progress);
+                        position = i == 0 ? point.X : point.Y;
+                        double angle = group.Arc.StartAngle + group.Arc.SignedSweep * progress;
+                        double sign = Math.Sign(group.Arc.SignedSweep);
+                        axisVelocity = (i == 0 ? -Math.Sin(angle) : Math.Cos(angle)) * sign * velocity;
+                    }
+                    if (!_axes[group.Axes[i]].SetGroupPosition(position, group.Targets[i], axisVelocity, elapsed >= group.Duration)) valid = false;
                 }
                 if (!valid) EndCoordinatedMove(group, "fault");
                 else if (elapsed >= group.Duration) EndCoordinatedMove(group, "completed");

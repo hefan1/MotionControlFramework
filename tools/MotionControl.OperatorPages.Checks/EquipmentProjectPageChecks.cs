@@ -21,7 +21,7 @@ namespace MotionControl.OperatorPages.Checks
         internal static void Run()
         {
             string root = Path.Combine(Path.GetTempPath(), "MotionControlProjectUiCheck-" + Guid.NewGuid().ToString("N"));
-            var service = new MachineProjectPackageService(new MachineConfigurationStore(root), "Machine01", new[] { "Demo" }, new[] { "Virtual" });
+            var service = new MachineProjectPackageService(new MachineConfigurationStore(root), "Machine01", new[] { "Virtual" });
             int gateCalls = 0, restartCalls = 0;
             var page = new EquipmentProjectView(service, applying => null,
                 () => { gateCalls++; return Task.FromResult<IDisposable>(null); }, () => restartCalls++);
@@ -226,7 +226,7 @@ namespace MotionControl.OperatorPages.Checks
         /// <summary>双卡只切换本页字段；用已关闭的对话框快照提供能力，任何意外弹窗都会失败。</summary>
         private static void ValidateInlineControllerChoices(string root, Window snapshot, object backendSettings)
         {
-            var service = new MachineProjectPackageService(new MachineConfigurationStore(root), "Machine01", new[] { "Demo" }, new[] { "Virtual" });
+            var service = new MachineProjectPackageService(new MachineConfigurationStore(root), "Machine01", new[] { "Virtual" });
             var page = new EquipmentProjectView(service, applying => null, () => Task.FromResult<IDisposable>(null), () => { });
             page.OperatorIdentity = TestIdentity.Engineer();
             MethodInfo setFactory = typeof(EquipmentProjectView).GetMethod("SetControllerDialogFactory", BindingFlags.Instance | BindingFlags.NonPublic);

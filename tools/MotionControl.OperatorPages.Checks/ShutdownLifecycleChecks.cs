@@ -26,11 +26,11 @@ namespace MotionControl.OperatorPages.Checks
             var host = new MainWindow();
             var card = new LoadCard();
             var cards = new MotionCardGroup(new[] { card });
-            var runtime = new MachineRuntime(cards, new IStationFlow[0], new MachineAlarmService(), new SafeCheckSafety());
+            var runtime = new MachineRuntime(cards, new MachineAlarmService(), new SafeCheckSafety());
             var variables = new DeviceVariableStore(new DeviceVariableDefinition[0]);
             const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
             Type type = typeof(MainWindow).Assembly.GetType("MotionControl.Host.Wpf.Tasks.TaskMonitorLauncher", true);
-            object page = Activator.CreateInstance(type, flags, null, new object[] { store, id, host, null }, null);
+            object page = Activator.CreateInstance(type, flags, null, new object[] { store, id, host, new MotionControl.TaskEngine.Device.Actions.DeviceActionRegistry(), (Action)(() => { }), null }, null);
             // 调用真实入口；反射仅限内部检查，不进入生产代码。
             Task Invoke(string name, params object[] arguments) => (Task)type.GetMethod(name, flags).Invoke(page, arguments);
             var errors = new List<Exception>();
@@ -86,10 +86,8 @@ namespace MotionControl.OperatorPages.Checks
             Type type = typeof(App).Assembly.GetType("MotionControl.Host.Wpf.HostShutdownOperation", false);
             Require(type != null, "SHUTDOWN_OPERATION_MISSING: 设备退出协调仍未独立。");
             const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
-            var original = new MachineRuntime(new MotionCardGroup(new[] { new LoadCard() }),
-                new IStationFlow[0], new MachineAlarmService(), new SafeCheckSafety());
-            var replacement = new MachineRuntime(new MotionCardGroup(new[] { new LoadCard() }),
-                new IStationFlow[0], new MachineAlarmService(), new SafeCheckSafety());
+            var original = new MachineRuntime(new MotionCardGroup(new[] { new LoadCard() }), new MachineAlarmService(), new SafeCheckSafety());
+            var replacement = new MachineRuntime(new MotionCardGroup(new[] { new LoadCard() }), new MachineAlarmService(), new SafeCheckSafety());
             var commandLock = (SemaphoreSlim)typeof(MachineRuntime).GetField("_commandLock", flags).GetValue(original);
             bool lockHeld = false;
             bool contextCurrent = true;

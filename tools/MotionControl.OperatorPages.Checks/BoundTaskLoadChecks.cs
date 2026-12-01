@@ -37,7 +37,7 @@ namespace MotionControl.OperatorPages.Checks
             var window = new MainWindow();
             var card = new LoadCard();
             var cards = new MotionCardGroup(new[] { card });
-            var runtime = new MachineRuntime(cards, new IStationFlow[0], new MachineAlarmService(), new SafeCheckSafety());
+            var runtime = new MachineRuntime(cards, new MachineAlarmService(), new SafeCheckSafety());
             runtime.OperatorIdentity = TestIdentity.Engineer();
             var variables = new DeviceVariableStore(new DeviceVariableDefinition[0]);
             var io = new NoIo();
@@ -45,7 +45,7 @@ namespace MotionControl.OperatorPages.Checks
             var replacement = new CheckPreparation("replacement");
             const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
             var type = typeof(MainWindow).Assembly.GetType("MotionControl.Host.Wpf.Tasks.TaskMonitorLauncher", true);
-            var page = Activator.CreateInstance(type, flags, null, new object[] { store, id, window, null }, null);
+            var page = Activator.CreateInstance(type, flags, null, new object[] { store, id, window, new MotionControl.TaskEngine.Device.Actions.DeviceActionRegistry(), (Action)(() => { }), null }, null);
             var currentPublishedSession = type.GetProperty("CurrentPublishedTaskSession", flags);
             Require(currentPublishedSession != null, "RED: valid published task session is not exposed.");
             Require(currentPublishedSession.GetValue(page) == null, "未装载任务时返回了有效会话。");
@@ -121,25 +121,37 @@ namespace MotionControl.OperatorPages.Checks
 
                 string invalid = Path.Combine(store.GetMachineDirectory(id), "Parameters", "StationPreparation.json");
                 File.WriteAllText(invalid, "{}");
-                Task failed = Invoke("LoadTaskSessionAsync");
-                Require(SpinWait.SpinUntil(() => runtime.IsTaskEngineControlClaimed, 4000), "装载没有获得预期设备控制权。");
+                await Reject(Invoke("LoadTaskSessionAsync"), "schemaVersion");
+                Require(Published() == null && !runtime.IsTaskEngineControlClaimed,
+                    "准备配置解析失败没有清理未发布会话。");
+                File.Delete(invalid);
                 var release = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-                Task holding = runtime.RunConnectedConfigurationChangeAsync(() => release.Task, token);
+                Task holding = null;
+                EventHandler failAfterInstall = null;
+                failAfterInstall = (sender, args) =>
+                {
+                    runtime.PreparationChanged -= failAfterInstall;
+                    // 精确挂起已安装后的回滚，而非在 UI 线程轮询后台持权时机。
+                    holding = runtime.RunConnectedConfigurationChangeAsync(() => release.Task, token);
+                    throw new InvalidOperationException("准备定义安装后通知失败");
+                };
+                runtime.PreparationChanged += failAfterInstall;
                 try
                 {
-                    try { await failed; throw new InvalidOperationException("无效准备配置没有拒绝装载。"); }
+                    Task failed = Invoke("LoadTaskSessionAsync");
+                    try { await failed; throw new InvalidOperationException("安装后的原始失败没有传播。"); }
                     catch (AggregateException error)
                     {
-                        Require(error.InnerExceptions.Count == 2 && error.InnerExceptions[0].ToString().Contains("schemaVersion")
+                        Require(error.InnerExceptions.Count == 2 && error.InnerExceptions[0].ToString().Contains("准备定义安装后通知失败")
                             && error.InnerExceptions[1].ToString().Contains("设备命令"), "装载或收尾原始故障丢失。");
                     }
-                    Require(Published() == null && runtime.IsTaskEngineControlClaimed, "收尾失败后丢失设备 owner 或发布了旧任务。");
+                    Require(Published() == null && runtime.IsTaskEngineControlClaimed,
+                        "收尾失败后丢失设备 owner 或发布了旧任务。");
                 }
-                finally { release.TrySetResult(true); }
-                await holding;
+                finally { runtime.PreparationChanged -= failAfterInstall; release.TrySetResult(true); }
+                if (holding != null) await holding;
                 await Invoke("CloseTaskSessionAsync", false);
                 Require(!runtime.IsTaskEngineControlClaimed, "重试关闭未归还失败装载的实际控制权。");
-                File.Delete(invalid);
                 store.SaveJson(id, "HardwareConfig/IoMapping.json", new
                 {
                     schemaVersion = 1,
@@ -158,8 +170,8 @@ namespace MotionControl.OperatorPages.Checks
                 object previousOwner = controlOwner.GetValue(runtime);
                 try
                 {
-                    controlOwner.SetValue(runtime, MachineControlOwner.StationFlows);
-                    Require(currentPublishedSession.GetValue(page) == null, "RED: task session remains current after C# owner switch.");
+                    controlOwner.SetValue(runtime, MachineControlOwner.None);
+                    Require(currentPublishedSession.GetValue(page) == null, "撤销任务控制权后仍返回有效发布会话。");
                 }
                 finally { controlOwner.SetValue(runtime, previousOwner); }
 
@@ -331,15 +343,17 @@ namespace MotionControl.OperatorPages.Checks
             finally
             {
                 card.Resume.Set();
-                try { await Invoke("StopTaskSessionForShutdownAsync"); }
+                try {
+                    if (runtime.IsTaskEngineControlClaimed && (runtime.State == MachineRunState.Running || runtime.State == MachineRunState.Pausing || runtime.State == MachineRunState.Paused))
+                        await runtime.StopPanelAsync(token);
+                    await Invoke("StopTaskSessionForShutdownAsync");
+                }
                 catch (Exception error) { cleanupError = error; }
                 try { await Invoke("CloseTaskSessionAsync", false); }
                 catch (Exception error) { cleanupError = cleanupError ?? error; }
                 window.Close();
                 try
                 {
-                    if (runtime.State != MachineRunState.Disconnected)
-                        await runtime.StopStationFlowsForShutdownAsync(token);
                     if (runtime.State != MachineRunState.Disconnected) await runtime.DisconnectAsync(token);
                 }
                 catch (Exception error) { cleanupError = cleanupError ?? error; }
@@ -358,6 +372,7 @@ namespace MotionControl.OperatorPages.Checks
         /// <summary>生成仅有一个等待步骤的合法设备；没有硬件通道或动作。</summary>
         private static void WriteMachine(MachineConfigurationStore store, string id)
         {
+            store.SaveJson(id, "Parameters/ControllerBackend.json", new { backend = "ZMotion" });
             store.SaveJson(id, "HardwareConfig/AxisParameters.json", new { schemaVersion = 1, axes = new object[0] });
             store.SaveJson(id, "HardwareConfig/IoMapping.json", new { schemaVersion = 1, digitalInputs = new object[0], digitalOutputs = new object[0] });
             var definition = new TaskDefinition { TaskId = "Idle", Name = "等待", Revision = 1,

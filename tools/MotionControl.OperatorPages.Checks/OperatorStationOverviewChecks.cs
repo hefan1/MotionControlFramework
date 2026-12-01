@@ -21,7 +21,7 @@ namespace MotionControl.OperatorPages.Checks
             if ((string)labelMethod.Invoke(null, new object[] { MachineRunState.Running, new StationOverviewData { StateText = "已完成" } }) != "当前步骤" || (string)labelMethod.Invoke(null, new object[] { MachineRunState.Running, new StationOverviewData() }) != "正在执行步骤")
                 throw new InvalidOperationException("独立工位状态的步骤标签错误继承整机运行状态。");
             var failingService = new AlarmRestartRecoveryChecks.FailingAlarmService();
-            var failingRuntime = new MachineRuntime(new MotionCardGroup(new IMotionCard[] { new GuardCard() }), new IStationFlow[0], failingService, new GuardSafety());
+            var failingRuntime = new MachineRuntime(new MotionCardGroup(new IMotionCard[] { new GuardCard() }), failingService, new GuardSafety());
             var failingOverview = new EquipmentOverviewView();
             failingOverview.SetRuntime(failingRuntime);
             failingOverview.SetConnectionStatus(true, null);
@@ -49,8 +49,7 @@ namespace MotionControl.OperatorPages.Checks
             var alarms = new MachineAlarmService();
             MachineRuntime ConnectedTaskRuntime(string recovery = null)
             {
-                var machine = new MachineRuntime(new MotionCardGroup(new IMotionCard[] { card }),
-                    new IStationFlow[] { new ReadOnlyFlow("未启用的旧代码工位") }, alarms, new GuardSafety(),
+                var machine = new MachineRuntime(new MotionCardGroup(new IMotionCard[] { card }), alarms, new GuardSafety(),
                     controlOwner: MachineControlOwner.TaskEngine);
                 machine.SetRecoveryBlockReason(recovery);
                 machine.ConnectAsync(System.Threading.CancellationToken.None).GetAwaiter().GetResult();

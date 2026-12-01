@@ -273,7 +273,7 @@ namespace MotionControl.VirtualAdapter.Checks
             var group = new MotionCardGroup(new IMotionCard[] { card });
             var alarms = new MachineAlarmService();
             var safety = new LogicalIoEmergencyStopStatus(card, "SessionEmergencyStop");
-            var runtime = new MachineRuntime(group, new IStationFlow[0], alarms, safety);
+            var runtime = new MachineRuntime(group, alarms, safety);
             var token = CancellationToken.None;
             object currentOwner = null;
             try

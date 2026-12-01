@@ -63,6 +63,7 @@ namespace MotionControl.VirtualController
                 ExpireLeaseIfNeeded();
                 RefreshFeederSafetyGate();
                 RefreshRotaryClearancePlant();
+                RefreshRotaryProductionPlant();
                 if (RequiresLease(command)) RequireLease(request);
                 fault = TakeCommandFault(command, request);
                 if (fault != null && fault.Mode == "reject")
@@ -71,6 +72,7 @@ namespace MotionControl.VirtualController
                 RefreshAxisSensors();
                 RefreshFeederSafetyGate();
                 RefreshRotaryClearancePlant();
+                RefreshRotaryProductionPlant();
                 EnforceLinearSafety();
             }
             // 故障仅影响该次应答，绝不持有状态锁等待，否则心跳和独立停轴也会被人为卡死。
@@ -85,12 +87,14 @@ namespace MotionControl.VirtualController
                     ExpireLeaseIfNeeded();
                     RefreshFeederSafetyGate();
                     RefreshRotaryClearancePlant();
+                    RefreshRotaryProductionPlant();
                     EnforceLinearSafety();
                     if (RequiresLease(command)) RequireLease(request);
                     result = ExecuteLocked(command, request);
                     RefreshAxisSensors();
                     RefreshFeederSafetyGate();
                     RefreshRotaryClearancePlant();
+                    RefreshRotaryProductionPlant();
                 }
             }
             if (fault != null && fault.Mode == "delayReply") Thread.Sleep(fault.DelayMilliseconds);
@@ -127,7 +131,7 @@ namespace MotionControl.VirtualController
                         if (AxisSensorUsesInput(inputChannel)) throw new InvalidOperationException("该输入已由轴传感器模型控制，不能手动改写。");
                         if (ScannerUsesInput(inputChannel)) throw new InvalidOperationException("该输入已由扫码器模型控制，不能手动改写。");
                         if (MaterialSensorUsesInput(inputChannel)) throw new InvalidOperationException("该输入已由物料传感器模型控制，请通过物料状态设置。");
-                        if (_rotaryClearancePlant != null && (ActuatorUsesInput(inputChannel) || _feedback.ContainsKey(inputChannel)))
+                        if ((_rotaryClearancePlant != null || _rotaryProduction != null) && (ActuatorUsesInput(inputChannel) || _feedback.ContainsKey(inputChannel)))
                             throw new InvalidOperationException("交接模型已启用，不能直接改写夹具或完成反馈。");
                         if (_feeder.Enabled && _feeder.SafeAxis >= 0 && _feeder.Input == inputChannel)
                             throw new InvalidOperationException("该输入已由带安全位门禁的供料规则控制，不能手动改写。");
@@ -136,11 +140,12 @@ namespace MotionControl.VirtualController
                     case "readAxis": return new JObject { ["ok"] = true, ["axisState"] = Axis(request).Snapshot() };
                     case "readAxisForLinear": return new JObject { ["ok"] = true, ["axisState"] = Axis(request).Snapshot() };
                     case "servo": EnsureAxisNotInGroup(request); Axis(request).SetServo(RequireBool(request, "value")); return Ok();
-                    case "home": EnsureAxisNotInGroup(request); Axis(request).Home(); return Ok();
-                    case "move": EnsureAxisNotInGroup(request); Axis(request).Move(RequireNumber(request, "position"), RequireNumber(request, "speed")); return Ok();
-                    case "jog": EnsureAxisNotInGroup(request); Axis(request).Jog(RequireNumber(request, "speed")); return Ok();
-                    case "stop": StopGroupForAxis(RequireInt(request, "axis")); Axis(request).Stop(); return Ok();
+                    case "home": EnsureAxisNotInGroup(request); HomeProductionAxis(request); return Ok();
+                    case "move": EnsureAxisNotInGroup(request); MoveProductionAxis(request); return Ok();
+                    case "jog": EnsureAxisNotInGroup(request); ValidateProductionJog(); Axis(request).Jog(RequireNumber(request, "speed")); return Ok();
+                    case "stop": StopGroupForAxis(RequireInt(request, "axis")); Axis(request).Stop(); RecordProductionAxis(RequireInt(request, "axis"), "stops"); return Ok();
                     case "moveLinear": StartCoordinatedMove(request); return Ok();
+                    case "moveArc": StartCoordinatedMove(request, true); return Ok();
                     case "bindLinearSafety": BindLinearSafety(request); return Ok();
                     case "invalidateLinearSafety": InvalidateLinearSafety(request); return Ok();
                     case "stopLinear": return new JObject { ["ok"] = true, ["stoppedByRequest"] = StopCoordinatedMove(request) };
@@ -158,14 +163,14 @@ namespace MotionControl.VirtualController
                     case "configureFeeder": ConfigureFeeder(request); return Ok();
                     case "setFeederFault": SetFeederFault(request); return Ok();
                     case "readFeeder": return ReadFeeder();
-                    case "configureCamera": ConfigureCamera(request); return Ok();
+                    case "configureCamera": EnsureClearanceModelsMutable(); ConfigureCamera(request); return Ok();
                     case "readCamera": return ReadCamera();
                     case "setCameraFault": SetCameraFault(request); return Ok();
                     case "setCameraResult": SetCameraResult(request); return Ok();
                     case "resumeCamera": ResumeCamera(); return Ok();
                     case "resolveCameraResult": ResolveCameraResult(request); return Ok();
                     case "resetCamera": ResetCamera(); return Ok();
-                    case "removeCamera": RemoveCamera(); return Ok();
+                    case "removeCamera": EnsureClearanceModelsMutable(); RemoveCamera(); return Ok();
                     case "configureActuator": EnsureClearanceModelsMutable(); ConfigureActuator(request); return Ok();
                     case "readActuator": return ReadActuator(request);
                     case "setActuatorFault": SetActuatorFault(request); return Ok();
@@ -180,6 +185,8 @@ namespace MotionControl.VirtualController
                     case "readMaterialSensors": return ReadMaterialSensors(request);
                     case "configureRotaryClearancePlant": ConfigureRotaryClearancePlant(); return Ok();
                     case "readRotaryClearancePlant": return ReadRotaryClearancePlant();
+                    case "configureRotaryProductionPlant": ConfigureRotaryProductionPlant(); return Ok();
+                    case "readRotaryProductionPlant": return ReadRotaryProductionPlant();
                     case "setCommandFault": SetCommandFault(request); return Ok();
                     case "clearCommandFault": ClearCommandFault(request); return Ok();
                     case "readCommandFault": return ReadCommandFault(request);
@@ -197,6 +204,7 @@ namespace MotionControl.VirtualController
                 case "writeOutput": return "channel";
                 case "readAxis":
                 case "stop": return "axis";
+                case "moveArc":
                 case "moveLinear":
                 case "bindLinearSafety":
                 case "invalidateLinearSafety":
@@ -212,7 +220,7 @@ namespace MotionControl.VirtualController
             string command = RequireString(request, "targetCommand");
             string indexField = FaultIndexField(command);
             int index = RequireInt(request, "targetIndex");
-            if ((command == "moveLinear" || command == "stopLinear" || command == "readLinear" || command == "bindLinearSafety" || command == "invalidateLinearSafety") && index != 0) throw new ArgumentOutOfRangeException("targetIndex", "插补故障目标索引固定为 0。");
+            if ((command == "moveArc" || command == "moveLinear" || command == "stopLinear" || command == "readLinear" || command == "bindLinearSafety" || command == "invalidateLinearSafety") && index != 0) throw new ArgumentOutOfRangeException("targetIndex", "插补故障目标索引固定为 0。");
             if (index < 0 || index >= (indexField == "axis" ? AxisCount : IoCount))
                 throw new ArgumentOutOfRangeException("targetIndex", "故障目标超出控制器通道范围。");
             string mode = RequireString(request, "mode");
@@ -252,6 +260,7 @@ namespace MotionControl.VirtualController
             string field;
             switch (command)
             {
+                case "moveArc":
                 case "moveLinear": case "stopLinear": case "readLinear": case "bindLinearSafety": case "invalidateLinearSafety": field = null; break;
                 case "readInput": case "readOutput": case "writeOutput": field = "channel"; break;
                 case "readAxis": case "stop": field = "axis"; break;
@@ -276,6 +285,7 @@ namespace MotionControl.VirtualController
                 case "servo":
                 case "home":
                 case "move":
+                case "moveArc":
                 case "moveLinear":
                 case "bindLinearSafety":
                 case "invalidateLinearSafety":
@@ -390,6 +400,7 @@ namespace MotionControl.VirtualController
         /// <summary>更新真实输出状态，并通知已显式配置的测试设备规则。</summary>
         private void WriteOutput(int channel, bool value)
         {
+            ValidateProductionOutput(channel, value);
             bool previous = _outputs[channel];
             _outputs[channel] = value;
             if (previous == value) return;

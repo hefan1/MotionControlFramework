@@ -1,0 +1,44 @@
+[
+  {
+    "ok": true,
+    "axisState": {
+      "position": 0.0,
+      "commandPosition": 0.0,
+      "velocity": 0.0,
+      "servoEnabled": true,
+      "moving": false,
+      "homed": true,
+      "positiveLimitActive": false,
+      "negativeLimitActive": false,
+      "positiveSoftLimitActive": false,
+      "negativeSoftLimitActive": false,
+      "alarmActive": false,
+      "alarmMessage": null,
+      "requiresHomingAfterLimitAlarm": false,
+      "originInputActive": true
+    }
+  },
+  {
+    "ok": true,
+    "axisState": {
+      "position": 0.0,
+      "commandPosition": 0.0,
+      "velocity": 0.0,
+      "servoEnabled": true,
+      "moving": false,
+      "homed": true,
+      "positiveLimitActive": false,
+      "negativeLimitActive": false,
+      "positiveSoftLimitActive": false,
+      "negativeSoftLimitActive": false,
+      "alarmActive": false,
+      "alarmMessage": null,
+      "requiresHomingAfterLimitAlarm": false,
+      "originInputActive": true
+    }
+  },
+  {
+    "ok": true,
+    "value": false
+  }
+]

@@ -27,7 +27,7 @@ namespace MotionControl.OperatorPages.Checks
             identity.Login("engineer-a", "test-password");
             long originalVersion = identity.CurrentSession.Version;
             var service = new MachineProjectPackageService(new MachineConfigurationStore(Path.Combine(root, "device")), "Machine01",
-                new[] { "ConfiguredTaskMachine" }, new[] { "Virtual" });
+                new[] { "Virtual" });
             var page = new EquipmentProjectView(service, applying => null, () => Task.FromResult<IDisposable>(null), () => { })
             { OperatorIdentity = identity };
             int opened = 0;
@@ -37,7 +37,7 @@ namespace MotionControl.OperatorPages.Checks
             identity.Login("engineer-b", "test-password");
             open.Invoke(page, new object[] { "EquipmentProject.json", false, (long?)originalVersion });
             Assert(opened == 0, "工程师切换到另一位工程师后，旧请求仍打开了工程。");
-            Assert(((TextBlock)page.FindName("StatusText")).Text.Contains("身份或权限已变化"), "拒绝旧请求时没有说明身份变化。");
+            Assert(((TextBlock)page.FindName("StatusText")).Text.Contains("身份或页面权限已变化"), "拒绝旧请求时没有说明身份与页面权限变化。");
             open.Invoke(page, new object[] { "EquipmentProject.json", false, (long?)identity.CurrentSession.Version });
             Assert(opened == 1, "当前工程师重新发起的请求未能进入打开入口。");
         }
@@ -57,7 +57,7 @@ namespace MotionControl.OperatorPages.Checks
         private static void CheckSaveSnapshotResult(string destination)
         {
             var service = new MachineProjectPackageService(new MachineConfigurationStore(destination), "Machine01",
-                new[] { "ConfiguredTaskMachine" }, new[] { "Virtual" });
+                new[] { "Virtual" });
             var page = new EquipmentProjectView(service, applying => null, () => Task.FromResult<IDisposable>(null), () => { });
             page.OperatorIdentity = TestIdentity.Engineer();
             var save = (Button)page.FindName("SaveProjectButton");
@@ -85,7 +85,7 @@ namespace MotionControl.OperatorPages.Checks
         private static void CheckPageEntries(string destination)
         {
             var service = new MachineProjectPackageService(new MachineConfigurationStore(destination), "Machine01",
-                new[] { "ConfiguredTaskMachine" }, new[] { "Virtual" });
+                new[] { "Virtual" });
             int operations = 0;
             var page = new EquipmentProjectView(service, applying => null,
                 () => { operations++; return Task.FromResult<IDisposable>(null); }, () => operations++);

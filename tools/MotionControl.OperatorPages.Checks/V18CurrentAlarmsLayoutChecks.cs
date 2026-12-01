@@ -116,8 +116,7 @@ namespace MotionControl.OperatorPages.Checks
 
             var card = new SessionCard();
             var service = new MachineAlarmService();
-            var runtime = new MachineRuntime(new MotionCardGroup(new IMotionCard[] { card }),
-                new IStationFlow[] { new ReadOnlyFlow("测试工位") }, service, new GuardSafety());
+            var runtime = new MachineRuntime(new MotionCardGroup(new IMotionCard[] { card }), service, new GuardSafety());
             runtime.ConnectAsync(CancellationToken.None).GetAwaiter().GetResult();
             var live = new CurrentAlarmsView();
             live.SetRuntime(runtime);

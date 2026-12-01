@@ -180,9 +180,11 @@ namespace MotionControl.VirtualController
         public double PrepareGroup(double target)
         {
             EnsureCanStart();
-            if (_sensorRule != null) throw new NotSupportedException("插补暂不支持带硬限位传感器模型的轴，已拒绝运动。");
-            if (!_homed) throw new InvalidOperationException("轴未回零，不能插补。");
+            if (!_homed || _requiresSensorHome) throw new InvalidOperationException("轴未完成可信回零，不能插补。");
             if (double.IsNaN(target) || double.IsInfinity(target)) throw new ArgumentOutOfRangeException(nameof(target));
+            if (!ConfirmGroupMotionState()) throw new InvalidOperationException("插补轴的伺服、回零、报警或硬限位状态不允许运动。");
+            ValidateGroupTravel(_position - _coordinateOffset);
+            ValidateGroupTravel(target);
             CheckSensorDirection(target + _coordinateOffset - _position);
             return _position - _coordinateOffset;
         }

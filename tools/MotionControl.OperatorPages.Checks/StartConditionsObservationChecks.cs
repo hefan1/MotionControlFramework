@@ -52,7 +52,7 @@ namespace MotionControl.OperatorPages.Checks
             Assert(!list.Items[0].ToString().Contains("runtime.connection"), "操作员看到内部条件键。");
             Assert(loads == 0 && navigations == 0, "摘要刷新装载配置或改变导航。");
             var card = new ObservedCard();
-            var runtime = new MachineRuntime(new MotionCardGroup(new[] { card }), new IStationFlow[0], new MachineAlarmService(), new GuardSafety());
+            var runtime = new MachineRuntime(new MotionCardGroup(new[] { card }), new MachineAlarmService(), new GuardSafety());
             runtime.ConfigurePreparations(new[] { new ObservedPreparation() });
             // 仅布置测试内存状态；绝不调用 Runtime.ConnectAsync 或设备生命周期。
             typeof(MachineRuntime).GetField("_state", BindingFlags.NonPublic | BindingFlags.Instance).SetValue(runtime, MachineRunState.Ready);
@@ -105,7 +105,7 @@ namespace MotionControl.OperatorPages.Checks
         {
             var card = new GuardCard { IsConnected = true };
             var service = new AlarmRestartRecoveryChecks.FailingAlarmService();
-            var runtime = new MachineRuntime(new MotionCardGroup(new[] { card }), Array.Empty<IStationFlow>(), service, new GuardSafety());
+            var runtime = new MachineRuntime(new MotionCardGroup(new[] { card }), service, new GuardSafety());
             runtime.ConfigurePreparations(new[] { new ObservedPreparation() });
             runtime.ConnectAsync(CancellationToken.None).GetAwaiter().GetResult();
             var stop = new MachineAlarmDefinition("CHECK_STOP", "停机检查", MachineAlarmKind.StopMachine);

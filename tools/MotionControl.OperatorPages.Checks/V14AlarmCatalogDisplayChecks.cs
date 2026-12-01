@@ -28,11 +28,10 @@ namespace MotionControl.OperatorPages.Checks
                 var grid = (DataGrid)view.FindName("AlarmGrid");
                 Require(catalogEmpty.Text == "EMPTY CATALOG" && catalogEmpty.Visibility == Visibility.Visible
                     && grid.Visibility == Visibility.Collapsed, "空目录未独立显示或仍显示表头");
-                Require(((TextBlock)view.FindName("SearchEmptyText")).Text.Length == 0, "空目录误报筛选无匹配");
                 view.Alarms.Add(new MachineAlarmCatalogEntry { Code = "ONE", Message = "真实报警" });
-                ((TextBox)view.FindName("SearchBox")).Text = "MISSING";
-                Require(catalogEmpty.Visibility == Visibility.Collapsed && grid.Visibility == Visibility.Visible
-                    && ((TextBlock)view.FindName("SearchEmptyText")).Text == "NO MATCH", "真实有目录的零匹配未正确区分");
+                ((TextBox)view.FindName("CatalogFilterBox")).Text = "MISSING";
+                Require(catalogEmpty.Visibility == Visibility.Visible && grid.Visibility == Visibility.Collapsed
+                    && catalogEmpty.Text == view.FindResource("报警库列表无匹配").ToString(), "真实有目录的零匹配未正确区分");
                 var column = grid.Columns[2] as DataGridTemplateColumn;
                 Require(column != null, "类型列仍使用固定中文模型字段");
                 // 报警类型以徽标呈现，文字与动态类别资源仍是验收对象。
@@ -62,7 +61,7 @@ namespace MotionControl.OperatorPages.Checks
                     && ((DataGrid)broken.FindName("AlarmGrid")).Visibility == Visibility.Collapsed, "读取失败误报空目录或显示表头");
                 typeof(AlarmCatalogConfigurationView).GetMethod("SaveAlarms_Click", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
                     .Invoke(broken, new object[] { broken, new RoutedEventArgs() });
-                Require(((TextBlock)broken.FindName("CatalogEmptyText")).Text == "EMPTY CATALOG", "成功保存后仍误报目录未知");
+                Require(((TextBlock)broken.FindName("CatalogEmptyText")).Text == "UNKNOWN CATALOG" && File.ReadAllText(brokenPath) == "{invalid", "目录损坏后保存覆盖了原证据或伪报空目录。");
             }
             finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
         }

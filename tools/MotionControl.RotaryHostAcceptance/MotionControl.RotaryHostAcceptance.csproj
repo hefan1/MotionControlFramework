@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType></PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="$(MotionControlProductionRoot)/src/Engineering/MotionControl.EquipmentProjects/MotionControl.EquipmentProjects.csproj" />
+    <ProjectReference Include="$(MotionControlProductionRoot)/src/Application/MotionControl.TaskEngine.MachineDevice/MotionControl.TaskEngine.MachineDevice.csproj" />
+    <ProjectReference Include="$(MotionControlProductionRoot)/src/Adapters/MotionCards/Virtual/Adapter/MotionControl.Adapter.MotionCard.Virtual.csproj" />
+  </ItemGroup>
+</Project>

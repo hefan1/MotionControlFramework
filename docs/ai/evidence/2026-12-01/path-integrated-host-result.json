@@ -1,0 +1,92 @@
+{
+  "capturedAtUtc": "2026-12-01T14:04:35.9524172Z",
+  "controller": {
+    "ok": true,
+    "controllerType": "MotionControl.VirtualController",
+    "protocolVersion": 2,
+    "processId": 47116,
+    "projectSession": "b50c86f68fb5624290e26e4242be6cccce9a02cc12c0739be0a9ea685e483c7b"
+  },
+  "rotaryProductionModelEnabled": false,
+  "allAxesStopped": true,
+  "axes": [
+    {
+      "name": "Path_X",
+      "axis": 0,
+      "state": {
+        "position": 0.0,
+        "commandPosition": 0.0,
+        "velocity": 0.0,
+        "servoEnabled": true,
+        "moving": false,
+        "homed": true,
+        "positiveLimitActive": false,
+        "negativeLimitActive": false,
+        "positiveSoftLimitActive": false,
+        "negativeSoftLimitActive": false,
+        "alarmActive": false,
+        "alarmMessage": null,
+        "requiresHomingAfterLimitAlarm": false,
+        "originInputActive": true
+      },
+      "sensors": {
+        "originInputChannel": 100,
+        "negativeInputChannel": 101,
+        "positiveInputChannel": 102,
+        "originPosition": 0.0,
+        "originHalfWidth": 0.05,
+        "negativeLimit": -45.0,
+        "positiveLimit": 45.0,
+        "physicalPosition": 0.0,
+        "originValue": true,
+        "negativeValue": false,
+        "positiveValue": false,
+        "originFault": "normal",
+        "negativeFault": "normal",
+        "positiveFault": "normal"
+      }
+    },
+    {
+      "name": "Path_Y",
+      "axis": 1,
+      "state": {
+        "position": 0.0,
+        "commandPosition": 0.0,
+        "velocity": 0.0,
+        "servoEnabled": true,
+        "moving": false,
+        "homed": true,
+        "positiveLimitActive": false,
+        "negativeLimitActive": false,
+        "positiveSoftLimitActive": false,
+        "negativeSoftLimitActive": false,
+        "alarmActive": false,
+        "alarmMessage": null,
+        "requiresHomingAfterLimitAlarm": false,
+        "originInputActive": true
+      },
+      "sensors": {
+        "originInputChannel": 103,
+        "negativeInputChannel": 104,
+        "positiveInputChannel": 105,
+        "originPosition": 0.0,
+        "originHalfWidth": 0.05,
+        "negativeLimit": -45.0,
+        "positiveLimit": 45.0,
+        "physicalPosition": 0.0,
+        "originValue": true,
+        "negativeValue": false,
+        "positiveValue": false,
+        "originFault": "normal",
+        "negativeFault": "normal",
+        "positiveFault": "normal"
+      }
+    }
+  ],
+  "output": {
+    "name": "路径输出",
+    "channel": 0,
+    "actualValue": false
+  },
+  "evidenceDirectory": "F:\\Work\\运动控制框架\\MotionControlFramework\\artifacts\\smoke\\PathIntegratedHost-20261201\\PathAcceptanceEvidence\\20261201-140014-96930f36c6494b32b4550b3dd102d0dc"
+}

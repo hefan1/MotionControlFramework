@@ -24,8 +24,8 @@ namespace MotionControl.OperatorPages.Checks
             Type type = typeof(MainWindow).Assembly.GetType("MotionControl.Host.Wpf.Operation.InterpolationMotionView");
             if (type == null) throw new InvalidOperationException("缺少插补运动页面。");
             var card = new Card();
-            var runtime = new MachineRuntime(new MotionCardGroup(new[] { card }), Array.Empty<IStationFlow>(),
-                new MachineAlarmService(), new Safety(), controlOwner: MachineControlOwner.StationFlows);
+            var runtime = new MachineRuntime(new MotionCardGroup(new[] { card }),
+                new MachineAlarmService(), new Safety(), controlOwner: MachineControlOwner.None);
             await runtime.ConnectAsync(CancellationToken.None);
             MachineRuntime currentRuntime = runtime;
             Func<MachineRuntime> getRuntime = () => currentRuntime;
@@ -58,7 +58,7 @@ namespace MotionControl.OperatorPages.Checks
             if (((TextBlock)page.FindName("InterpolationCommandHint")).Text.Contains("正在读取轴反馈"))
                 throw new InvalidOperationException("轴反馈读取结束后仍显示读取中。");
             var grid = (DataGrid)page.FindName("AxesGrid");
-            var rows = grid.Items.Cast<object>().ToArray();
+            var rows = ((ItemsControl)page.FindName("AxisChoices")).Items.Cast<object>().ToArray();
             if (rows.Length != 2) throw new InvalidOperationException("未展示映射到当前控制卡的轴。");
             foreach (object row in rows) row.GetType().GetProperty("Selected").SetValue(row, true);
             ((Button)page.FindName("CopyTargetButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -211,13 +211,103 @@ namespace MotionControl.OperatorPages.Checks
             await (Task)type.GetMethod("RefreshFeedbackAsync").Invoke(page, null);
             if (grid.Items.Count != 0) throw new InvalidOperationException("连接失效后保留了旧轴反馈。");
             await CheckOutputEventsAsync(type);
+            await CheckTaskDraftAndFrozenPreviewAsync(type);
+        }
+
+        private static async Task CheckTaskDraftAndFrozenPreviewAsync(Type type)
+        {
+            string directory = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "MotionControl.InterpolationDraftUi-" + Guid.NewGuid().ToString("N"));
+            var card = new Card();
+            var runtime = new MachineRuntime(new MotionCardGroup(new[] { card }), new MachineAlarmService(), new Safety(), controlOwner: MachineControlOwner.None);
+            await runtime.ConnectAsync(CancellationToken.None);
+            var identity = new MotionControl.Framework.Runtime.Identity.LocalIdentityService(System.IO.Path.Combine(directory, "identity"));
+            identity.Setup("check", "check-password", "check-recovery"); identity.Login("check", "check-password"); runtime.OperatorIdentity = identity;
+            var configuration = new MotionControl.Framework.Runtime.Configuration.MachineConfigurationStore(directory);
+            const string machineId = "PathUi";
+            configuration.SaveJson(machineId, "HardwareConfig/AxisParameters.json", Newtonsoft.Json.Linq.JObject.FromObject(new { schemaVersion = 1,
+                axes = new[] { new { name = "工程X", controllerId = "configured-card", axisNumber = 0, engineeringUnit = "mm", minimumPosition = -100, maximumPosition = 100, positionTolerance = .01 },
+                    new { name = "工程Y", controllerId = "configured-card", axisNumber = 1, engineeringUnit = "mm", minimumPosition = -100, maximumPosition = 100, positionTolerance = .01 } } }));
+            configuration.SaveJson(machineId, "HardwareConfig/IoMapping.json", Newtonsoft.Json.Linq.JObject.Parse("{\"schemaVersion\":1,\"digitalInputs\":[],\"digitalOutputs\":[]}"));
+            var catalog = new MotionControl.TaskEngine.Catalog.TaskResourceCatalogLoader(configuration).Load(machineId);
+            var capabilities = new MotionControl.TaskEngine.Device.TaskDeviceCapabilities("Virtual", false, false, true, true);
+            var store = new MotionControl.TaskEngine.Editing.CoordinatedPathTaskDraftStore(configuration, machineId, capabilities);
+            var page = (UserControl)Activator.CreateInstance(type, new Func<MachineRuntime>(() => runtime), new Func<TaskMonitorSession>(() => null), null,
+                new Func<MotionControl.TaskEngine.Catalog.TaskResourceCatalog>(() => catalog), null,
+                new Func<IReadOnlyList<MotionControl.Framework.Contracts.Configuration.DigitalIoHardwareDefinition>>(() => Array.Empty<MotionControl.Framework.Contracts.Configuration.DigitalIoHardwareDefinition>()),
+                new Func<MotionControl.TaskEngine.Editing.CoordinatedPathTaskDraftStore>(() => store));
+            await (Task)type.GetMethod("RefreshFeedbackAsync").Invoke(page, null);
+            ((ComboBox)page.FindName("GroupSelector")).SelectedIndex = 0;
+            await (Task)type.GetMethod("RefreshFeedbackAsync").Invoke(page, null);
+            if (((Button)page.FindName("LoadLinkedPathButton")).Parent == null
+                || ((FrameworkElement)page.FindName("SegmentsCard")).IsAncestorOf((DependencyObject)page.FindName("LoadLinkedPathButton")))
+                throw new InvalidOperationException("读取任务轨迹被放进无段时隐藏的列表，首次读取不可达。");
+            var rows = ((ItemsControl)page.FindName("AxisChoices")).Items.Cast<object>().ToArray();
+            foreach (object row in rows) row.GetType().GetProperty("Selected").SetValue(row, true);
+            rows[0].GetType().GetProperty("Target").SetValue(rows[0], "22"); rows[1].GetType().GetProperty("Target").SetValue(rows[1], "34");
+            ((Button)page.FindName("AddSegmentButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            ((ComboBox)page.FindName("KindSelector")).SelectedIndex = 1;
+            ((ComboBox)page.FindName("CoordinateModeSelector")).SelectedIndex = 1;
+            ((ComboBox)page.FindName("DirectionSelector")).SelectedIndex = 1;
+            rows[0].GetType().GetProperty("Target").SetValue(rows[0], "-10"); rows[1].GetType().GetProperty("Target").SetValue(rows[1], "10");
+            rows[0].GetType().GetProperty("Center").SetValue(rows[0], "-10"); rows[1].GetType().GetProperty("Center").SetValue(rows[1], "0");
+            ((Button)page.FindName("AddSegmentButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            var segments = (DataGrid)page.FindName("SegmentsGrid");
+            if (segments.Items.Count != 2) throw new InvalidOperationException("草稿页面没有创建两段有效轨迹。");
+            var flags = BindingFlags.NonPublic | BindingFlags.Instance;
+            object frozen = type.GetMethod("CaptureDisplayedPlans", flags).Invoke(page, null);
+            type.GetField("_lastExecutionPlans", flags).SetValue(page, frozen);
+            type.GetField("_trialResult", flags).SetValue(page, "已执行完成");
+            type.GetMethod("DrawPreview", flags).Invoke(page, null);
+            var canvas = (Canvas)page.FindName("TrialCanvas");
+            var firstPolyline = canvas.Children.OfType<System.Windows.Shapes.Polyline>().First().Points.ToArray();
+            ((Axis)card.Axes.First()).Position = 12; ((Axis)card.Axes.Last()).Position = 44;
+            await (Task)type.GetMethod("RefreshFeedbackAsync").Invoke(page, null);
+            if (!((TextBlock)page.FindName("TrialStatusText")).Text.Contains("上次执行路径")
+                || !canvas.Children.OfType<System.Windows.Shapes.Polyline>().First().Points.SequenceEqual(firstPolyline))
+                throw new InvalidOperationException("执行后实时坐标重建了上次路径起点。");
+            segments.SelectedIndex = 1;
+            if (!ReferenceEquals(type.GetField("_lastExecutionPlans", flags).GetValue(page), frozen))
+                throw new InvalidOperationException("仅查看已有段就丢失了上次执行几何。");
+            ((TextBox)page.FindName("PathTaskName")).Text = "页面保存的轨迹";
+            ((Button)page.FindName("SavePathTaskButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await WaitForDraftUiAsync(type, page);
+            string status = ((TextBlock)page.FindName("PathTaskDraftStatus")).Text;
+            if (!status.StartsWith("已保存任务库草稿", StringComparison.Ordinal)) throw new InvalidOperationException("保存按钮没有真正落草稿：" + status);
+            var workspace = new MotionControl.TaskEngine.Editing.TaskWorkspaceStore(configuration, capabilities);
+            var document = workspace.Load(machineId);
+            var path = (CoordinatedPathNode)((SequenceNode)document.Tasks.Single().Definition.Root).Children.Single();
+            if (path.StartX != 12 || path.StartY != 34 || path.Segments.Count != 2 || path.Segments[1].Kind != TaskPathSegmentKind.Arc)
+                throw new InvalidOperationException("页面保存丢失原起点或圆弧执行参数。");
+            if (Convert.ToString(((Button)page.FindName("SavePathTaskButton")).Content) != "更新任务中的轨迹")
+                throw new InvalidOperationException("新增草稿后未提供明确更新入口。");
+            // 仍停留同一页面，外部编辑的新草稿必须保留。
+            document.Tasks.Single().Definition.Name = "其他窗口的新内容"; workspace.SaveDraft(document);
+            string draftFile = System.IO.Path.Combine(configuration.GetMachineDirectory(machineId), "Drafts/TaskWorkspace.json");
+            string bytes = System.IO.File.ReadAllText(draftFile);
+            ((Button)page.FindName("SavePathTaskButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await WaitForDraftUiAsync(type, page);
+            if (!((TextBlock)page.FindName("PathTaskDraftStatus")).Text.StartsWith("草稿未保存", StringComparison.Ordinal)
+                || System.IO.File.ReadAllText(draftFile) != bytes) throw new InvalidOperationException("旧插补页面覆盖了其他窗口的新草稿。");
+            rows[0].GetType().GetProperty("Target").SetValue(rows[0], "-11");
+            if (type.GetField("_lastExecutionPlans", flags).GetValue(page) != null) throw new InvalidOperationException("用户编辑后仍显示历史执行几何。");
+            runtime.InvalidateConnectionSessionOnLoss();
+        }
+
+        private static async Task WaitForDraftUiAsync(Type type, UserControl page)
+        {
+            var began = DateTime.UtcNow;
+            while ((bool)type.GetField("_savingTask", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(page))
+            {
+                if (DateTime.UtcNow - began > TimeSpan.FromSeconds(5)) throw new TimeoutException("插补草稿保存未结束。");
+                await Task.Delay(10);
+            }
         }
 
         private static async Task CheckOutputEventsAsync(Type type)
         {
             var card = new Card();
-            var runtime = new MachineRuntime(new MotionCardGroup(new[] { card }), Array.Empty<IStationFlow>(),
-                new MachineAlarmService(), new Safety(), controlOwner: MachineControlOwner.StationFlows);
+            var runtime = new MachineRuntime(new MotionCardGroup(new[] { card }),
+                new MachineAlarmService(), new Safety(), controlOwner: MachineControlOwner.None);
             await runtime.ConnectAsync(CancellationToken.None);
             var catalog = CreateOutputCatalog("胶阀", "其他卡");
             Func<MotionControl.TaskEngine.Catalog.TaskResourceCatalog> getCatalog = () => catalog;
@@ -230,7 +320,7 @@ namespace MotionControl.OperatorPages.Checks
             await (Task)type.GetMethod("RefreshFeedbackAsync").Invoke(page, null);
             ((ComboBox)page.FindName("GroupSelector")).SelectedIndex = 0;
             await (Task)type.GetMethod("RefreshFeedbackAsync").Invoke(page, null);
-            var rows = ((DataGrid)page.FindName("AxesGrid")).Items.Cast<object>().ToArray();
+            var rows = ((ItemsControl)page.FindName("AxisChoices")).Items.Cast<object>().ToArray();
             foreach (object row in rows) { row.GetType().GetProperty("Selected").SetValue(row, true); row.GetType().GetProperty("Unit").SetValue(row, "mm"); }
             var startOutput = (ComboBox)page.FindName("StartOutputSelector");
             var endOutput = (ComboBox)page.FindName("EndOutputSelector");
@@ -346,8 +436,8 @@ namespace MotionControl.OperatorPages.Checks
         }
         private sealed class Axis : IAxis
         {
-            private readonly double position;
-            public Axis(string name, double position) { Name = name; this.position = position; }
+            public double Position { get; set; }
+            public Axis(string name, double position) { Name = name; Position = position; }
             public string Name { get; }
             public bool FailRead { get; set; }
             public Task HoldRead { get; set; }
@@ -355,7 +445,7 @@ namespace MotionControl.OperatorPages.Checks
             {
                 if (HoldRead != null) await HoldRead;
                 if (FailRead) throw new InvalidOperationException("位置读取失败");
-                return new AxisStatus(position, 0, true, false, true, false, false, false, false, false, null, false);
+                return new AxisStatus(Position, 0, true, false, true, false, false, false, false, false, null, false);
             }
             public Task EnableServoAsync(CancellationToken token) => throw new InvalidOperationException("预览不得发动作");
             public Task DisableServoAsync(CancellationToken token) => throw new InvalidOperationException("预览不得发动作");

@@ -29,7 +29,7 @@ namespace MotionControl.VirtualController
         /// <summary>仅允许四组物料传感器、三个夹具和独立完成反馈均已安装后启用。</summary>
         private void ConfigureRotaryClearancePlant()
         {
-            if (_rotaryClearancePlant != null) throw new InvalidOperationException("清料交接模型已启用。");
+            if (_rotaryClearancePlant != null || _rotaryProduction != null) throw new InvalidOperationException("设备模型已启用。");
             foreach (string name in new[] { "A夹位", "B夹位", "缓存位", "下料位" })
                 if (!_materialSensors.ContainsKey(name)) throw new InvalidOperationException("缺少独立物料传感器：" + name);
             RequireActuator(41, 41, 61); RequireActuator(42, 42, 62); RequireActuator(51, 51, 75);
@@ -40,7 +40,7 @@ namespace MotionControl.VirtualController
         /// <summary>启用后冻结依赖模型配置，防止更换反馈通道导致虚假交接。</summary>
         private void EnsureClearanceModelsMutable()
         {
-            if (_rotaryClearancePlant != null) throw new InvalidOperationException("交接模型已启用，不可更改依赖模型；请重启隔离测试控制器。");
+            if (_rotaryClearancePlant != null || _rotaryProduction != null) throw new InvalidOperationException("设备模型已启用，不可更改依赖模型；请重启隔离测试控制器。");
         }
 
         /// <summary>完成信号必须使用约定的输出及有效电平。</summary>

@@ -30,9 +30,11 @@ namespace MotionControl.OperatorPages.Checks
     internal static class Program
     {
         /// <summary>逐项运行并保留错误堆栈和非零失败退出码。</summary>
+        private static string _checkFilter;
         [STAThread]
         private static int Main(string[] args)
         {
+            if (args.Length == 2 && args[0] == "--check-filter") _checkFilter = args[1];
             if (args.Length == 1 && args[0] == "--session-projection")
             {
                 int projectionFailures = 0;
@@ -42,6 +44,24 @@ namespace MotionControl.OperatorPages.Checks
             var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
             app.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("/MotionControl.Host.Wpf;component/Localization/Strings.zh-CN.xaml", UriKind.Relative) });
             int failures = 0;
+            if (args.Length == 1 && args[0] == "--shared-mechanism-display")
+            {
+                Check("共用机构选择框明确显示名称", () => RunUiAsync(SharedMechanismChecks.RunSelectionNamesAsync), ref failures);
+                app.Shutdown();
+                return failures == 0 ? 0 : 1;
+            }
+            if (args.Length == 1 && args[0] == "--shared-mechanism-null")
+            {
+                Check("共用机构空值配置拒绝且保留草稿", SharedMechanismNullConfigurationChecks.Run, ref failures);
+                app.Shutdown();
+                return failures == 0 ? 0 : 1;
+            }
+            if (args.Length == 1 && args[0] == "--shared-mechanisms")
+            {
+                Check("共用机构配置、冻结、执行互斥及停止", () => RunUiAsync(SharedMechanismChecks.RunAsync), ref failures);
+                app.Shutdown();
+                return failures == 0 ? 0 : 1;
+            }
             if (args.Length == 1 && args[0] == "--motion-navigation")
             {
                 Check("运动控制集中导航及关联返回", MotionControlNavigationChecks.Run, ref failures);
@@ -170,6 +190,7 @@ namespace MotionControl.OperatorPages.Checks
             Check("整机启动拦截原因跨页面一致", StartReadinessConsistency, ref failures);
             Check("任务入口的会话状态和导航", TaskOwnerDisplay, ref failures);
             Check("报警恢复待复位、搜索和稳定选择", AlarmConditions, ref failures);
+            Check("真实超时报警调用归属与旧会话隔离", () => RunUiAsync(AlarmNavigationSourceChecks.RunAsync), ref failures);
             Check("重启恢复阻断与报警来源未知", AlarmRestartRecoveryChecks.Run, ref failures);
             Check("报警状态与报警库恢复指导同时可见", AlarmGuidanceChecks.Run, ref failures);
             Check("诊断事件未接入时的只读子页", DiagnosticEventsPageChecks.Run, ref failures);
@@ -181,7 +202,7 @@ namespace MotionControl.OperatorPages.Checks
             Check("安全联锁滚动与固定操作区布局", V14SafetyLayoutChecks.Run, ref failures);
             Check("V1.4 报警库本地筛选与选择", V14AlarmCatalogSearchChecks.Run, ref failures);
             Check("报警库空态及类型语言", V14AlarmCatalogDisplayChecks.Run, ref failures);
-            Check("工位运行会话失效和报警未知", FlowStatusSessionChecks.Run, ref failures);
+            Check("任务工位只读提供器、会话失效及读取失败", TaskStationProviderChecks.Run, ref failures);
             Check("轴监控异步迟到和读取失败", RunAxisMonitorAsyncChecks, ref failures);
             Check("轴监控原型列表与未知反馈", AxisMonitorPrototypeChecks.Run, ref failures);
             Check("轴监控只读列表", V14AxisListChecks.Run, ref failures);
@@ -231,11 +252,11 @@ namespace MotionControl.OperatorPages.Checks
             Check("V1.8 任务配置来源与响应式布局", V18TaskConfigurationLayoutChecks.LayoutAndState, ref failures);
             Check("任务库筛选不修改草稿", V18TaskConfigurationLayoutChecks.LibrarySearchIsReadOnly, ref failures);
             Check("V1.8 任务工位运行响应式布局", V18StationRunLayoutChecks.TaskLayout, ref failures);
-            Check("V1.8 C# 工位运行响应式布局", V18StationRunLayoutChecks.CSharpLayout, ref failures);
             Check("隐藏任务路径时保留故障提示", V18StationRunLayoutChecks.TaskWarnings, ref failures);
             Check("资源确认先核查现场并拒绝 IO 异常和变化", ResourceRecoveryUiChecks.Run, ref failures);
-            Check("产品记录只读显示两种来源及错误", ProductRecordChecks.Run, ref failures);
+            Check("任务记录只读显示、历史隔离及错误", ProductRecordChecks.Run, ref failures);
             Check("工位版本、草稿与多轴参数独立保存", EditorIntegration, ref failures);
+            Check("共用机构配置、冻结、执行互斥及停止", () => RunUiAsync(SharedMechanismChecks.RunAsync), ref failures);
             Check("四页中英文和两种尺寸离屏布局", RenderWorkspaces, ref failures);
             Console.WriteLine("操作页面内部检查完成，失败 " + failures + "。未连接控制器，不代表屏幕验收。");
             app.Shutdown();
@@ -320,12 +341,17 @@ namespace MotionControl.OperatorPages.Checks
             string resetKey = (string)method.Invoke(null, new object[] { MachineRunState.ResetRequired });
             Assert((string)zh[resetKey] == "等待复位", "中文设备等待复位状态错误。");
             Assert((string)en[resetKey] == "Reset Required", "英文设备等待复位状态错误。");
-            foreach (string key in new[] { "控制入口工位流程", "控制入口任务列表", "控制入口无" })
+            foreach (string key in new[] { "控制入口任务列表", "控制入口无" })
                 Assert(zh.Contains(key) && en.Contains(key), "控制入口缺少语言资源：" + key);
         }
         /// <summary>统一输出每组结果，异常保留原始堆栈。</summary>
         private static void Check(string name, Action action, ref int failures)
-        { try { action(); Console.WriteLine("[通过] " + name); } catch (Exception error) { failures++; Console.Error.WriteLine("[失败] " + name + "\n" + error); } }
+        {
+            if (_checkFilter != null && !System.Text.RegularExpressions.Regex.IsMatch(name, _checkFilter)) return;
+            Console.WriteLine("[运行] " + name);
+            try { action(); Console.WriteLine("[通过] " + name); }
+            catch (Exception error) { failures++; Console.Error.WriteLine("[失败] " + name + "\n" + error); }
+        }
         /// <summary>运行异步 WPF 检查时处理调度队列，避免同步等待阻塞界面线程。</summary>
         private static void RunAxisMonitorAsyncChecks()
         {
@@ -448,75 +474,27 @@ namespace MotionControl.OperatorPages.Checks
 
             var runtime = CreateRuntime(new GuardCard { IsConnected = true }, new MachineAlarmService());
             runtime.ConnectAsync(CancellationToken.None).GetAwaiter().GetResult();
-            var flowStatus = new FlowStatusView(runtime);
-            VerifyCSharpStationView(runtime);
-            flowStatus.SetAutomaticStartReadiness(reason, false);
-            Assert(((TextBlock)flowStatus.FindName("MachineStateText")).Text == "整机状态：启动条件未满足", "流程页状态与总览不同步。");
-            Assert(((TextBlock)flowStatus.FindName("StartReadinessText")).Text == reason, "流程页未显示启动拦截原因。");
-            flowStatus.SetAutomaticStartReadiness(null, true);
-            Assert(((TextBlock)flowStatus.FindName("MachineStateText")).Text == "整机状态：检查启动条件", "流程页没有显示启动条件检查中状态。");
-            flowStatus.MarkControllerConnectionLost();
-            Assert(((TextBlock)flowStatus.FindName("MachineStateText")).Text == "整机状态：未连接"
-                && ((TextBlock)flowStatus.FindName("StationDetailText")).Text.Contains("当前步骤未知")
-                && ((TextBlock)flowStatus.FindName("AlarmText")).Text.Contains("通讯已中断"),
-                "控制器断开后流程页仍把旧步骤或无报警显示为当前状态。");
+            var preparation = new EquipmentPreparationView(null, null);
+            preparation.SetRuntime(runtime);
+            preparation.SetAutomaticStartReadiness(reason, false, true);
+            Assert(((TextBlock)preparation.FindName("ReadOnlyChecksText")).Text.Contains(reason),
+                "任务准备页没有显示同一启动拒绝原因。");
+            preparation.SetAutomaticStartReadiness(null, true, false);
+            Assert(((TextBlock)preparation.FindName("ReadOnlyChecksText")).Text.Contains("检查"),
+                "任务准备页没有显示启动条件检查状态。");
         }
-        /// <summary>验证代码工位的对象选择、缺失和失败质量、恢复门禁提示及只读导航。</summary>
-        private static void VerifyCSharpStationView(MachineRuntime runtime)
-        {
-            var page = new FlowStatusView(runtime);
-            var owner = runtime.ControlOwner;
-            var list = (ListBox)page.FindName("StationList");
-            Assert(list.Items.Count == runtime.StationFlows.Count(), "工位列表不是实际工位集合。");
-            page.SetAutomaticStartReadiness("恢复信息未确认，先核查现场", false);
-            Assert(((TextBlock)page.FindName("ResetGuidanceText")).Visibility == Visibility.Collapsed, "恢复阻断时仍建议通用复位。");
-            var recoveryRuntime = CreateRuntime(new GuardCard { IsConnected = true }, new MachineAlarmService());
-            recoveryRuntime.SetRecoveryBlockReason("运行记录仍需维护人员核查");
-            recoveryRuntime.ConnectAsync(CancellationToken.None).GetAwaiter().GetResult();
-            var recoveryPage = new FlowStatusView(recoveryRuntime);
-            recoveryPage.SetAutomaticStartReadiness(null, false);
-            Assert(((TextBlock)recoveryPage.FindName("ResetGuidanceText")).Visibility == Visibility.Collapsed
-                && ((TextBlock)recoveryPage.FindName("StartReadinessText")).Text.Contains("运行记录仍需维护人员核查"),
-                "非就绪状态下未读取 Runtime 的真实恢复阻断。");
-            OperatorNavigationEventArgs target = null;
-            page.NavigationRequested += (sender, args) => target = args;
-            FindButton(page, "查看当前报警").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            Assert(target != null && target.Page == "当前报警" && target.StationName == null && runtime.ControlOwner == owner,
-                "报警导航猜测过滤条件或改变控制权。");
-            var missing = new InspectableFlow("重复", null);
-            var failed = new InspectableFlow("原不同名", "此前真实步骤") { FailRead = true };
-            var testRuntime = CreateRuntime(new GuardCard { IsConnected = true }, new MachineAlarmService(), missing, failed);
-            testRuntime.ConnectAsync(CancellationToken.None).GetAwaiter().GetResult();
-            failed.StationName = "重复";
-            var testPage = new FlowStatusView(testRuntime);
-            Assert(!testPage.FocusStationByName("重复"), "重名工位被猜测定位。");
-            var testList = (ListBox)testPage.FindName("StationList");
-            Assert(((TextBlock)((ListBoxItem)testList.Items[0]).Content).Text.Contains("未提供当前步骤"), "缺步骤被伪造成有效动作。");
-            Assert(((TextBlock)((ListBoxItem)testList.Items[1]).Content).Text.Contains("读取失败"), "读取失败未显示未知。");
-            Assert(!((Button)testPage.FindName("StationInputButton")).IsEnabled, "缺等待输入仍允许定向定位。");
-            testList.SelectedIndex = 1;
-            Assert(((TextBlock)testPage.FindName("StationDetailText")).Text.Contains("读取失败"), "选中详情使用旧步骤。");
-            failed.FailRead = false;
-            testPage.MarkControllerConnectionLost();
-            Assert(((TextBlock)testPage.FindName("StationDetailText")).Text.Contains("当前步骤未知")
-                && !((TextBlock)testPage.FindName("StationDetailText")).Text.Contains("此前真实步骤")
-                && !((Button)testPage.FindName("StationInputButton")).IsEnabled, "断连后仍显示旧动作或可定位输入。");
-            Assert(runtime.ControlOwner == owner, "查看代码工位改变了控制权。");
-        }
-
-        /// <summary>任务控制入口不能把保留的 C# 工位当成任务步骤。</summary>
+        /// <summary>任务未装载时只显示当前会话边界，不制造工位步骤。</summary>
         private static void TaskOwnerDisplay()
         {
             var card = new GuardCard { IsConnected = true };
-            var runtime = new MachineRuntime(new MotionCardGroup(new IMotionCard[] { card }),
-                new IStationFlow[] { new ReadOnlyFlow("旧流程工位") }, new MachineAlarmService(), new GuardSafety(),
+            var runtime = new MachineRuntime(new MotionCardGroup(new IMotionCard[] { card }), new MachineAlarmService(), new GuardSafety(),
                 controlOwner: MachineControlOwner.TaskEngine);
             runtime.ConnectAsync(CancellationToken.None).GetAwaiter().GetResult();
             bool loaded = false;
             object taskSessionIdentity = null;
             var snapshot = OperationSnapshot.Read(runtime);
             Assert(snapshot.ControlOwner == MachineControlOwner.TaskEngine && snapshot.Stations.Count == 0,
-                "任务入口快照包含未运行的 C# 工位。");
+                "任务未装载时快照制造了工位步骤。");
             var overview = new EquipmentOverviewView();
             overview.SetRuntime(runtime); overview.SetConnectionStatus(true, null);
             overview.SetTaskSessionIdentityProvider(() => taskSessionIdentity);
@@ -536,37 +514,19 @@ namespace MotionControl.OperatorPages.Checks
             overview.NavigationRequested += (sender, e) => navigation = e;
             FindButton(overview, "查看工位运行").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Assert(navigation != null && navigation.Page == "工位运行", "总览没有导航到统一工位运行页。");
-            var flow = new FlowStatusView(runtime, () => loaded);
-            Assert(((Panel)flow.FindName("StationRowsPanel")).Visibility == Visibility.Collapsed
-                && ((Panel)flow.FindName("TaskRunPanel")).Visibility == Visibility.Visible
-                && ((TextBlock)flow.FindName("TaskRunStatusText")).Text.Contains("尚未读取")
-                && !flow.FocusStationByName("旧流程工位"), "流程状态显示了旧工位，或错误显示任务状态。");
-            navigation = null; flow.NavigationRequested += (sender, e) => navigation = e;
-            FindButton(flow, "查看任务运行").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            Assert(navigation != null && navigation.Page == "任务接入状态", "流程状态没有导航到任务运行页。");
-            loaded = true; taskSessionIdentity = new object(); overview.RefreshDisplay(); flow.RefreshLocalizedText();
-            Assert(((TextBlock)overview.FindName("TaskRunStatusText")).Text.Contains("已读取")
-                && ((TextBlock)flow.FindName("TaskRunStatusText")).Text.Contains("已读取"), "已读取会话状态未更新。");
-            overview.SetConnectionStatus(false, "连接中断"); flow.MarkControllerConnectionLost();
-            Assert(((Border)overview.FindName("TaskRunPanel")).Visibility == Visibility.Collapsed
-                && ((Panel)flow.FindName("TaskRunPanel")).Visibility == Visibility.Collapsed
-                && ((Panel)flow.FindName("StationRowsPanel")).Visibility == Visibility.Collapsed,
-                "断开后显示了过时的任务或工位步骤。");
+            loaded = true; taskSessionIdentity = new object(); overview.RefreshDisplay();
+            Assert(((TextBlock)overview.FindName("TaskRunStatusText")).Text.Contains("已读取"), "已读取会话状态未更新。");
+            overview.SetConnectionStatus(false, "连接中断");
+            Assert(((Border)overview.FindName("TaskRunPanel")).Visibility == Visibility.Collapsed,
+                "断开后显示了过时的任务步骤。");
             Assert(card.Calls == 0, "观察和导航意外调用了控制卡。");
-            var manualRuntime = new MachineRuntime(new MotionCardGroup(new IMotionCard[] { card }),
-                new IStationFlow[] { new ReadOnlyFlow("已配置但未启用") }, new MachineAlarmService(), new GuardSafety(),
+            var manualRuntime = new MachineRuntime(new MotionCardGroup(new IMotionCard[] { card }), new MachineAlarmService(), new GuardSafety(),
                 controlOwner: MachineControlOwner.None);
             manualRuntime.ConnectAsync(CancellationToken.None).GetAwaiter().GetResult();
             var manualOverview = new EquipmentOverviewView(); manualOverview.SetRuntime(manualRuntime);
             Assert(((TextBlock)manualOverview.FindName("EmptyText")).Text.Contains("未启用自动运行"),
                 "仅手动入口错误断言未配置工位。");
-            var manualFlow = new FlowStatusView(manualRuntime);
-            Assert(((TextBlock)manualFlow.FindName("NoAutomaticRunText")).Visibility == Visibility.Visible
-                && ((Panel)manualFlow.FindName("StationRowsPanel")).Visibility == Visibility.Collapsed,
-                "仅手动入口没有说明或显示了未启用的工位。");
-            manualFlow.MarkControllerConnectionLost();
-            Assert(((TextBlock)manualFlow.FindName("NoAutomaticRunText")).Visibility == Visibility.Collapsed,
-                "断线时错误宣称已确认自动运行模式。");
+
         }
         /// <summary>界面只观察报警服务，刷新不清除锁存，状态变化仍选择同一次报警。</summary>
         private static void AlarmConditions()
@@ -623,148 +583,7 @@ namespace MotionControl.OperatorPages.Checks
         /// <summary>验证 Host 导航不重复 IO 监控入口，并保留原内容区导航。</summary>
         private static void HostNavigation()
         {
-            var card = new GuardCard { IsConnected = true };
-            var alarmService = new MachineAlarmService();
-            var flow = new ReadOnlyInputFlow();
-            var alarm = new MachineAlarmDefinition("CLAMP_TIMEOUT", "等待夹紧到位超时", MachineAlarmKind.StopMachine,
-                "检查夹紧机构和到位传感器。", "输入恢复后，按设备安全规程整机复位再启动。");
-            alarmService.ReportCondition(alarm, flow.StationName, true, "当前步骤等待输入：" + flow.WaitingInputName);
-            var visionFlow = new ReadOnlyFlow("视觉检测工位");
-            var notice = new MachineAlarmDefinition("VISION_REVIEW", "视觉结果待复核", MachineAlarmKind.NonStop);
-            alarmService.ReportCondition(notice, visionFlow.StationName, true, "视觉结果等待操作员复核");
-            var runtime = CreateRuntime(card, alarmService, flow, visionFlow);
-            runtime.ConnectAsync(CancellationToken.None).GetAwaiter().GetResult();
-            var window = new MainWindow();
-            try
-            {
-                var primaryNavigation = (StackPanel)window.FindName("PrimaryNavigation");
-                var sidebar = (StackPanel)window.FindName("SidebarNavigation");
-                Assert(!sidebar.Children.OfType<ToggleButton>().Any(button => Equals(button.Tag, "IO状态")),
-                    "首页重复列出了独立的 IO 状态页。");
-                var motionControlButton = primaryNavigation.Children.OfType<ToggleButton>()
-                    .Single(button => Equals(button.Tag, "MotionControl"));
-                motionControlButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
-                Assert(sidebar.Children.OfType<ToggleButton>().Count(button => Equals(button.Tag, "轴与IO监控")) == 1,
-                    "运动控制区没有唯一的轴与 IO 监控入口。");
-
-                var flowStatus = new FlowStatusView(runtime);
-                string crossPageAlarmSummary = "当前报警 2 条（停机 1，非停机 1）";
-                Assert(((TextBlock)flowStatus.FindName("AlarmText")).Text.StartsWith(crossPageAlarmSummary),
-                    "流程状态没有展示停机与提醒的分类汇总。");
-                var ioMonitor = new IoMonitorView(false, runtime, null, null, null, null);
-                window.SetFlowStatusPage(flowStatus);
-                window.SetIoMonitorPage(ioMonitor);
-                window.SetMachineRuntime(runtime);
-                var footerSummary = (TextBlock)window.FindName("ImportantExceptionSummary");
-                Assert(footerSummary.Text.Contains("报警 2") && footerSummary.Text.Contains("控制器未连接"),
-                    "非报警页面的底栏没有同时显示报警数量和断连状态。");
-                alarmService.ReportCondition(alarm, flow.StationName, false, null);
-                window.SetMachineRuntime(runtime);
-                Assert(footerSummary.Text.Contains("报警 2/待复位 1") && alarmService.HasLatchedStopAlarm,
-                    "报警条件恢复后，底栏没有保留待复位提示。");
-                alarmService.ReportCondition(alarm, flow.StationName, true, "当前步骤等待输入：" + flow.WaitingInputName);
-                window.SetMachineRuntime(runtime);
-                var content = (ContentControl)window.FindName("ManualDebugContent");
-                var original = content.Content as EquipmentOverviewView;
-                Assert(original != null, "首页仍是占位。");
-                FindButton(original, "查看流程").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                Assert(content.Content is FlowStatusView, "卡片没有定位实际流程页。");
-                ((Button)window.FindName("OperationReturnButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                Assert(ReferenceEquals(content.Content, original), "返回重建了原总览。");
-                FindButton(original, "查看报警").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                var alarms = content.Content as CurrentAlarmsView;
-                Assert(alarms != null && card.Calls == 0, "报警导航失败或触发了控制卡操作。");
-                Assert(((TextBlock)alarms.FindName("CountText")).Text == "软件报警记录 2 条（停机 1，非停机 1）"
-                    && ((DataGrid)alarms.FindName("AlarmGrid")).Items.Cast<AlarmDisplayRow>().Count(row => row.Alarm.RequiresReset) == 1,
-                    "从总览进入当前报警后，报警分类数量与流程状态页不一致。");
-
-                var alarmGrid = (DataGrid)alarms.FindName("AlarmGrid");
-                string selectedAlarmKey = ((AlarmDisplayRow)alarmGrid.SelectedItem).Key;
-                var stations = (ListBox)flowStatus.FindName("StationList");
-                object selectionBefore = stations.SelectedItem;
-                OperatorNavigationEventArgs alarmNavigation = null;
-                alarms.NavigationRequested += (sender, args) => alarmNavigation = args;
-                var locateFlow = FindButton(alarms, "查看工位流程");
-                Assert(locateFlow.IsEnabled, "报警未提供普通流程查看入口。");
-                locateFlow.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                Assert(ReferenceEquals(content.Content, flowStatus), "当前报警没有打开共享的流程状态页面。");
-                Assert(alarmNavigation != null && alarmNavigation.StationName == null && alarmNavigation.IoPointName == null
-                    && ReferenceEquals(stations.SelectedItem, selectionBefore)
-                    && ((TextBlock)window.FindName("PageDescription")).Text.Contains("未自动定位"),
-                    "报警记录未验证当前归属时错误定向工位，或没有提示页面可能保留旧选择。");
-
-                ((Button)window.FindName("OperationReturnButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                Assert(ReferenceEquals(content.Content, alarms)
-                    && ((AlarmDisplayRow)alarmGrid.SelectedItem).Key == selectedAlarmKey,
-                    "从流程返回后没有恢复同一报警选择。");
-                locateFlow.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                Assert(ReferenceEquals(content.Content, flowStatus), "再次从报警定位工位流程失败。");
-                stations.SelectedItem = stations.Items.OfType<ListBoxItem>().Single(item => ReferenceEquals(item.Tag, flow));
-
-                OperatorNavigationEventArgs inputNavigation = null;
-                flowStatus.NavigationRequested += (sender, args) => inputNavigation = args;
-                FindButton(flowStatus, "核对输入").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                Assert(IsSelectedIoMonitor(content, ioMonitor)
-                    && inputNavigation != null
-                    && inputNavigation.Page == "IO监控"
-                    && inputNavigation.StationName == flow.StationName
-                    && inputNavigation.IoPointName == flow.WaitingInputName,
-                    "工位输入入口没有带着报警来源工位和逻辑 DI 进入 IO 监控。");
-                ((Button)window.FindName("OperationReturnButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                Assert(ReferenceEquals(content.Content, flowStatus), "从 IO 监控没有返回原工位流程。");
-                FindButton(flowStatus, "查看当前报警").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                Assert(ReferenceEquals(content.Content, alarms)
-                    && ((AlarmDisplayRow)alarmGrid.SelectedItem).Key == selectedAlarmKey
-                    && card.Calls == 0,
-                    "处理路径没有保留报警选择，或导航过程调用了控制卡。");
-                ((Button)alarms.FindName("IoButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                string pendingInput = (string)typeof(IoMonitorView).GetField("_pendingInputFocusName", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).GetValue(ioMonitor);
-                string pageDescription = ((TextBlock)window.FindName("PageDescription")).Text;
-                Assert(IsSelectedIoMonitor(content, ioMonitor) && pendingInput == flow.WaitingInputName
-                    && pageDescription.Contains("未自动定位") && pageDescription.Contains("上次"),
-                    "报警查看 IO 时旧定位可能仍保留，必须明确提示人员重新核对。");
-                var applyLanguage = typeof(MainWindow).GetMethod("ApplyLanguage", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
-                applyLanguage.Invoke(window, new object[] { "en-US" });
-                Assert(((TextBlock)window.FindName("PageDescription")).Text.Contains("earlier selection"),
-                    "切换语言后报警导航的旧选择提示丢失。");
-                applyLanguage.Invoke(window, new object[] { "zh-CN" });
-                var currentIoButton = sidebar.Children.OfType<ToggleButton>().Single(item => Equals(item.Tag, "轴与IO监控"));
-                currentIoButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
-                Assert(((TextBlock)window.FindName("PageDescription")).Text.Contains("未自动定位"), "重选同一 IO 页面丢失旧选择提示。");
-                motionControlButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
-                Assert(((TextBlock)window.FindName("PageDescription")).Text.Contains("未自动定位"), "重选当前顶部分类丢失旧选择提示。");
-                var currentAlarmButton = sidebar.Children.OfType<ToggleButton>().Single(item => Equals(item.Tag, "当前报警"));
-                currentAlarmButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
-
-                var taskConfiguration = new UserControl();
-                window.SetTaskConfigurationPage(taskConfiguration);
-                motionControlButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
-                var taskConfigurationButton = sidebar.Children.OfType<ToggleButton>()
-                    .Single(button => Equals(button.Tag, "任务配置"));
-                taskConfigurationButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
-                Assert(ReferenceEquals(content.Content, taskConfiguration), "任务配置导航没有显示当前任务页。");
-                window.ShowFlowStatus();
-                Assert(ReferenceEquals(content.Content, flowStatus)
-                    && ((Button)window.FindName("OperationReturnButton")).Visibility == Visibility.Visible,
-                    "从任务配置查看流程后没有显示返回入口。");
-                ((Button)window.FindName("OperationReturnButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                Assert(ReferenceEquals(content.Content, taskConfiguration)
-                    && Equals(((TextBlock)window.FindName("PageTitle")).Text, "任务配置")
-                    && ((Button)window.FindName("OperationReturnButton")).Visibility == Visibility.Collapsed,
-                    "从流程状态没有返回原任务配置页，或遗留了过期返回入口。");
-                var taskRun = new UserControl();
-                window.SetTaskMonitorPage(taskRun);
-                window.ShowTaskRun();
-                Assert(ReferenceEquals(content.Content, flowStatus)
-                    && ((Button)window.FindName("OperationReturnButton")).Visibility == Visibility.Visible,
-                    "C# 模式没有复用工位运行页，或缺少返回入口。");
-                ((Button)window.FindName("OperationReturnButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                Assert(ReferenceEquals(content.Content, taskConfiguration), "任务运行没有返回原任务配置页。");
-                motionControlButton.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
-                Assert(((Button)window.FindName("OperationReturnButton")).Visibility == Visibility.Collapsed,
-                    "普通主导航没有清除上一次操作路径的返回入口。");
-            }
-            finally { window.Close(); }
+            HostNavigationChecks.Run();
         }
         /// <summary>验证统一入口确实选中了原 IO 控件，而不是仅显示同名页签。</summary>
         private static bool IsSelectedIoMonitor(ContentControl content, UserControl ioMonitor)
@@ -783,7 +602,7 @@ namespace MotionControl.OperatorPages.Checks
                 && pause.Contains("报警复位") && pause.Contains("启动"), "中文暂停提示没有说明保留工步和恢复顺序。");
             Assert(stop.Contains("停止") && stop.Contains("停稳")
                 && review.Contains("工步、资源和输出") && review.Contains("确认现场")
-                && review.Contains("复位") && review.Contains("启动"), "中文停止与核查提示没有说明现场保留和恢复要求。");
+                && review.Contains("复位") && review.Contains("继续") && review.Contains("不会自动清料"), "中文停止与核查提示没有说明现场保留和恢复要求。");
             Assert((string)chinese["顶部停止待核查"] == "待核查", "顶部停止按钮没有明确显示待核查。");
 
             var english = new ResourceDictionary { Source = new Uri("/MotionControl.Host.Wpf;component/Localization/Strings.en-US.xaml", UriKind.Relative) };
@@ -793,8 +612,8 @@ namespace MotionControl.OperatorPages.Checks
             Assert(englishPause.Contains("controlled manner") && englishPause.Contains("retain")
                 && englishPause.Contains("Reset alarms") && englishPause.Contains("Start"), "English pause guidance omits step retention or recovery order.");
             Assert(englishStop.Contains("Stop") && englishStop.Contains("standstill")
-                && englishReview.Contains("steps, resources and outputs") && englishReview.Contains("current equipment condition")
-                && englishReview.Contains("reset") && englishReview.Contains("Start"), "English stop and review guidance omits retained context or recovery requirements.");
+                && englishReview.Contains("steps, resources and outputs") && englishReview.Contains("equipment and process")
+                && englishReview.Contains("Reset") && englishReview.Contains("Continue") && englishReview.Contains("does not clear material"), "English stop and review guidance omits retained context or recovery requirements.");
             Assert((string)english["顶部停止待核查"] == "Review", "The stop button does not indicate the review requirement in English.");
         }
         /// <summary>版本与草稿来自实际文件，多轴表只显示选中轴参数，切换后逐轴保存。</summary>
@@ -815,7 +634,7 @@ namespace MotionControl.OperatorPages.Checks
                 Assert(((Button)page.FindName("CurrentFlowButton")).IsEnabled
                     && (string)((Button)page.FindName("CurrentFlowButton")).Content == "查看当前流程状态", "代码流程模式的导航发生变化。");
                 var taskPage = new TaskConfigurationView(test.Configuration, "TaskEditorPreview", () => null,
-                    () => "等待复位", () => { throw new InvalidOperationException("任务列表模式不应读取 C# 工位"); }, null, () => true);
+                    () => "等待复位", () => { throw new InvalidOperationException("任务列表模式不应读取其他工位来源"); }, null, () => true);
                 var taskStationText = (TextBlock)taskPage.FindName("RuntimeStationsText");
                 var taskFlowButton = (Button)taskPage.FindName("CurrentFlowButton");
                 Assert(taskStationText.Text.Contains("任务运行") && taskFlowButton.IsEnabled
@@ -837,8 +656,14 @@ namespace MotionControl.OperatorPages.Checks
                 Assert(library.Items.Cast<TaskLibraryRow>().All(row => row.AppliedVersion == "R1" && row.DraftState == "无修改"), "文件版本或无修改状态错误。");
                 Render(page, "station-row-navigation", 1200, 780);
                 var stations = (DataGrid)page.FindName("StationsGrid");
-                var cell = stations.Columns[5].GetCellContent(stations.Items[1]);
-                var edit = (Button)VisualTreeHelper.GetChild(cell, 0);
+                var edit = stations.Columns.OfType<DataGridTemplateColumn>()
+                    .Select(column => column.CellTemplate.LoadContent()).OfType<Button>().Single();
+                edit.DataContext = stations.Items[1];
+                var editFrame = new System.Windows.Threading.DispatcherFrame();
+                edit.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.ApplicationIdle, new Action(() => editFrame.Continue = false));
+                System.Windows.Threading.Dispatcher.PushFrame(editFrame);
+                Assert(ReferenceEquals(edit.Tag, stations.Items[1].GetType().GetProperty("Source").GetValue(stations.Items[1])),
+                    "工位行内编辑按钮没有绑定该行的真实工位定义。");
                 edit.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 var editor = (TaskEditorView)((ContentControl)page.FindName("ContentHost")).Content;
                 Assert(editor.Definition.TaskId == "Transfer", "工位行内按钮没有打开其指定任务。");
@@ -966,10 +791,8 @@ namespace MotionControl.OperatorPages.Checks
         }
         /// <summary>Runtime 仅供观察，卡和安全入口都带调用保护。</summary>
         private static MachineRuntime CreateRuntime(GuardCard card, MachineAlarmService service)
-        { return CreateRuntime(card, service, new ReadOnlyFlow()); }
-        /// <summary>只读页面检查可以注入指定工位，以验证报警来源与 IO 定位链。</summary>
-        private static MachineRuntime CreateRuntime(GuardCard card, MachineAlarmService service, params IStationFlow[] flows)
-        { return new MachineRuntime(new MotionCardGroup(new IMotionCard[] { card }), flows, service, new GuardSafety()); }
+        { return new MachineRuntime(new MotionCardGroup(new IMotionCard[] { card }), service, new GuardSafety()); }
+
     }
 
     /// <summary>测试观察页不能访问的卡入口；任何调用都会失败并计数。</summary>
@@ -993,57 +816,6 @@ namespace MotionControl.OperatorPages.Checks
     {
         /// <summary>意外读取也会令检查失败。</summary>
         public Task<bool> ReadEmergencyStopActiveAsync(CancellationToken token) { throw new InvalidOperationException("只读页面不应读取安全硬件。"); }
-    }
-    /// <summary>有明确名称和当前动作，但绝不执行的测试工位。</summary>
-    internal sealed class ReadOnlyFlow : IStationFlow
-    {
-        /// <summary>用于本次多工位检查或默认测试流程的稳定名称。</summary>
-        private readonly string _stationName;
-        /// <summary>支持在同一个 Runtime 中建立多个不同名称的只读工位。</summary>
-        internal ReadOnlyFlow(string stationName = "测试工位") { _stationName = stationName; }
-        /// <summary>用于报警和导航的稳定名称。</summary>
-        public string StationName { get { return _stationName; } }
-        /// <summary>当前动作原文。</summary>
-        public string CurrentStepName { get { return "20 等待测试输入"; } }
-        /// <summary>页面禁止运行流程。</summary>
-        public Task ExecuteCurrentStepAsync(CancellationToken token) { throw new InvalidOperationException("页面不应执行流程。"); }
-        /// <summary>页面禁止复位流程。</summary>
-        public Task ResetAsync(CancellationToken token) { throw new InvalidOperationException("页面不应复位流程。"); }
-    }
-    /// <summary>提供可控的缺失与读取失败，所有执行路径均禁止调用。</summary>
-    internal sealed class InspectableFlow : IStationFlow
-    {
-        /// <summary>工位显示名，允许重名以验证不猜定位。</summary>
-        public string StationName { get; set; }
-        /// <summary>工位原始步骤，允许未提供。</summary>
-        private readonly string _step;
-        /// <summary>控制本次步骤读取是否失败。</summary>
-        public bool FailRead { get; set; }
-        /// <summary>创建只读工位测试对象。</summary>
-        internal InspectableFlow(string name, string step) { StationName = name; _step = step; }
-        /// <summary>按测试状态返回真实缺项或读取异常。</summary>
-        public string CurrentStepName { get { if (FailRead) throw new InvalidOperationException("测试读取失败"); return _step; } }
-        /// <summary>浏览不得执行动作。</summary>
-        public Task ExecuteCurrentStepAsync(CancellationToken token) { throw new InvalidOperationException("禁止执行"); }
-        /// <summary>浏览不得复位。</summary>
-        public Task ResetAsync(CancellationToken token) { throw new InvalidOperationException("禁止复位"); }
-    }
-    /// <summary>提供稳定工位名和等待 DI 的只读工位，供报警到信号定位路径检查。</summary>
-    internal sealed class ReadOnlyInputFlow : IStationFlow, IStationInputWaitState, IStationOperationStatusProvider
-    {
-        /// <summary>报警来源和总览、流程状态列表共同使用的工位名称。</summary>
-        public string StationName { get { return "测试工位"; } }
-        /// <summary>明确显示当前正在等待夹紧输入。</summary>
-        public string CurrentStepName { get { return "20 - 等待夹紧到位"; } }
-        /// <summary>供流程状态页直接定位的逻辑 DI 名称。</summary>
-        public string WaitingInputName { get { return "夹紧到位"; } }
-        /// <summary>测试主动提供的状态，默认保留旧工位的回退接口。</summary>
-        internal StationOperationStatus OperationStatus { get; set; }
-        public StationOperationStatus ReadOperationStatus() { return OperationStatus; }
-        /// <summary>只读导航测试不得运行工艺步骤。</summary>
-        public Task ExecuteCurrentStepAsync(CancellationToken token) { throw new InvalidOperationException("页面不应执行流程。"); }
-        /// <summary>只读导航测试不得复位工艺步骤。</summary>
-        public Task ResetAsync(CancellationToken token) { throw new InvalidOperationException("页面不应复位流程。"); }
     }
     /// <summary>本轮检查使用独立临时配置目录。</summary>
     internal sealed class PreviewFiles : IDisposable

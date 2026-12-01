@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -9,6 +10,13 @@ using MotionControl.Framework.Contracts.Alarms;
 using MotionControl.Framework.Contracts.Configuration;
 using MotionControl.Framework.Contracts.Flow;
 using MotionControl.Framework.Contracts.Motion;
+using MotionControl.Framework.Contracts.Safety;
+using MotionControl.Framework.Contracts.Variables;
+using MotionControl.Framework.Runtime.Variables;
+using MotionControl.TaskEngine.Catalog;
+using MotionControl.TaskEngine.Execution;
+using MotionControl.TaskEngine.Machine;
+using MotionControl.TaskEngine.MachineDevice;
 using MotionControl.Framework.Runtime.Alarms;
 using MotionControl.Framework.Runtime.Machine;
 using MotionControl.Framework.Runtime.Safety;
@@ -18,7 +26,7 @@ namespace MotionControl.VirtualAdapter.Checks
     /// <summary>通过正式 Runtime 和真实软件控制器检查停止、复位及连接隔离。</summary>
     internal static partial class Program
     {
-        /// <summary>任务回调可控延迟；运动卡、急停输入、轴复位和停稳反馈均走 Virtual 适配器。</summary>
+        /// <summary>末次安全采样可控延迟；运动卡、急停输入、轴复位和停稳反馈均走 Virtual 适配器。</summary>
         private static async Task CheckRuntimeTransitionsAsync(int port)
         {
             var token = CancellationToken.None;
@@ -31,9 +39,8 @@ namespace MotionControl.VirtualAdapter.Checks
             var group = new MotionCardGroup(new IMotionCard[] { card });
             var axis = group.GetAxis("Transition_X");
             var alarms = new MachineAlarmService();
-            var station = new DeferredResetStation();
-            var runtime = new MachineRuntime(group, new IStationFlow[] { station }, alarms,
-                new LogicalIoEmergencyStopStatus(card, input.Name));
+            var feedback = new DeferredResetFeedback(new LogicalIoEmergencyStopStatus(card, input.Name));
+            var runtime = new MachineRuntime(group, alarms, feedback);
             var transitions = new ConcurrentQueue<MachineStateTransition>();
             runtime.StateTransitioned += (_, change) => transitions.Enqueue(change);
             var alarm = new MachineAlarmDefinition("CHECK_STOP", "并发停机报警", MachineAlarmKind.StopMachine);
@@ -84,9 +91,9 @@ namespace MotionControl.VirtualAdapter.Checks
                 alarms.ReportCondition(alarm, "工位一", false, null);
                 // 新报警在本轮复位已完成轴复位后发生并恢复，仍须保留锁存。
                 var newAlarm = new MachineAlarmDefinition("CHECK_RESET", "复位期间的新停机报警", MachineAlarmKind.StopMachine);
-                TaskCompletionSource<bool> resetGate = station.HoldNextReset();
+                TaskCompletionSource<bool> resetGate = feedback.HoldFinalResetRead();
                 Task interruptedReset = runtime.ResetAsync(token, true);
-                await station.WaitForResetAsync();
+                await feedback.WaitForResetReadAsync();
                 try
                 {
                     alarms.ReportCondition(newAlarm, "工位一", true, "复位中触发");
@@ -105,9 +112,9 @@ namespace MotionControl.VirtualAdapter.Checks
 
                 await runtime.DisconnectAsync(token);
                 await runtime.ConnectAsync(token);
-                var releaseEmergencyReset = station.HoldNextReset();
+                var releaseEmergencyReset = feedback.HoldFinalResetRead();
                 Task resetWithEmergency = runtime.ResetAsync(token);
-                await station.WaitForResetAsync();
+                await feedback.WaitForResetReadAsync();
                 try
                 {
                     RequireCommandState(SendRaw(port, "{\"command\":\"setInput\",\"channel\":44,\"value\":true}").Contains("\"ok\":true"),
@@ -155,9 +162,9 @@ namespace MotionControl.VirtualAdapter.Checks
 
                 await runtime.DisconnectAsync(token);
                 await runtime.ConnectAsync(token);
-                var releaseReset = station.HoldNextReset();
+                var releaseReset = feedback.HoldFinalResetRead();
                 Task resetOnLostConnection = runtime.ResetAsync(token);
-                await station.WaitForResetAsync();
+                await feedback.WaitForResetReadAsync();
                 try { runtime.InvalidateConnectionSessionOnLoss(); }
                 finally { releaseReset.TrySetResult(true); }
                 await RequireCommandRejectedAsync(() => resetOnLostConnection, "原连接失效后的复位回调", "连接会话");
@@ -168,17 +175,34 @@ namespace MotionControl.VirtualAdapter.Checks
                 await runtime.ResetAsync(token);
                 Console.WriteLine("[通过] 复位回调失效后未发布就绪，新连接需重新复位");
 
-                await runtime.StartAsync(token);
-                for (int i = 0; i < 100 && runtime.ReadStationExecutionStatus(station)?.State != StationOperationState.Running; i++)
-                    await Task.Delay(20);
-                RequireCommandState(runtime.ReadStationExecutionStatus(station)?.State == StationOperationState.Running,
-                    "未记录 C# 工位自身进入运行");
-                await runtime.PauseAsync(token);
-                RequireCommandState(runtime.ReadStationExecutionStatus(station)?.State == StationOperationState.Paused
-                    && runtime.ReadStationExecutionStatus(station).PreviousState == StationOperationState.Running
-                    && runtime.ReadStationExecutionStatus(station).Reason.Contains("保留工步"),
-                    "未记录 C# 工位退出并保留工步");
-                Console.WriteLine("[通过] C# 工位运行和暂停由实际调度结果确认");
+                await axis.EnableServoAsync(token);
+                await axis.HomeAsync(token);
+                var catalog = new TaskResourceCatalog(new[] { new TaskAxisInfo(axis.Name, card.ControllerId, "mm", -100, 100) },
+                    new[] { input.Name }, new string[0], new Dictionary<string, DeviceVariableType>(), new TaskTeachPoint[0]);
+                var taskDevice = new MachineTaskDevice(catalog, group, card,
+                    new DeviceVariableStore(new DeviceVariableDefinition[0]), runtime, runtime.ConnectionSessionId.Value);
+                var taskMachine = CreateCommandMachine(taskDevice, alarms);
+                var operations = taskDevice.CreateOperations(taskMachine);
+                try
+                {
+                    await operations.ResetAsync();
+                    await operations.StartAsync();
+                    for (int i = 0; i < 100 && taskMachine.GetSnapshot().Stations.Single().Run?.Nodes.Any() != true; i++)
+                        await Task.Delay(20);
+                    var running = taskMachine.GetSnapshot().Stations.Single();
+                    RequireCommandState(runtime.State == MachineRunState.Running && running.State == StationTaskState.Executing
+                        && running.Run.Nodes.Any(node => node.NodeId == "wait"), "真实任务工位没有进入配置步骤");
+                    string runId = running.Run.RunId;
+                    await operations.PauseAsync();
+                    var paused = taskMachine.GetSnapshot();
+                    RequireCommandState(runtime.State == MachineRunState.Paused && paused.State == TaskMachineState.Paused
+                        && paused.Stations.Single().Run.RunId == runId
+                        && paused.Stations.Single().Run.State == TaskRunState.Paused
+                        && paused.Stations.Single().Run.PauseStatus == TaskPauseStatus.Confirmed,
+                        "任务暂停没有确认停止或未保留原工步调用");
+                    Console.WriteLine("[通过] 任务列表工位运行和暂停由实际执行器确认，并保留原工步");
+                }
+                finally { await operations.AbortAsync(); await taskMachine.CloseAsync(); }
 
                 var last = runtime.LatestStateTransition;
                 await runtime.WaitForStateTransitionNotificationsAsync();
@@ -207,47 +231,36 @@ namespace MotionControl.VirtualAdapter.Checks
             }
         }
 
-        /// <summary>只延迟工位复位回调，不参与运动命令或反馈。</summary>
-        private sealed class DeferredResetStation : IStationFlow
+        /// <summary>只延迟复位末次急停采样；释放后继续读取真实逻辑 IO，不返回伪造反馈。</summary>
+        private sealed class DeferredResetFeedback : IConfigurableMachineSafetyStatus
         {
-            /// <summary>用于标记工位复位回调已开始。</summary>
+            private readonly LogicalIoEmergencyStopStatus _inner;
             private TaskCompletionSource<bool> _entered;
-
-            /// <summary>只暂停下一次工位复位。</summary>
             private TaskCompletionSource<bool> _release;
-
-            /// <summary>回归工位名称。</summary>
-            public string StationName => "验证工位";
-
-            /// <summary>本检查只调用工位复位。</summary>
-            public string CurrentStepName => "等待";
-
-            /// <summary>验证调度器运行与受控暂停，等待取消且不产生物理动作。</summary>
-            public Task ExecuteCurrentStepAsync(CancellationToken cancellationToken) =>
-                Task.Delay(Timeout.Infinite, cancellationToken);
-
-            /// <summary>需要检查并发时，等待释放后再报告工位复位完成。</summary>
-            public Task ResetAsync(CancellationToken cancellationToken)
+            private int _remainingReads;
+            internal DeferredResetFeedback(LogicalIoEmergencyStopStatus inner) { _inner = inner; }
+            public bool IsConfigured => _inner.IsConfigured;
+            public async Task<bool> ReadEmergencyStopActiveAsync(CancellationToken cancellationToken)
             {
-                var release = Interlocked.Exchange(ref _release, null);
-                if (release == null) return Task.CompletedTask;
-                _entered.TrySetResult(true);
-                return release.Task;
+                if (Interlocked.Decrement(ref _remainingReads) == 0)
+                {
+                    var release = Interlocked.Exchange(ref _release, null);
+                    if (release != null) { _entered.TrySetResult(true); await release.Task; }
+                }
+                return await _inner.ReadEmergencyStopActiveAsync(cancellationToken);
             }
-
-            /// <summary>安排下一次复位暂停，供报警按顺序进入。</summary>
-            public TaskCompletionSource<bool> HoldNextReset()
+            public TaskCompletionSource<bool> HoldFinalResetRead()
             {
                 _entered = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
                 _release = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                // 当前正式复位在轴检查前及轴复位后各读取一次急停；只延迟第二次。
+                Interlocked.Exchange(ref _remainingReads, 2);
                 return _release;
             }
-
-            /// <summary>确认报警注入发生在工位复位调用之后。</summary>
-            public async Task WaitForResetAsync()
+            public async Task WaitForResetReadAsync()
             {
                 if (await Task.WhenAny(_entered.Task, Task.Delay(TimeSpan.FromSeconds(5))) != _entered.Task)
-                    throw new TimeoutException("工位复位回调未按期开始。");
+                    throw new TimeoutException("复位末次急停采样未按期开始。");
             }
         }
 

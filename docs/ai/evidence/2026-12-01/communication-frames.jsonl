@@ -1,0 +1,3 @@
+{"request":"STATUS","capturedUtc":"2026-12-01T13:39:01.4976742Z","reply":"ACK:READY"}
+{"request":"SILENT","capturedUtc":"2026-12-01T13:39:39.0033325Z","reply":null}
+{"request":"STATUS","capturedUtc":"2026-12-01T13:40:23.4634913Z","reply":"ACK:READY"}

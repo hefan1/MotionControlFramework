@@ -48,18 +48,21 @@ namespace MotionControl.OperatorPages.Checks
                     "总览工位卡应按内容排布，报警和启动路径依次显示。");
             }
 
-            var runtime = new MachineRuntime(new MotionCardGroup(new[] { new GuardCard { IsConnected = true } }),
-                new IStationFlow[] { new ReadOnlyFlow() }, new MachineAlarmService(), new GuardSafety());
+            var runtime = new MachineRuntime(new MotionCardGroup(new[] { new GuardCard { IsConnected = true } }), new MachineAlarmService(), new GuardSafety(), controlOwner: MachineControlOwner.TaskEngine);
             runtime.ConfigurePreparations(new[] { new UnpreparedStation() });
             runtime.ConnectAsync(CancellationToken.None).GetAwaiter().GetResult();
             var liveOverview = new EquipmentOverviewView();
             liveOverview.SetConnectionStatus(true, null);
+            liveOverview.SetTaskSessionIdentityProvider(() => runtime);
+            liveOverview.SetTaskSessionStateProvider(() => true);
+            liveOverview.SetTaskPreparationScopeProvider((current, session) => true);
+            liveOverview.SetTaskStationProvider(() => new[] { new StationOverviewData { Id = "station", Name = "当前工位", CurrentStep = "待准备" } });
             liveOverview.SetRuntime(runtime);
             string action = ((TextBlock)liveOverview.FindName("NextActionText")).Text;
             Require(action.Contains("设备准备") && action.Contains("启动条件") && !action.Contains("复位后启动"),
                 "未完成设备准备时，总览没有提示先完成准备并核对启动条件。实际提示：" + action);
             var reasonMethod = typeof(EquipmentOverviewView).GetMethod("BuildStationReason", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
-            var readySnapshot = new OperationSnapshot { State = MachineRunState.Ready, ControlOwner = MachineControlOwner.StationFlows };
+            var readySnapshot = new OperationSnapshot { State = MachineRunState.Ready, ControlOwner = MachineControlOwner.TaskEngine };
             string Reason() => (string)reasonMethod.Invoke(liveOverview, new object[] { readySnapshot });
             Require(Reason().Contains("设备准备未完成") && !Reason().Contains("已满足启动检查"),
                 "查看原因声称已满足启动检查，覆盖了尚未完成的设备准备。");
@@ -79,7 +82,7 @@ namespace MotionControl.OperatorPages.Checks
             liveOverview.RefreshDisplay();
             Require(((Button)liveOverview.FindName("AutomaticStartActionButton")).Visibility == Visibility.Collapsed
                 && ((TextBlock)liveOverview.FindName("NextActionText")).Text.Contains("准备范围待确认"),
-                "C# 入口的安全输入变更期间仍把准备范围当作已确认。");
+                "任务入口安全输入变更期间仍把准备范围当作已确认。");
             safetyChanging.SetValue(runtime, false);
             var clearing = typeof(MachineRuntime).GetField("_clearing", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
             clearing.SetValue(runtime, true);
@@ -93,8 +96,7 @@ namespace MotionControl.OperatorPages.Checks
             Require(!((TextBlock)liveOverview.FindName("NextActionText")).Text.Contains("完成设备准备"),
                 "连接失效时仍把准备状态显示为已确认。");
 
-            var taskRuntime = new MachineRuntime(new MotionCardGroup(new[] { new GuardCard { IsConnected = true } }),
-                Array.Empty<IStationFlow>(), new MachineAlarmService(), new GuardSafety(), controlOwner: MachineControlOwner.TaskEngine);
+            var taskRuntime = new MachineRuntime(new MotionCardGroup(new[] { new GuardCard { IsConnected = true } }), new MachineAlarmService(), new GuardSafety(), controlOwner: MachineControlOwner.TaskEngine);
             taskRuntime.ConfigurePreparations(new[] { new UnpreparedStation() });
             taskRuntime.ConnectAsync(CancellationToken.None).GetAwaiter().GetResult();
             var taskOverview = new EquipmentOverviewView();

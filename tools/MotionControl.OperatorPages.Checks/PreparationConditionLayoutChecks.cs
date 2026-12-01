@@ -22,7 +22,7 @@ namespace MotionControl.OperatorPages.Checks
             foreach (int stationCount in new[] { 0, 40 })
             {
                 var card = new GuardCard { IsConnected = true };
-                var runtime = new MachineRuntime(new MotionCardGroup(new[] { card }), Array.Empty<IStationFlow>(),
+                var runtime = new MachineRuntime(new MotionCardGroup(new[] { card }),
                     new MachineAlarmService(), new GuardSafety());
                 runtime.ConfigurePreparations(Enumerable.Range(1, stationCount).Select(i => new Station("Station" + i)));
                 runtime.SetRecoveryBlockReason(string.Concat(Enumerable.Repeat("核对恢复记录 / Inspect retained record. ", 75)) + "END");

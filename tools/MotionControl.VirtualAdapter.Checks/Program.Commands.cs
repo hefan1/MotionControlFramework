@@ -39,7 +39,7 @@ namespace MotionControl.VirtualAdapter.Checks
                 new[] { input }, new DigitalIoHardwareDefinition[0], port, Path.Combine(DiagnosticsRoot, "commands"));
             var group = new MotionCardGroup(new IMotionCard[] { card });
             var alarms = new MachineAlarmService();
-            var runtime = new MachineRuntime(group, new IStationFlow[0], alarms,
+            var runtime = new MachineRuntime(group, alarms,
                 new LogicalIoEmergencyStopStatus(card, "CommandEmergencyStop"));
             TaskMachineController machine = null;
             var errors = new List<Exception>();

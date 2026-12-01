@@ -32,7 +32,7 @@ namespace MotionControl.OperatorPages.Checks
                 string folder = Path.Combine(configuration.GetMachineDirectory("Machine01"), "Runtime");
                 Directory.CreateDirectory(folder);
                 string file = Path.Combine(folder, "RecoverySnapshot.json");
-                const string oldEvidence = "旧会话恢复证据，不能由过期内存覆盖";
+                const string oldEvidence = "{\"schemaVersion\":2,\"canResume\":false,\"evidence\":\"旧会话恢复证据，不能由过期内存覆盖\"}";
                 File.WriteAllText(file, oldEvidence);
                 var coordinator = new MachineRecoveryCoordinator(new MachineRecoveryStore(configuration, "Machine01"),
                     new DeviceVariableStore(new DeviceVariableDefinition[0]), "Machine01");

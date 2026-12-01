@@ -1,0 +1,128 @@
+{
+  "ok": true,
+  "configured": true,
+  "plant": {
+    "aStage": "Empty",
+    "bStage": "Empty",
+    "transfer": "Idle",
+    "picks": 0,
+    "welds": 0,
+    "presses": 0,
+    "okProducts": 0,
+    "ngProducts": 0,
+    "rotations": 0,
+    "parallelSeen": false,
+    "rejectedCommands": 0,
+    "lastRejection": null,
+    "axes": [
+      {
+        "axis": 0,
+        "homes": 1,
+        "moves": 0,
+        "stops": 2,
+        "targets": [],
+        "arrivals": []
+      },
+      {
+        "axis": 1,
+        "homes": 1,
+        "moves": 0,
+        "stops": 2,
+        "targets": [],
+        "arrivals": []
+      },
+      {
+        "axis": 2,
+        "homes": 1,
+        "moves": 0,
+        "stops": 2,
+        "targets": [],
+        "arrivals": []
+      },
+      {
+        "axis": 3,
+        "homes": 1,
+        "moves": 0,
+        "stops": 2,
+        "targets": [],
+        "arrivals": []
+      },
+      {
+        "axis": 4,
+        "homes": 1,
+        "moves": 0,
+        "stops": 2,
+        "targets": [],
+        "arrivals": []
+      },
+      {
+        "axis": 5,
+        "homes": 1,
+        "moves": 0,
+        "stops": 2,
+        "targets": [],
+        "arrivals": []
+      },
+      {
+        "axis": 6,
+        "homes": 1,
+        "moves": 0,
+        "stops": 2,
+        "targets": [],
+        "arrivals": []
+      },
+      {
+        "axis": 7,
+        "homes": 1,
+        "moves": 0,
+        "stops": 2,
+        "targets": [],
+        "arrivals": []
+      },
+      {
+        "axis": 8,
+        "homes": 1,
+        "moves": 0,
+        "stops": 2,
+        "targets": [],
+        "arrivals": []
+      },
+      {
+        "axis": 9,
+        "homes": 1,
+        "moves": 0,
+        "stops": 2,
+        "targets": [],
+        "arrivals": []
+      },
+      {
+        "axis": 10,
+        "homes": 1,
+        "moves": 0,
+        "stops": 2,
+        "targets": [],
+        "arrivals": []
+      },
+      {
+        "axis": 11,
+        "homes": 1,
+        "moves": 1,
+        "stops": 2,
+        "targets": [
+          -90.0
+        ],
+        "arrivals": [
+          -90.0
+        ]
+      },
+      {
+        "axis": 12,
+        "homes": 1,
+        "moves": 0,
+        "stops": 2,
+        "targets": [],
+        "arrivals": []
+      }
+    ]
+  }
+}

@@ -25,8 +25,7 @@ namespace MotionControl.OperatorPages.Checks
         internal static void Run()
         {
             var fake = new ReadOnlyIo();
-            var runtime = new MachineRuntime(new MotionCardGroup(new IMotionCard[] { new GuardCard() }),
-                new IStationFlow[0], new MachineAlarmService(), new GuardSafety());
+            var runtime = new MachineRuntime(new MotionCardGroup(new IMotionCard[] { new GuardCard() }), new MachineAlarmService(), new GuardSafety());
             var view = new IoMonitorView(true, runtime, fake, fake, null, null);
             int outputReads = 0;
             view.VisibleReadStatusChanged += (input, failed) => { if (!input && !failed) outputReads++; };

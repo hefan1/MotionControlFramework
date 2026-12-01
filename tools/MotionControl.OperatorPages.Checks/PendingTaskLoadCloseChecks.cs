@@ -34,12 +34,12 @@ namespace MotionControl.OperatorPages.Checks
             var host = new MainWindow();
             var card = new LoadCard();
             var cards = new MotionCardGroup(new[] { card });
-            var runtime = new MachineRuntime(cards, new IStationFlow[0], new MachineAlarmService(), new SafeCheckSafety());
+            var runtime = new MachineRuntime(cards, new MachineAlarmService(), new SafeCheckSafety());
             var variables = new DeviceVariableStore(new DeviceVariableDefinition[0]);
             var preparation = new CheckPreparation("original");
             const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
             Type type = typeof(MainWindow).Assembly.GetType("MotionControl.Host.Wpf.Tasks.TaskMonitorLauncher", true);
-            object page = Activator.CreateInstance(type, flags, null, new object[] { store, id, host, null }, null);
+            object page = Activator.CreateInstance(type, flags, null, new object[] { store, id, host, new MotionControl.TaskEngine.Device.Actions.DeviceActionRegistry(), (Action)(() => { }), null }, null);
             Task Invoke(string name, params object[] args) => (Task)type.GetMethod(name, flags).Invoke(page, args);
             Task loading = null;
             Task closing = null;

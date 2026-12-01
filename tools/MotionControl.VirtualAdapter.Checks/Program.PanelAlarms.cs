@@ -26,7 +26,7 @@ namespace MotionControl.VirtualAdapter.Checks
             var alarms = new MachineAlarmService();
             var historyStore = new MachineConfigurationStore(Path.Combine(DiagnosticsRoot, "alarm-history"));
             var history = new AlarmHistoryJournal(alarms, historyStore, "Panel");
-            var runtime = new MachineRuntime(new MotionCardGroup(new IMotionCard[] { card }), new IStationFlow[0], alarms, new LogicalIoEmergencyStopStatus(card, input.Name));
+            var runtime = new MachineRuntime(new MotionCardGroup(new IMotionCard[] { card }), alarms, new LogicalIoEmergencyStopStatus(card, input.Name));
             var identity = new LocalIdentityService(Path.Combine(DiagnosticsRoot, "identity"));
             identity.Setup("admin", "password", "recovery"); identity.Login("admin", "password"); runtime.OperatorIdentity = identity;
             var token = CancellationToken.None;

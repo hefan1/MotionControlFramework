@@ -106,7 +106,7 @@ namespace MotionControl.OperatorPages.Checks
         /// <summary>连接无轴内存卡，取得真实 Runtime 会话编号；不访问任何现场硬件。</summary>
         private static MachineRuntime CreateRuntime(ProbeCard card, MachineAlarmService alarms)
         {
-            var runtime = new MachineRuntime(new MotionCardGroup(new IMotionCard[] { card }), new IStationFlow[0], alarms, new GuardSafety());
+            var runtime = new MachineRuntime(new MotionCardGroup(new IMotionCard[] { card }), alarms, new GuardSafety());
             runtime.ConnectAsync(CancellationToken.None).GetAwaiter().GetResult();
             return runtime;
         }

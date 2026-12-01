@@ -5,6 +5,7 @@
     <RootNamespace>MotionControl.VirtualController</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="$(MotionControlProductionRoot)\src\Core\MotionControl.Framework.Contracts\MotionControl.Framework.Contracts.csproj" />
     <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
   </ItemGroup>
 </Project>
