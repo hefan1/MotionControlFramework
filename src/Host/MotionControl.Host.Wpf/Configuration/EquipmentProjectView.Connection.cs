@@ -110,7 +110,7 @@ namespace MotionControl.Host.Wpf.Configuration
 
         /// <summary>请求 Host 安全停止并断开，完成前不展示已断开。</summary>
         private async void DisconnectController_Click(object sender, RoutedEventArgs e)
-        { await RunControllerOperationAsync(_disconnectController, T("控制器已安全断开。", "Controller disconnected safely."), true); }
+        { await RunControllerOperationAsync(_disconnectController, T("当前控制器已断开。", "The controller is disconnected."), true); }
 
         /// <summary>防重复点击并显示实际操作结果；设备门禁和错误上下文仍由 Host 提供。</summary>
         private async Task RunControllerOperationAsync(Func<Task> operation, string success, bool safeDisconnect = false)

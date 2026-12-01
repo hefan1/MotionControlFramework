@@ -21,11 +21,16 @@ namespace MotionControl.EquipmentProjects
             if (new FileInfo(file).Length > 64 * 1024 * 1024) throw new InvalidDataException("工程包超过大小限制。");
             string text = File.ReadAllText(file, new UTF8Encoding(false, true));
             JObject package;
-            using (var reader = new JsonTextReader(new StringReader(text)) { MaxDepth = 96, DateParseHandling = DateParseHandling.None })
+            try
             {
-                package = JObject.Load(reader, new JsonLoadSettings { DuplicatePropertyNameHandling = DuplicatePropertyNameHandling.Error });
-                if (reader.Read()) throw new InvalidDataException("工程包包含多余内容。");
+                using (var reader = new JsonTextReader(new StringReader(text)) { MaxDepth = 96, DateParseHandling = DateParseHandling.None })
+                {
+                    package = JObject.Load(reader, new JsonLoadSettings { DuplicatePropertyNameHandling = DuplicatePropertyNameHandling.Error });
+                    if (reader.Read()) throw new InvalidDataException("工程包包含多余内容。");
+                }
             }
+            catch (JsonException error)
+            { throw new InvalidDataException("设备工程包格式错误，请检查文件或重新导出。", error); }
             if (package["version"]?.Type != JTokenType.Integer || (int)package["version"] != 2)
                 throw new InvalidDataException("只接纳 v2/task-only 工程包；v1 请归档后另建工程，不会自动迁移或删除。");
             EquipmentProjectIdentity identity = EquipmentProjectIdentity.Parse(package["project"] as JObject,

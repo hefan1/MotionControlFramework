@@ -580,7 +580,7 @@ namespace MotionControl.Host.Wpf.Operation
             _trialResult = null; _trialPlans = plans; _trial = plans[0]; _trialStarted = DateTime.UtcNow;
             _trialEvents = BuildPreviewEvents(); _nextTrialEvent = 0; OutputEventLog.Text = "";
             RecordPreviewEvents(0); _trialTimer.Start();
-            DrawPlans(plans, 0); TrialStatusText.Text = "预演中：只移动图形，不连接设备。";
+            DrawPlans(plans, 0); TrialStatusText.Text = "预演中：只移动图形，不下发设备运动。";
         }
 
         private void TrialTimer_Tick(object sender, EventArgs e)
