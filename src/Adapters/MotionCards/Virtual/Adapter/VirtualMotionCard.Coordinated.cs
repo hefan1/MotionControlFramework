@@ -7,7 +7,7 @@ using MotionControl.Framework.Contracts.Motion;
 
 namespace MotionControl.Adapter.MotionCard.Virtual
 {
-    public sealed partial class VirtualMotionCard
+    public sealed partial class VirtualMotionCard : ICoordinatedArcMotionCard
     {
         /// <summary>串行登记安全配置代次；网络响应允许乱序。</summary>
         private readonly object _linearSafetySync = new object();
@@ -62,6 +62,23 @@ namespace MotionControl.Adapter.MotionCard.Virtual
 
         /// <summary>同步绑定当前租约并登记命令，异步发送和等待实际到位。</summary>
         public ICoordinatedMotionOperation BeginLinearAbsolute(string commandId, IReadOnlyList<CoordinatedAxisTarget> targets, AxisMotionProfile profile)
+        { return BeginCoordinated(commandId, targets, profile, null, false); }
+
+        /// <summary>登记真实两轴圆弧；沿用直线的命令身份、停止墓碑及连接隔离。</summary>
+        public ICoordinatedMotionOperation BeginArcAbsolute(string commandId, IReadOnlyList<CoordinatedAxisTarget> targets,
+            IReadOnlyList<CoordinatedAxisTarget> centers, bool clockwise, AxisMotionProfile profile)
+        {
+            if (targets == null || targets.Count != 2 || centers == null || centers.Count != 2)
+                throw new ArgumentException("平面圆弧必须提供两根轴的终点与圆心。");
+            for (int i = 0; i < 2; i++)
+                if (targets[i] == null || centers[i] == null || !string.Equals(targets[i].AxisName, centers[i].AxisName, StringComparison.OrdinalIgnoreCase)
+                    || double.IsNaN(centers[i].Position) || double.IsInfinity(centers[i].Position))
+                    throw new ArgumentException("圆心与终点的轴顺序必须一致且坐标有效。");
+            return BeginCoordinated(commandId, targets, profile, centers, clockwise);
+        }
+
+        private ICoordinatedMotionOperation BeginCoordinated(string commandId, IReadOnlyList<CoordinatedAxisTarget> targets,
+            AxisMotionProfile profile, IReadOnlyList<CoordinatedAxisTarget> centers, bool clockwise)
         {
             Guid parsed;
             if (commandId == null || !Guid.TryParseExact(commandId, "N", out parsed)) throw new ArgumentException("插补命令标识必须是 32 位 UUID。", nameof(commandId));
@@ -97,7 +114,8 @@ namespace MotionControl.Adapter.MotionCard.Virtual
                 }
                 if (_coordinatedCommandIds.Count >= 100000 || !_coordinatedCommandIds.Add(commandId)) throw new InvalidOperationException("插补命令标识已使用或记录已满。");
             }
-            return new VirtualCoordinatedOperation(this, commandId, lease, selected, targetPositions, values, profile);
+            return new VirtualCoordinatedOperation(this, commandId, lease, selected, targetPositions, values, profile,
+                centers == null ? null : centers.Select(center => center.Position).ToArray(), clockwise);
         }
 
         /// <summary>携带固定租约和命令标识的一次插补。</summary>
@@ -117,6 +135,8 @@ namespace MotionControl.Adapter.MotionCard.Virtual
             private readonly List<object> _values;
             /// <summary>插补合成速度及加减速度。</summary>
             private readonly AxisMotionProfile _profile;
+            private readonly double[] _centers;
+            private readonly bool _clockwise;
             /// <summary>原始命令的派发结果。</summary>
             private readonly TaskCompletionSource<bool> _dispatch = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             /// <summary>首个外部停止请求的确认结果。</summary>
@@ -124,9 +144,11 @@ namespace MotionControl.Adapter.MotionCard.Virtual
             /// <summary>标记外部停止已开始，区别故障收尾。</summary>
             private int _userStopRequested;
             /// <summary>登记后立即启动派发；凭证固定连接会话。</summary>
-            public VirtualCoordinatedOperation(VirtualMotionCard card, string id, string lease, List<VirtualAxis> axes, List<double> positions, List<object> values, AxisMotionProfile profile)
+            public VirtualCoordinatedOperation(VirtualMotionCard card, string id, string lease, List<VirtualAxis> axes, List<double> positions, List<object> values, AxisMotionProfile profile,
+                double[] centers, bool clockwise)
             {
                 _card = card; _id = id; _lease = lease; _axes = axes; _positions = positions; _values = values; _profile = profile;
+                _centers = centers; _clockwise = clockwise;
                 Completion = ExecuteAsync();
             }
             /// <summary>命令派发完成或失败。</summary>
@@ -168,7 +190,22 @@ namespace MotionControl.Adapter.MotionCard.Virtual
             {
                 try
                 {
-                    await _card.SendAsync(new Dictionary<string, object> { ["command"] = "moveLinear", ["leaseId"] = _lease, ["commandId"] = _id, ["targets"] = _values, ["speed"] = _profile.Speed, ["acceleration"] = _profile.Acceleration, ["deceleration"] = _profile.Deceleration }, CancellationToken.None).ConfigureAwait(false);
+                    var request = new Dictionary<string, object> { ["command"] = _centers == null ? "moveLinear" : "moveArc", ["leaseId"] = _lease, ["commandId"] = _id,
+                        ["targets"] = _values, ["speed"] = _profile.Speed, ["acceleration"] = _profile.Acceleration, ["deceleration"] = _profile.Deceleration };
+                    if (_centers != null)
+                    {
+                        var first = await _axes[0].ReadStatusForLeaseAsync(_lease).ConfigureAwait(false);
+                        var second = await _axes[1].ReadStatusForLeaseAsync(_lease).ConfigureAwait(false);
+                        EnsureSession();
+                        if (first == null || second == null || !first.HasStoppedMotionFeedback() || !second.HasStoppedMotionFeedback())
+                            throw new InvalidOperationException("圆弧起点未确认停稳。");
+                        var geometry = new CoordinatedArcGeometry(first.Position, second.Position, _positions[0], _positions[1], _centers[0], _centers[1], _clockwise);
+                        foreach (var point in geometry.CriticalPoints()) { _axes[0].ValidateTarget(point.X); _axes[1].ValidateTarget(point.Y); }
+                        ((Dictionary<string, object>)_values[0])["startPosition"] = first.Position;
+                        ((Dictionary<string, object>)_values[1])["startPosition"] = second.Position;
+                        request["centerX"] = _centers[0]; request["centerY"] = _centers[1]; request["clockwise"] = _clockwise;
+                    }
+                    await _card.SendAsync(request, CancellationToken.None).ConfigureAwait(false);
                     EnsureSession();
                     _dispatch.TrySetResult(true);
                     while (true)
@@ -180,7 +217,10 @@ namespace MotionControl.Adapter.MotionCard.Virtual
                         {
                             AxisStatus status = await axis.ReadStatusForLeaseAsync(_lease).ConfigureAwait(false);
                             EnsureSession();
-                            if (status.AlarmActive || !status.ServoEnabled || !status.Homed) throw new InvalidOperationException("插补轴状态异常：" + axis.Name);
+                            if (status.AlarmActive || !status.ServoEnabled || !status.Homed || status.RequiresHomingAfterLimitAlarm
+                                || status.PositiveLimitActive != false || status.NegativeLimitActive != false
+                                || status.PositiveSoftLimitActive != false || status.NegativeSoftLimitActive != false)
+                                throw new InvalidOperationException("插补轴伺服、回零、报警或限位状态异常：" + axis.Name);
                             if (double.IsNaN(status.Position) || double.IsInfinity(status.Position) || double.IsNaN(status.Velocity) || double.IsInfinity(status.Velocity)) throw new InvalidOperationException("插补轴反馈无效：" + axis.Name);
                             if (!status.HasStoppedMotionFeedback()) allStopped = false;
                             statuses.Add(status);

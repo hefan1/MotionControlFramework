@@ -120,6 +120,7 @@ namespace MotionControl.TaskEngine.Execution
             }
             else if (node is ParallelGroupNode parallel) await ParallelAsync(scope, parallel).ConfigureAwait(false);
             else if (node is CoordinatedMoveNode coordinated) await CoordinatedMoveAsync(scope, coordinated).ConfigureAwait(false);
+            else if (node is CoordinatedPathNode path) await CoordinatedPathAsync(scope, path).ConfigureAwait(false);
             else if (node is ConditionBranchNode branch) await BranchAsync(scope, branch).ConfigureAwait(false);
             else if (node is ResourceScopeNode resources) await ResourceScopeAsync(scope, resources).ConfigureAwait(false);
             else if (node is CallTaskNode call)

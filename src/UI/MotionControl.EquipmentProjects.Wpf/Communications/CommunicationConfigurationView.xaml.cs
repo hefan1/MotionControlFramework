@@ -4,10 +4,11 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using MotionControl.EquipmentProjects.Communications;
+using MotionControl.Communications;
 
 namespace MotionControl.EquipmentProjects.Wpf.Communications
 {
-    /// <summary>通讯工程配置编辑器；不打开端口、不运行任务，也不推断连接状态。</summary>
+    /// <summary>通讯配置和联机操作页面；协议执行由独立通讯运行时负责。</summary>
     public partial class CommunicationConfigurationView : UserControl
     {
         private readonly ICommunicationConfigurationWorkspace _workspace;
@@ -35,14 +36,19 @@ namespace MotionControl.EquipmentProjects.Wpf.Communications
         }
 
         public CommunicationConfigurationView(ICommunicationConfigurationWorkspace workspace)
+            : this(workspace, null) { }
+
+        public CommunicationConfigurationView(ICommunicationConfigurationWorkspace workspace, CommunicationRuntime runtime)
         {
             _workspace = workspace ?? throw new ArgumentNullException(nameof(workspace));
+            _communicationRuntime = runtime;
             InitializeComponent();
+            InitializeRuntimeFeedback();
             foreach (TextBox field in new[] { NameBox, HostBox, PortBox, PortNameBox, BaudRateBox,
                 DataBitsBox, ParityBox, StopBitsBox, UnitIdBox, CustomTypeBox, EndpointBox,
-                DescriptionBox, RequestBox, ResponseBox })
+                DescriptionBox, RequestBox, ResponseBox, TimeoutBox })
                 field.TextChanged += (_, __) => MarkDirty();
-            foreach (ComboBox field in new[] { LocalPeerBox, TemplateConnectionBox })
+            foreach (ComboBox field in new[] { LocalPeerBox, TemplateConnectionBox, TextEncodingBox, TextTerminatorBox })
                 field.SelectionChanged += (_, __) => { if (!_loadingFields) { MarkDirty(); ShowTransportFields(); } };
             RoleBox.SelectionChanged += (_, __) =>
             {
@@ -79,11 +85,16 @@ namespace MotionControl.EquipmentProjects.Wpf.Communications
             SaveButton.ToolTip = editable ? "重新校验并保存工程参数" : issue;
             if (_saving) StatusText.Text = "通讯配置正在保存，请等待结果。";
             else if (!editable) StatusText.Text = issue;
+            RefreshRuntimeFeedback();
             return issue;
         }
 
         private void ReadWorkspace()
         {
+            _configurationReadVersion++;
+            _communicationRuntime?.InvalidateAll("已重新读取通讯配置，请按当前参数重新连接。");
+            _feedbackConnectionId = null;
+            RuntimeResultText.Text = string.Empty;
             try
             {
                 _draft = _workspace.Load() ?? throw new InvalidOperationException("配置工作区没有返回设备通讯资料。");
@@ -94,7 +105,7 @@ namespace MotionControl.EquipmentProjects.Wpf.Communications
                 ShowEditor();
                 ErrorText.Visibility = Visibility.Collapsed;
                 StatusText.Text = "当前配置版本 R" + _draft.Revision + "；连接 " + _draft.Connections.Count
-                    + " 项，模板 " + _draft.Templates.Count + " 项。实际通讯未接入。";
+                    + " 项，模板 " + _draft.Templates.Count + " 项。请按需独立连接。";
                 RefreshAccess();
             }
             catch (Exception error)
@@ -147,10 +158,14 @@ namespace MotionControl.EquipmentProjects.Wpf.Communications
                     CustomTypeBox.Text = item.CustomType ?? string.Empty;
                     EndpointBox.Text = item.Endpoint ?? string.Empty;
                     DescriptionBox.Text = item.Description ?? string.Empty;
+                    TimeoutBox.Text = item.TimeoutMilliseconds.ToString();
+                    SelectTag(TextEncodingBox, item.TextEncoding);
+                    SelectTag(TextTerminatorBox, item.TextTerminator == "\n" ? "lf" : item.TextTerminator == "\r" ? "cr" : "crlf");
                     PopulatePeerChoices(item);
-                    ConnectionCapabilityText.Text = item.Transport == "modbus-tcp" || item.Transport == "modbus-rtu"
-                        ? "当前仅保存 Modbus 参数；点表、读写和联机尚未接入正式 Host。"
-                        : "连接参数已保存时也不会自动建立通讯；协议收发尚未接入正式 Host。";
+                    ConnectionCapabilityText.Text = CommunicationRuntime.GetUnsupportedReason(item)
+                        ?? (item.Transport == "modbus-tcp" || item.Transport == "modbus-rtu"
+                            ? "支持标准 Modbus 客户端读取和写入，功能码 1、2、3、4、5、6、15、16。"
+                            : "按终止符收发完整文本报文；连接、断开和实际反馈见下方联机区。");
                 }
                 if (template)
                 {
@@ -248,6 +263,8 @@ namespace MotionControl.EquipmentProjects.Wpf.Communications
             SerialFields.Visibility = transport == "serial" || transport == "modbus-rtu"
                 ? Visibility.Visible : Visibility.Collapsed;
             ModbusFields.Visibility = modbus ? Visibility.Visible : Visibility.Collapsed;
+            TextEncodingField.Visibility = modbus ? Visibility.Collapsed : Visibility.Visible;
+            TextTerminatorField.Visibility = modbus ? Visibility.Collapsed : Visibility.Visible;
             CustomFields.Visibility = transport == "custom" ? Visibility.Visible : Visibility.Collapsed;
             string role = (RoleBox.SelectedItem as ComboBoxItem)?.Tag as string;
             PeerFields.Visibility = transport == "tcp-client" || modbus && role == "client"
@@ -257,6 +274,9 @@ namespace MotionControl.EquipmentProjects.Wpf.Communications
         private bool TryCaptureEditor()
         {
             if (_draft == null || _selectedConnection == null && _selectedTemplate == null) return true;
+            // 查看或切换对象不应把未编辑的 null 参数变为空字符串。
+            // 运行时按已保存快照复核；无修改时必须保留原连接，避免把界面格式化误报为工程变化。
+            if (!_dirty) return true;
             try
             {
                 if (_selectedConnection != null)
@@ -287,6 +307,10 @@ namespace MotionControl.EquipmentProjects.Wpf.Communications
                     if (item.LocalPeerId == "") item.LocalPeerId = null;
                     item.Endpoint = EndpointBox.Text;
                     item.Description = DescriptionBox.Text;
+                    item.TimeoutMilliseconds = ParseNumber(TimeoutBox, "超时") ?? 3000;
+                    item.TextEncoding = TextEncodingBox.SelectedValue as string ?? "utf-8";
+                    string terminator = TextTerminatorBox.SelectedValue as string;
+                    item.TextTerminator = terminator == "lf" ? "\n" : terminator == "cr" ? "\r" : "\r\n";
                 }
                 else
                 {
@@ -314,7 +338,7 @@ namespace MotionControl.EquipmentProjects.Wpf.Communications
         {
             if (_loadingFields || _draft == null) return;
             _dirty = true;
-            StatusText.Text = "通讯配置草稿已修改，尚未保存；实际通讯未接入。";
+            StatusText.Text = "通讯配置草稿已修改；保存后重新连接再收发。保存将关闭旧通讯会话。";
             RefreshAccess();
         }
 
@@ -407,7 +431,7 @@ namespace MotionControl.EquipmentProjects.Wpf.Communications
             else
             {
                 ErrorText.Visibility = Visibility.Collapsed;
-                StatusText.Text = "配置校验通过；实际通讯收发尚未接入。";
+                StatusText.Text = "配置校验通过；支持范围及实际连接状态见联机区。";
             }
         }
 
@@ -421,6 +445,7 @@ namespace MotionControl.EquipmentProjects.Wpf.Communications
             try
             {
                 _saving = true;
+                _communicationRuntime?.InvalidateAll("连接参数正在保存，请按新配置重新连接。");
                 RefreshAccess();
                 string selectedConnectionId = _selectedConnection?.Id;
                 string selectedTemplateId = _selectedTemplate?.Id;
@@ -432,7 +457,7 @@ namespace MotionControl.EquipmentProjects.Wpf.Communications
                 RefreshLists();
                 ShowEditor();
                 ErrorText.Visibility = Visibility.Collapsed;
-                StatusText.Text = "通讯工程参数已保存为 R" + _draft.Revision + "；实际通讯仍未接入。";
+                StatusText.Text = "通讯工程参数已保存为 R" + _draft.Revision + "；请按新参数重新连接。";
             }
             catch (Exception error) { ShowError("保存失败，草稿仍在页面：" + error.Message); }
             finally { _saving = false; RefreshAccess(); }
@@ -442,7 +467,7 @@ namespace MotionControl.EquipmentProjects.Wpf.Communications
         {
             if (_saving) return;
             ReadWorkspace();
-            if (_draft != null) StatusText.Text = "已放弃当前设备未保存的通讯修改。实际通讯未接入。";
+            if (_draft != null) StatusText.Text = "已放弃当前设备未保存的通讯修改。";
         }
 
         private void ShowError(string message)

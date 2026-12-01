@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using MotionControl.TaskEngine.Catalog;
 using MotionControl.TaskEngine.Definitions;
+using MotionControl.TaskEngine.Machine;
 using MotionControl.TaskEngine.Preparation;
 using MotionControl.TaskEngine.Validation;
 using Newtonsoft.Json;
@@ -20,9 +21,13 @@ namespace MotionControl.TaskEngine.Editing
             try
             {
                 TaskStationPreparationConfiguration configuration = new TaskStationPreparationStore(_store).Load(draft.MachineId);
-                if (configuration == null) return new List<TaskValidationIssue>().AsReadOnly();
-                return TaskStationPreparationValidator.Validate(configuration, catalog, definitions,
-                    draft.Machine.Stations?.Where(station => station != null).Select(station => station.StationId), _actions);
+                var issues = configuration == null ? new List<TaskValidationIssue>()
+                    : TaskStationPreparationValidator.Validate(configuration, catalog, definitions,
+                        draft.Machine.Stations?.Where(station => station != null).Select(station => station.StationId), _actions).ToList();
+                foreach (string error in TaskSharedMechanismValidator.ValidatePreparations(draft.Machine,
+                    configuration?.Stations?.Where(item => item != null).Select(item => item.Id)))
+                    issues.Add(new TaskValidationIssue(TaskIssueSeverity.Error, "设备清单", null, "sharedMechanisms", error));
+                return issues.AsReadOnly();
             }
             catch (Exception error) when (error is IOException || error is UnauthorizedAccessException || error is JsonException)
             {

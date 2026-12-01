@@ -30,6 +30,7 @@ namespace MotionControl.TaskEngine.Validation
             {
                 CheckCoordinatedMove(coordinated, path);
             }
+            else if (node is CoordinatedPathNode coordinatedPath) CheckCoordinatedPath(coordinatedPath, path);
             else if (node is AxisCommandNode command)
             {
                 FindAxis(command.AxisName, node, path + ".axisName");

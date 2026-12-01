@@ -21,7 +21,7 @@ namespace MotionControl.Host.Wpf
                 item => string.Equals(item, backend, StringComparison.OrdinalIgnoreCase)))
                 return null;
             bool virtualController = string.Equals(backend, "Virtual", StringComparison.OrdinalIgnoreCase);
-            return new TaskDeviceCapabilities("MachineTaskDevice/" + backend, false, false, virtualController);
+            return new TaskDeviceCapabilities("MachineTaskDevice/" + backend, false, false, virtualController, virtualController);
         }
     }
 }

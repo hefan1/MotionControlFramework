@@ -218,6 +218,8 @@ namespace MotionControl.Host.Wpf
         /// <summary>应用退出时断开已连接的控制卡，并报告句柄释放失败。</summary>
         protected override void OnExit(ExitEventArgs e)
         {
+            try { DisposeCommunicationRuntime(); }
+            catch (Exception error) { Trace.TraceError("关闭通讯运行时失败：" + error); }
             if (_softwareConnectionTimer != null)
             {
                 _softwareConnectionTimer.Stop();

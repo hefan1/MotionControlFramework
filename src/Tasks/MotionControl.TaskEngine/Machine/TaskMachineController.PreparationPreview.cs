@@ -51,6 +51,7 @@ namespace MotionControl.TaskEngine.Machine
                 else if (node is MoveAxisGroupNode group) detail += " · " + string.Join("、", group.Targets.Select(target => target.AxisName
                     + (target.Mode == TaskMoveMode.Relative ? " 相对移动 " : " 绝对定位 ") + Target(target.Target)));
                 else if (node is CoordinatedMoveNode coordinated) detail += " · " + string.Join("、", coordinated.Targets.Select(target => target.AxisName + " → " + Target(target.Target)));
+                else if (node is CoordinatedPathNode trajectory) detail += " · " + trajectory.FirstAxis + " / " + trajectory.SecondAxis + "，" + trajectory.Segments.Count + " 段（逐段停稳）";
                 else if (node is SetOutputNode output) detail += " · " + output.OutputName + (output.Value ? " 开" : " 关");
                 else if (node is SetVariableNode variable) detail += " · " + variable.VariableName + " ← " + Target(variable.Value);
                 else if (node is ConditionBranchNode condition) detail += " · " + Condition(condition.Condition);

@@ -55,6 +55,11 @@ namespace MotionControl.TaskEngine.Validation
                 foreach (AxisTarget axis in coordinated.Targets)
                     if (!resources.Contains("Axis:" + axis.AxisName)) error = "范围未声明动作资源：Axis:" + axis.AxisName;
             }
+            else if (node is CoordinatedPathNode path)
+            {
+                foreach (string resource in path.ResourceNames())
+                    if (!resources.Contains(resource)) error = "范围未声明路径资源：" + resource;
+            }
             if (required != null && !resources.Contains(required)) error = "范围未声明动作资源：" + required;
             if (error != null)
             {

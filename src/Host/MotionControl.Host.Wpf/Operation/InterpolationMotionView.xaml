@@ -136,11 +136,11 @@
                     </Expander>
                     <Expander Header="运动参数" IsExpanded="False" Margin="0,10,0,8" Style="{StaticResource OperatorPage.InfoExpander}">
                         <StackPanel>
-                            <TextBlock Text="参数暂不参与预演。" Style="{StaticResource OperatorPage.Hint}" Margin="0,0,0,8"/>
+                            <TextBlock Text="设备执行使用所填参数；每段到位停稳。几何预演不反映实际速度。" Style="{StaticResource OperatorPage.Hint}" Margin="0,0,0,8"/>
                             <WrapPanel>
-                                <StackPanel x:Name="SpeedField" Style="{StaticResource OperatorPage.ParamField}"><TextBlock Text="路径速度 (mm/s)" Style="{StaticResource OperatorPage.FormLabel}"/><TextBox x:Name="PathSpeed" AutomationProperties.Name="路径速度"/></StackPanel>
-                                <StackPanel x:Name="AccelerationField" Style="{StaticResource OperatorPage.ParamField}"><TextBlock Text="加速度 (mm/s²)" Style="{StaticResource OperatorPage.FormLabel}"/><TextBox x:Name="PathAcceleration" AutomationProperties.Name="加速度"/></StackPanel>
-                                <StackPanel x:Name="DecelerationField" Width="150"><TextBlock Text="减速度 (mm/s²)" Style="{StaticResource OperatorPage.FormLabel}"/><TextBox x:Name="PathDeceleration" AutomationProperties.Name="减速度"/></StackPanel>
+                                <StackPanel x:Name="SpeedField" Style="{StaticResource OperatorPage.ParamField}"><TextBlock Text="路径速度 (mm/s)" Style="{StaticResource OperatorPage.FormLabel}"/><TextBox x:Name="PathSpeed" Text="50" AutomationProperties.Name="路径速度"/></StackPanel>
+                                <StackPanel x:Name="AccelerationField" Style="{StaticResource OperatorPage.ParamField}"><TextBlock Text="加速度 (mm/s²)" Style="{StaticResource OperatorPage.FormLabel}"/><TextBox x:Name="PathAcceleration" Text="200" AutomationProperties.Name="加速度"/></StackPanel>
+                                <StackPanel x:Name="DecelerationField" Width="150"><TextBlock Text="减速度 (mm/s²)" Style="{StaticResource OperatorPage.FormLabel}"/><TextBox x:Name="PathDeceleration" Text="200" AutomationProperties.Name="减速度"/></StackPanel>
                             </WrapPanel>
                         </StackPanel>
                     </Expander>
@@ -150,7 +150,8 @@
                     </WrapPanel>
                 </StackPanel>
             </Border>
-            <Border x:Name="SegmentsCard" Grid.Row="2" Grid.ColumnSpan="3" Style="{StaticResource 内容边框}" Padding="12" Margin="0,12,0,0" Visibility="Collapsed">
+            <StackPanel Grid.Row="2" Grid.ColumnSpan="3">
+            <Border x:Name="SegmentsCard" Style="{StaticResource 内容边框}" Padding="12" Margin="0,12,0,0" Visibility="Collapsed">
                 <StackPanel>
                     <TextBlock Text="轨迹段" Style="{StaticResource OperatorPage.SectionHeading}"/>
                     <DataGrid x:Name="SegmentsGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" SelectionMode="Single" MinHeight="65" MaxHeight="180" SelectionChanged="SegmentsGrid_SelectionChanged" Style="{StaticResource OperatorPage.Table}">
@@ -172,9 +173,26 @@
                             <Button x:Name="DeleteSegmentButton" Content="删除" Click="DeleteSegment_Click" Style="{StaticResource OperatorPage.ToolbarButton}" Margin="0,0,0,6"/>
                         </WrapPanel>
                     </Border>
-                    <TextBlock Text="相对坐标以本段起点为参照；轴表顺序决定圆弧方向。" Style="{StaticResource OperatorPage.Hint}"/>
+                    <TextBlock Text="相对坐标以本段起点为参照；轴表顺序决定圆弧方向。执行为逐段到位停稳，不是连续缓冲路径。" Style="{StaticResource OperatorPage.Hint}"/>
                 </StackPanel>
             </Border>
+            <Border Style="{StaticResource 内容边框}" Padding="12" Margin="0,12,0,0">
+                <StackPanel>
+                    <TextBlock Text="任务草稿" Style="{StaticResource OperatorPage.SectionHeading}"/>
+                    <Grid Margin="0,10,0,0">
+                        <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="12"/><ColumnDefinition Width="180"/></Grid.ColumnDefinitions>
+                        <StackPanel><TextBlock Text="任务名称" Style="{StaticResource OperatorPage.FormLabel}"/><TextBox x:Name="PathTaskName" AutomationProperties.Name="轨迹任务名称"/></StackPanel>
+                        <StackPanel Grid.Column="2"><TextBlock Text="起点允许误差 (mm)" Style="{StaticResource OperatorPage.FormLabel}"/><TextBox x:Name="PathStartTolerance" Text="0" AutomationProperties.Name="起点允许误差"/></StackPanel>
+                    </Grid>
+                    <WrapPanel Margin="0,8,0,0">
+                        <Button x:Name="SavePathTaskButton" Content="保存到任务库草稿" Click="SavePathTask_Click" Style="{StaticResource OperatorPage.ToolbarButton}"/>
+                        <Button x:Name="SaveNewPathTaskButton" Content="另存为新任务" Click="SaveNewPathTask_Click" Visibility="Collapsed" Style="{StaticResource OperatorPage.ToolbarButton}"/>
+                        <Button x:Name="LoadLinkedPathButton" Content="读取所选任务轨迹" Click="LoadLinkedPath_Click" Style="{StaticResource OperatorPage.ToolbarButton}"/>
+                    </WrapPanel>
+                    <TextBlock x:Name="PathTaskDraftStatus" Text="只保存任务库草稿；应用并重新读取任务后才改变正式执行。" TextWrapping="Wrap" Style="{StaticResource OperatorPage.Hint}"/>
+                </StackPanel>
+            </Border>
+            </StackPanel>
             <Border Grid.Row="1" Grid.Column="2" Style="{StaticResource 内容边框}" Padding="12" VerticalAlignment="Stretch">
                 <StackPanel>
                     <DockPanel>
@@ -199,9 +217,9 @@
                             <TextBlock x:Name="OutputEventLog" Text="尚未预演输出事件。" TextWrapping="Wrap"/>
                         </ScrollViewer>
                     </Expander>
-                    <Button x:Name="StartInterpolationButton" Content="开始" HorizontalAlignment="Left"
+                    <Button x:Name="StartInterpolationButton" Content="执行轨迹" HorizontalAlignment="Left"
                             IsEnabled="False" ToolTipService.ShowOnDisabled="True" Click="StartInterpolation_Click" Style="{StaticResource OperatorPage.PrimaryActionButton}"/>
-                    <TextBlock x:Name="InterpolationCommandHint" Text="手动插补命令未接入。现场停止请使用顶栏“停止”。" Style="{StaticResource InterpolationCommandHintStyle}"/>
+                    <TextBlock x:Name="InterpolationCommandHint" Text="按段到位停稳后执行下一段。现场停止请使用顶栏“停止”。" Style="{StaticResource InterpolationCommandHintStyle}"/>
                 </StackPanel>
             </Border>
             <Expander Grid.Row="3" Grid.ColumnSpan="3" Header="相关任务与反馈详情" IsExpanded="False" Margin="0,12,0,0" Style="{StaticResource OperatorPage.InfoExpander}">

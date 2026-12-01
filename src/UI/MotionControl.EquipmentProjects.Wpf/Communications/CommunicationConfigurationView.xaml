@@ -26,7 +26,7 @@
   </DockPanel>
   <Border Grid.Row="1" Background="#F4F8FE" BorderBrush="#D6E4F7" BorderThickness="1" CornerRadius="5" Padding="10,8" Margin="0,0,0,12">
    <StackPanel>
-    <TextBlock Text="本页保存设备工程的通讯参数；正式 Host 尚未接入协议收发，保存成功不表示外部设备已连接。"
+    <TextBlock Text="保存工程参数后可独立连接和收发。连接状态与接收内容来自当前通讯会话；保存成功不表示外部设备已连接。"
                TextWrapping="Wrap" Foreground="#42618C" FontSize="12"/>
     <TextBlock x:Name="StatusText" Margin="0,4,0,0" TextWrapping="Wrap" Foreground="#40536A" FontSize="12"/>
     <TextBlock x:Name="ErrorText" Margin="0,4,0,0" TextWrapping="Wrap" Foreground="#A63E3E" FontSize="12" Visibility="Collapsed"/>
@@ -114,9 +114,21 @@
         <StackPanel x:Name="PeerFields" Width="350" HorizontalAlignment="Left" Margin="0,0,0,12">
          <TextBlock Text="通讯对端" Foreground="#66768A" FontSize="12"/>
          <ComboBox x:Name="LocalPeerBox" DisplayMemberPath="Content" SelectedValuePath="Tag" Margin="0,5,0,0"/>
-         <TextBlock Text="留空表示外部设备；本地对端只保存引用，不会自动建立收发。"
+         <TextBlock Text="留空表示外部设备；本地对端仅为工程引用，需要分别启动服务端和客户端。"
                     Foreground="#596C84" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,0"/>
         </StackPanel>
+        <WrapPanel>
+         <StackPanel Width="150" Margin="0,0,18,12"><TextBlock Text="连接及收发超时（毫秒）" Foreground="#66768A" FontSize="12"/>
+          <TextBox x:Name="TimeoutBox" Margin="0,5,0,0"/></StackPanel>
+         <StackPanel x:Name="TextEncodingField" Width="150" Margin="0,0,18,12"><TextBlock Text="文本编码" Foreground="#66768A" FontSize="12"/>
+          <ComboBox x:Name="TextEncodingBox" SelectedValuePath="Tag" Margin="0,5,0,0">
+           <ComboBoxItem Content="UTF-8" Tag="utf-8"/><ComboBoxItem Content="ASCII" Tag="ascii"/><ComboBoxItem Content="GB18030" Tag="gb18030"/>
+          </ComboBox></StackPanel>
+         <StackPanel x:Name="TextTerminatorField" Width="150" Margin="0,0,18,12"><TextBlock Text="文本终止符" Foreground="#66768A" FontSize="12"/>
+          <ComboBox x:Name="TextTerminatorBox" SelectedValuePath="Tag" Margin="0,5,0,0">
+           <ComboBoxItem Content="CRLF" Tag="crlf"/><ComboBoxItem Content="LF" Tag="lf"/><ComboBoxItem Content="CR" Tag="cr"/>
+          </ComboBox></StackPanel>
+        </WrapPanel>
         <WrapPanel><StackPanel Width="350" Margin="0,0,18,12"><TextBlock Text="端点说明" Foreground="#66768A" FontSize="12"/>
          <TextBox x:Name="EndpointBox" MaxLength="1024" Margin="0,5,0,0"/></StackPanel></WrapPanel>
         <TextBlock Text="参数说明" Foreground="#66768A" FontSize="12"/>
@@ -126,7 +138,7 @@
        <StackPanel x:Name="TemplateFields" Visibility="Collapsed">
         <Expander Header="通用事务发送模板" IsExpanded="True" Margin="0,12,0,0">
          <StackPanel Background="#F8FAFC">
-          <TextBlock Text="本页保存文本模板；任务绑定、报文解析与实际收发尚未接入。"
+          <TextBlock Text="按发送模板原文发送，自动补充所配置终止符。回复示例仅供配置参考；实际反馈在下方联机区显示。"
                      Foreground="#596C84" FontSize="12" TextWrapping="Wrap" Margin="10,9,10,11"/>
           <TextBlock Text="发送模板" Foreground="#66768A" FontSize="12" Margin="10,0,10,0"/>
           <TextBox x:Name="RequestBox" MaxLength="16384" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="75" Margin="10,5,10,12"/>
@@ -136,6 +148,40 @@
         </Expander>
        </StackPanel>
       </StackPanel>
+      <Border x:Name="CommunicationRuntimePanel" Background="#F7F9FC" BorderBrush="#D8E2EE" BorderThickness="1" CornerRadius="6" Padding="12" Margin="0,18,0,0" Visibility="Collapsed">
+       <StackPanel>
+        <TextBlock Text="联机收发" FontSize="14" FontWeight="SemiBold" Foreground="#26384F"/>
+        <TextBlock x:Name="RuntimeStatusText" TextWrapping="Wrap" FontSize="12" Foreground="#40536A" Margin="0,7,0,9"/>
+        <WrapPanel>
+         <Button x:Name="ConnectButton" Content="连接" Click="Connect_Click" Margin="0,0,7,7"/>
+         <Button x:Name="DisconnectButton" Content="断开" Click="Disconnect_Click" Margin="0,0,7,7"/>
+         <Button x:Name="SendReceiveButton" Content="发送模板并接收" Click="SendReceive_Click" Margin="0,0,7,7"/>
+         <Button x:Name="SendOnlyButton" Content="仅发送模板" Click="SendOnly_Click" Margin="0,0,7,7"/>
+         <Button x:Name="ReceiveButton" Content="接收报文" Click="Receive_Click" Margin="0,0,7,7"/>
+         <Button x:Name="CancelCommunicationButton" Content="取消收发" Click="CancelCommunication_Click" Margin="0,0,7,7"/>
+        </WrapPanel>
+        <StackPanel x:Name="ModbusOperationFields" Visibility="Collapsed">
+         <TextBlock Text="Modbus 地址为从 0 开始的协议地址；写入前确认目标设备地址和数据。" Foreground="#596C84" FontSize="12" TextWrapping="Wrap" Margin="0,4,0,8"/>
+         <WrapPanel>
+          <StackPanel Width="210" Margin="0,0,12,8"><TextBlock Text="功能" Foreground="#66768A" FontSize="12"/>
+           <ComboBox x:Name="ModbusFunctionBox" SelectedIndex="2" SelectedValuePath="Tag" Margin="0,5,0,0">
+            <ComboBoxItem Content="01 读线圈" Tag="1"/><ComboBoxItem Content="02 读离散输入" Tag="2"/>
+            <ComboBoxItem Content="03 读保持寄存器" Tag="3"/><ComboBoxItem Content="04 读输入寄存器" Tag="4"/>
+            <ComboBoxItem Content="05 写单线圈" Tag="5"/><ComboBoxItem Content="06 写单寄存器" Tag="6"/>
+            <ComboBoxItem Content="15 写多线圈" Tag="15"/><ComboBoxItem Content="16 写多寄存器" Tag="16"/>
+           </ComboBox></StackPanel>
+          <StackPanel Width="100" Margin="0,0,12,8"><TextBlock Text="起始地址" Foreground="#66768A" FontSize="12"/><TextBox x:Name="ModbusAddressBox" Text="0" Margin="0,5,0,0"/></StackPanel>
+          <StackPanel Width="100" Margin="0,0,12,8"><TextBlock Text="读取数量" Foreground="#66768A" FontSize="12"/><TextBox x:Name="ModbusQuantityBox" Text="1" Margin="0,5,0,0"/></StackPanel>
+         </WrapPanel>
+         <TextBlock Text="写入值（十进制，以逗号分隔；线圈为 0 或 1）" Foreground="#66768A" FontSize="12"/>
+         <TextBox x:Name="ModbusValuesBox" Text="0" MaxLength="12000" Margin="0,5,0,8"/>
+         <Button x:Name="ExecuteModbusButton" Content="执行 Modbus 读写" HorizontalAlignment="Left" Click="ExecuteModbus_Click" Margin="0,0,0,8"/>
+        </StackPanel>
+        <TextBlock x:Name="RuntimeResultText" TextWrapping="Wrap" Foreground="#40536A" FontSize="12" Margin="0,4,0,7"/>
+        <TextBlock x:Name="RuntimeReceivedHeading" Text="真实接收报文（不会写入回复示例）" Foreground="#66768A" FontSize="12"/>
+        <TextBox x:Name="RuntimeReceivedBox" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="65" MaxHeight="160" VerticalScrollBarVisibility="Auto" Margin="0,5,0,0"/>
+       </StackPanel>
+      </Border>
      </StackPanel>
     </ScrollViewer>
    </Border>

@@ -178,6 +178,7 @@
                             <StackPanel x:Name="AlarmActions" DockPanel.Dock="Bottom" Margin="8,4">
                                 <WrapPanel>
                                     <Button x:Name="FlowButton" Content="{DynamicResource 操作页.查看工位流程}" Click="Flow_Click"/>
+                                    <Button x:Name="StationButton" Content="查看报警工位" Click="Station_Click" Visibility="Collapsed"/>
                                     <Button x:Name="IoButton" Content="{DynamicResource 操作页.查看IO监控}" Click="Io_Click"/>
                                     <Button x:Name="AxisButton" Content="{DynamicResource 操作页.进入轴手动}" Click="Axis_Click"/>
                                 </WrapPanel>

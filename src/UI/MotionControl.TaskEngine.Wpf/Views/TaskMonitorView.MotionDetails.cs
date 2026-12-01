@@ -13,6 +13,14 @@ namespace MotionControl.TaskEngine.Wpf.Views
             List<TaskReferenceEventArgs> references)
         {
             if (node is MoveAxisNode move) AddAxis(move.AxisName, move.Mode, move.Target, move.Profile, parameters, references);
+            else if (node is CoordinatedPathNode path)
+            {
+                fields.Add(Field("完成条件", "各段到位停稳并确认边界输出；中断后不可自动重放。"));
+                parameters.Add(Field("轴组", path.FirstAxis + " / " + path.SecondAxis));
+                parameters.Add(Field("路径段数", path.Segments.Count.ToString(CultureInfo.InvariantCulture)));
+                parameters.Add(Field("起点 / 允许误差", path.StartX + ", " + path.StartY + " / " + path.StartTolerance + " mm"));
+                AxisReferences(path.FirstAxis, references); AxisReferences(path.SecondAxis, references);
+            }
             else if (node is MoveAxisGroupNode group)
             {
                 fields.Add(Field("完成条件", T("全部轴到位后继续，独立速度不保证直线路径")));

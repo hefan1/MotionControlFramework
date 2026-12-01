@@ -222,7 +222,14 @@ namespace MotionControl.TaskEngine.Machine
             lock (_sync)
             {
                 if (_state != TaskMachineState.Paused || HasUnsettledPauseWork())
-                    throw new InvalidOperationException("任务未能确认暂停和设备动作收尾；请查看任务状态及报警。");
+                {
+                    string blocked = string.Join("；", _device.ReadResources()
+                        .Where(resource => resource.State == TaskResourceState.Blocked)
+                        .Select(resource => resource.Detail).Where(detail => !string.IsNullOrWhiteSpace(detail)).Distinct());
+                    throw new InvalidOperationException(blocked.Length == 0
+                        ? "任务未能确认暂停和设备动作收尾；请查看任务状态及报警。"
+                        : "任务暂停或现场核查未完成，资源继续保留：" + blocked);
+                }
             }
         }
 

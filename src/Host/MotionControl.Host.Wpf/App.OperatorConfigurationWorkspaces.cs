@@ -30,7 +30,7 @@ namespace MotionControl.Host.Wpf
         private void CreateAuxiliaryConfigurationPages()
         {
             _materialPositionPage = new MaterialPositionConfigurationView(new MaterialPositionWorkspace(this));
-            _communicationConfigurationPage = new CommunicationConfigurationView(new CommunicationConfigurationWorkspace(this));
+            _communicationConfigurationPage = CreateCommunicationConfigurationPage();
             _mainWindow.SetMaterialPositionPage(_materialPositionPage);
             _mainWindow.SetCommunicationConfigurationPage(_communicationConfigurationPage);
         }

@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>MotionControl.Communications</AssemblyName>
+    <RootNamespace>MotionControl.Communications</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\Engineering\MotionControl.EquipmentProjects\MotionControl.EquipmentProjects.csproj" />
+  </ItemGroup>
+</Project>

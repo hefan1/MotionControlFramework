@@ -130,6 +130,20 @@ namespace MotionControl.TaskEngine.Projection
                         Binding("Targets/" + i + "/Target", coordinated.Targets[i]?.Target);
                     }
                     break;
+                case CoordinatedPathNode coordinatedPath:
+                    Ref("FirstAxis", "Axis", coordinatedPath.FirstAxis); Ref("SecondAxis", "Axis", coordinatedPath.SecondAxis);
+                    ActionResource("FirstAxis", "Axis:", coordinatedPath.FirstAxis); ActionResource("SecondAxis", "Axis:", coordinatedPath.SecondAxis);
+                    ListRefs("TimeoutAlarmCodes", "Alarm", coordinatedPath.TimeoutAlarmCodes);
+                    if (coordinatedPath.Segments == null) { issues.Add(path + "/Segments：路径段缺失。"); break; }
+                    for (int i = 0; i < coordinatedPath.Segments.Count && visits <= MaxVisits; i++)
+                    {
+                        var segment = coordinatedPath.Segments[i];
+                        if (segment?.StartOutput != null)
+                        { Ref("Segments/" + i + "/StartOutput/Name", "Output", segment.StartOutput.Name); ActionResource("Segments/" + i + "/StartOutput/Name", "Output:", segment.StartOutput.Name); }
+                        if (segment?.EndOutput != null)
+                        { Ref("Segments/" + i + "/EndOutput/Name", "Output", segment.EndOutput.Name); ActionResource("Segments/" + i + "/EndOutput/Name", "Output:", segment.EndOutput.Name); }
+                    }
+                    break;
                 case AxisCommandNode command:
                     Ref("AxisName", "Axis", command.AxisName);
                     if (command.Command == TaskAxisCommand.Home) ActionResource("AxisName", "Axis:", command.AxisName);

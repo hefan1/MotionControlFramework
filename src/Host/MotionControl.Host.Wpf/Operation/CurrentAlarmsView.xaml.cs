@@ -5,7 +5,9 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
 using MotionControl.Framework.Contracts.Alarms;
+using MotionControl.Framework.Contracts.Flow;
 using MotionControl.Framework.Runtime.Machine;
+using MotionControl.TaskEngine.Wpf.Monitoring;
 
 namespace MotionControl.Host.Wpf.Operation
 {
@@ -236,6 +238,7 @@ namespace MotionControl.Host.Wpf.Operation
             var row = AlarmGrid.SelectedItem as AlarmDisplayRow;
             bool retained = _connectionUnconfirmed;
             FlowButton.IsEnabled = row != null && !retained;
+            StationButton.IsEnabled = row != null && !retained;
             IoButton.IsEnabled = AxisButton.IsEnabled = row != null && !retained;
             DetailsTitle.Text = _guidanceEnglish ? "Selected alarm" : "所选报警";
             DetailsEmptyText.Text = _guidanceEnglish ? "Select an alarm to view details." : "选择报警查看详情。";
@@ -254,14 +257,23 @@ namespace MotionControl.Host.Wpf.Operation
             _selectedKey = row.Key;
             var alarm = row.Alarm;
             string stationName = ConfirmedStationName(alarm);
+            TaskStepNavigationRequest step = _preview == null && !retained ? ConfirmedStep(_snapshot, alarm) : null;
             FlowButton.Content = _guidanceEnglish
-                ? stationName == null ? "Open run workbench" : "Locate alarm station"
-                : stationName == null ? "查看运行工作台" : "定位报警工位";
-            bool hasInput = !alarm.InputAssociationAmbiguous && !string.IsNullOrWhiteSpace(alarm.RelatedInputName);
+                ? step != null ? "Locate alarm step" : stationName == null ? "Open run workbench" : "Locate alarm station"
+                : step != null ? "定位报警步骤" : stationName == null ? "查看运行工作台" : "定位报警工位";
+            FlowButton.ToolTip = step != null
+                ? (_guidanceEnglish ? "Open step debugging and select the confirmed alarm call; no step is executed."
+                    : "进入流程调试并选中本次报警的唯一节点调用；不会执行步骤。") : null;
+            StationButton.Content = _guidanceEnglish ? "View alarm station" : "查看报警工位";
+            StationButton.Visibility = step == null ? Visibility.Collapsed : Visibility.Visible;
+            bool hasInput = stationName != null && !alarm.InputAssociationAmbiguous && !string.IsNullOrWhiteSpace(alarm.RelatedInputName);
             IoButton.Content = _guidanceEnglish
                 ? hasInput ? "Locate related input" : "View IO monitor"
                 : hasInput ? "定位关联输入" : "查看 IO 监控";
-            AlarmNavigationHint.Text = stationName != null || hasInput
+            AlarmNavigationHint.Text = step != null
+                ? (_guidanceEnglish ? "The published task and unique alarm call are confirmed. Navigation selects the step without executing it."
+                    : "已确认当前发布任务及唯一报警调用，可定位步骤；跳转仅改变查看选择，不执行。")
+                : stationName != null || hasInput
                 ? (_guidanceEnglish ? "Confirmed stations or inputs can be located; other buttons open the page."
                     : "已确认关联的工位或输入可定位；其他入口只打开页面。")
                 : (_guidanceEnglish ? "These buttons open pages; no related station or input is confirmed."
@@ -293,37 +305,91 @@ namespace MotionControl.Host.Wpf.Operation
                 + "\n\n" + T("最近整机异常，不一定属于此报警") + "\n" + (_snapshot.LastError ?? T("未提供"));
         }
         /// <summary>定位当前执行入口的实际工位，不能切换控制权或启动设备。</summary>
-        private void Flow_Click(object sender, RoutedEventArgs e) { Navigate("工位运行"); }
+        private void Flow_Click(object sender, RoutedEventArgs e) { Navigate("流程调试"); }
+        /// <summary>保留普通工位定位入口，不改变节点或调试授权。</summary>
+        private void Station_Click(object sender, RoutedEventArgs e) { Navigate("工位运行"); }
         /// <summary>没有明确 IO 名称时仅打开现有监控页。</summary>
         private void Io_Click(object sender, RoutedEventArgs e) { Navigate("IO监控"); }
         /// <summary>仅打开轴手动，页面本身不点动、不使能。</summary>
         private void Axis_Click(object sender, RoutedEventArgs e) { Navigate("轴手动"); }
         /// <summary>无匹配报警时仍可查看独立启动条件；不把无报警推断为可以启动。</summary>
         private void CheckStartConditions_Click(object sender, RoutedEventArgs e) { Navigate("启动条件"); }
-        /// <summary>点击时复核连接周期，只打开页面；报警记录没有可验证的当前工位或输入归属。</summary>
+        /// <summary>点击时重读当前任务调用并复核连接；只有唯一调用证据匹配时才携带定向目标。</summary>
         private void Navigate(string page)
         {
             var row = AlarmGrid.SelectedItem as AlarmDisplayRow;
             if ((row == null && page != "启动条件") || _connectionUnconfirmed) return;
+            OperationSnapshot navigationSnapshot = _snapshot;
+            MachineAlarmRecord alarm = row?.Alarm;
             if (_preview == null)
             {
-                try { if (_runtime == null || !_runtime.IsConnectionSessionCurrent(_displaySession)) { RefreshDisplay(true); return; } }
+                try
+                {
+                    if (_runtime == null || !_runtime.IsConnectionSessionCurrent(_displaySession)) { RefreshDisplay(true); return; }
+                    long observationVersion = _runtime.SafetyObservationVersion;
+                    navigationSnapshot = OperationSnapshot.Read(_runtime, _taskStationProvider);
+                    if (!_runtime.IsConnectionSessionCurrent(_displaySession) || observationVersion != _runtime.SafetyObservationVersion)
+                    { RefreshDisplay(true); return; }
+                    // 已清除或被另一轮同码报警替换时，旧选择只能打开页面。
+                    MachineAlarmRecord displayedAlarm = alarm;
+                    alarm = alarm == null ? null : navigationSnapshot.Alarms.FirstOrDefault(current =>
+                        current.FirstRaisedAtUtc == displayedAlarm.FirstRaisedAtUtc
+                        && string.Equals(current.SourceName, displayedAlarm.SourceName, StringComparison.OrdinalIgnoreCase)
+                        && string.Equals(current.Definition.Code, displayedAlarm.Definition.Code, StringComparison.OrdinalIgnoreCase)
+                        && string.Equals(current.SourceConditionKey, displayedAlarm.SourceConditionKey, StringComparison.Ordinal));
+                }
                 catch { RefreshDisplay(true); return; }
             }
             else if (_snapshot.State == MachineRunState.Disconnected) return;
-            string stationName = page == "工位运行" ? ConfirmedStationName(row.Alarm) : null;
-            string inputName = page == "IO监控" && !row.Alarm.InputAssociationAmbiguous
-                ? row.Alarm.RelatedInputName : null;
+            StationOverviewData station = _preview == null ? ConfirmedStation(navigationSnapshot, alarm) : null;
+            if (page == "流程调试")
+            {
+                TaskStepNavigationRequest target = _preview == null ? ConfirmedStep(navigationSnapshot, alarm) : null;
+                if (target != null)
+                {
+                    NavigationRequested?.Invoke(this, new OperatorNavigationEventArgs(page, target.StationId, null, target));
+                    return;
+                }
+                page = "工位运行";
+            }
+            string stationName = page == "工位运行" ? station?.Id ?? station?.Name : null;
+            string inputName = page == "IO监控" && station != null && !alarm.InputAssociationAmbiguous
+                ? alarm.RelatedInputName : null;
             NavigationRequested?.Invoke(this, new OperatorNavigationEventArgs(page, stationName, inputName));
         }
-        /// <summary>只有当前工位来源提供唯一的明确匹配时，才允许请求定位。</summary>
+        /// <summary>名称只用于显示；唯一任务调用必须仍属于当前工位周期。</summary>
         private string ConfirmedStationName(MachineAlarmRecord alarm)
         {
-            if (_snapshot?.StationReadError != null || string.IsNullOrWhiteSpace(alarm?.SourceName)) return null;
-            var matches = _snapshot?.Stations?.Where(station => station != null
+            return _preview == null ? ConfirmedStation(_snapshot, alarm)?.Name : null;
+        }
+        private static StationOverviewData ConfirmedStation(OperationSnapshot snapshot, MachineAlarmRecord alarm)
+        {
+            const string prefix = "task-node:";
+            if (snapshot == null || snapshot.ControlOwner != MachineControlOwner.TaskEngine
+                || snapshot.StationReadError != null || string.IsNullOrWhiteSpace(alarm?.SourceName)
+                || alarm.SourceConditionKey == null || !alarm.SourceConditionKey.StartsWith(prefix, StringComparison.Ordinal)) return null;
+            string executionId = alarm.SourceConditionKey.Substring(prefix.Length);
+            if (executionId.Length == 0) return null;
+            var matches = snapshot.Stations?.Where(station => station != null
+                && station.NodeExecutionIds != null && station.NodeExecutionIds.Contains(executionId, StringComparer.Ordinal)
                 && (string.Equals(station.Id, alarm.SourceName, StringComparison.OrdinalIgnoreCase)
                     || string.Equals(station.Name, alarm.SourceName, StringComparison.OrdinalIgnoreCase))).ToList();
-            return matches?.Count == 1 ? matches[0].Name : null;
+            return matches?.Count == 1 ? matches[0] : null;
+        }
+        /// <summary>只接受与唯一来源、当前周期调用及发布身份同时一致的精确目标，不按任务名或步骤名猜测。</summary>
+        private static TaskStepNavigationRequest ConfirmedStep(OperationSnapshot snapshot, MachineAlarmRecord alarm)
+        {
+            StationOverviewData owner = ConfirmedStation(snapshot, alarm);
+            if (owner?.PublishedTaskSessionId == null || string.IsNullOrWhiteSpace(owner.Id)) return null;
+            string executionId = alarm.SourceConditionKey.Substring("task-node:".Length);
+            var matches = snapshot.Stations.Where(station => station?.PublishedTaskSessionId != null)
+                .SelectMany(station => (station.ExecutedStepLocations ?? new TaskStepNavigationRequest[0])
+                    .Where(target => target != null && target.PublishedSessionId == station.PublishedTaskSessionId
+                        && string.Equals(target.StationId, station.Id, StringComparison.OrdinalIgnoreCase)
+                        && string.Equals(target.ExecutionId, executionId, StringComparison.Ordinal)
+                        && station.NodeExecutionIds?.Contains(executionId, StringComparer.Ordinal) == true)).ToArray();
+            return matches.Length == 1 && matches[0].PublishedSessionId == owner.PublishedTaskSessionId
+                && string.Equals(matches[0].StationId, owner.Id, StringComparison.OrdinalIgnoreCase) ? matches[0] : null;
         }
         /// <summary>当前语言的中文资源键。</summary>
         private string T(string text) { return OperationUi.T(this, text); }

@@ -27,6 +27,15 @@ namespace MotionControl.Framework.Contracts.Alarms
             DateTime lastChangedAtUtc,
             string relatedInputName,
             bool inputAssociationAmbiguous = false)
+            : this(definition, sourceName, detail, conditionActive, firstRaisedAtUtc, lastChangedAtUtc,
+                relatedInputName, inputAssociationAmbiguous, null)
+        {
+        }
+
+        /// <summary>保存单一报警条件的原始标识；没有来源或聚合多个条件时为空，不授予设备操作许可。</summary>
+        public MachineAlarmRecord(MachineAlarmDefinition definition, string sourceName, string detail,
+            bool conditionActive, DateTime firstRaisedAtUtc, DateTime lastChangedAtUtc,
+            string relatedInputName, bool inputAssociationAmbiguous, string sourceConditionKey)
         {
             Definition = definition;
             SourceName = sourceName;
@@ -36,7 +45,11 @@ namespace MotionControl.Framework.Contracts.Alarms
             LastChangedAtUtc = lastChangedAtUtc;
             RelatedInputName = inputAssociationAmbiguous ? null : relatedInputName;
             InputAssociationAmbiguous = inputAssociationAmbiguous;
+            SourceConditionKey = string.IsNullOrWhiteSpace(sourceConditionKey) ? null : sourceConditionKey;
         }
+
+        /// <summary>唯一上报条件的原始标识；为空表示未提供或同码聚合来源已不唯一，须与当前任务调用再次核对。</summary>
+        public string SourceConditionKey { get; private set; }
 
         /// <summary>报警代码、说明和停机类型定义。</summary>
         public MachineAlarmDefinition Definition { get; private set; }

@@ -18,6 +18,8 @@ namespace MotionControl.TaskEngine.Wpf.Monitoring
         private readonly TextBlock _blockReason = new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = Brushes.SaddleBrown };
         private readonly Button _stop = new Button { MinHeight = 34 };
         private readonly Button _configure;
+        private readonly SharedMechanismActionsPanel _sharedMechanisms;
+        private bool _showSharedMechanisms;
         private readonly DispatcherTimer _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
         private string _lastSignature;
         private bool _running;
@@ -34,12 +36,19 @@ namespace MotionControl.TaskEngine.Wpf.Monitoring
             var root = new DockPanel { Margin = new Thickness(14, 8, 14, 12) };
             var toolbar = new WrapPanel();
             var load = Button("读取设备流程", async (_, __) => await LoadAsync());
-            _configure = Button("配置工位操作", (_, __) => _actions.OpenConfiguration());
+            var sharedActions = actions as ISharedMechanismOperatorActions;
+            if (sharedActions != null)
+                _sharedMechanisms = new SharedMechanismActionsPanel(sharedActions, RunActionAsync);
+            _configure = Button("配置工位操作", (_, __) =>
+            { if (_showSharedMechanisms) sharedActions?.OpenSharedMechanismConfiguration(); else _actions.OpenConfiguration(); });
             _stop.Content = "停止设备（所有工位）";
             _stop.ToolTip = "沿顶栏整机停止路径处理，会停止其他正在运行的工位。";
             _stop.Padding = new Thickness(11, 6, 11, 6);
             _stop.Click += Stop_Click;
             toolbar.Children.Add(load);
+            toolbar.Children.Add(Button("工位动作", (_, __) => { _showSharedMechanisms = false; Refresh(true); }));
+            if (_sharedMechanisms != null)
+                toolbar.Children.Add(Button("共用机构动作", (_, __) => { _showSharedMechanisms = true; Refresh(true); }));
             toolbar.Children.Add(_configure);
             toolbar.Children.Add(_stop);
             var toolbarCard = new Border { Child = toolbar, Background = new SolidColorBrush(Color.FromRgb(247, 249, 252)),
@@ -85,12 +94,18 @@ namespace MotionControl.TaskEngine.Wpf.Monitoring
         private async void Run_Click(object sender, RoutedEventArgs e)
         {
             if (_running || !(sender is Button button) || !(button.Tag is ActionKey key)) return;
+            await RunActionAsync(key.StationId, key.ActionId);
+        }
+
+        private async Task RunActionAsync(string stationId, string actionId)
+        {
+            if (_running) return;
             _running = true;
             ShowNotice("工位操作已提交，正在等待设备反馈。", Brushes.SlateGray);
             Refresh(true);
             try
             {
-                await _actions.RunAsync(key.StationId, key.ActionId,
+                await _actions.RunAsync(stationId, actionId,
                     () => Dispatcher.BeginInvoke(new Action(() => Refresh(true))));
                 ShowNotice("操作完成，轴停稳与资源状态已确认。", Brushes.SeaGreen);
             }
@@ -128,8 +143,17 @@ namespace MotionControl.TaskEngine.Wpf.Monitoring
                 ? "暂不可操作：" + state.BlockReason : string.Empty;
             bool canConfigure = _actions.CanConfigure;
             _configure.Visibility = canConfigure ? Visibility.Visible : Visibility.Collapsed;
+            _configure.Content = _showSharedMechanisms ? "配置共用机构" : "配置工位操作";
             bool active = state.Operation?.IsActive == true;
             _stop.IsEnabled = (active || _running) && !_stopping;
+            if (_showSharedMechanisms)
+            {
+                _lastSignature = null;
+                if (_stations.Children.Count != 1 || !ReferenceEquals(_stations.Children[0], _sharedMechanisms))
+                { _stations.Children.Clear(); _stations.Children.Add(_sharedMechanisms); }
+                _sharedMechanisms.Refresh(state, _running || _stopping);
+                return;
+            }
             string signature = state.Message + "|" + state.EmptyMessage + "|" + state.BlockReason + "|" + state.CanStart
                 + "|" + canConfigure + "|" + _running + "|" + _stopping + "|" + state.Operation?.StationId
                 + "|" + state.Operation?.ActionId + "|" + state.Operation?.ReviewRequired + "|" + state.Operation?.Status

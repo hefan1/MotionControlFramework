@@ -5,6 +5,7 @@
     <RootNamespace>MotionControl.EquipmentProjects.Wpf</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="..\..\Application\MotionControl.Communications\MotionControl.Communications.csproj" />
     <ProjectReference Include="..\..\Engineering\MotionControl.EquipmentProjects\MotionControl.EquipmentProjects.csproj" />
     <ProjectReference Include="..\MotionControl.Framework.Wpf\MotionControl.Framework.Wpf.csproj" />
   </ItemGroup>

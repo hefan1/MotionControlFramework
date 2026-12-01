@@ -35,6 +35,7 @@ namespace MotionControl.Host.Wpf
             ValidateEquipmentProjectDestination(root);
             reason = GetEquipmentProjectApplyBlockedReason(false);
             if (!string.IsNullOrWhiteSpace(reason)) throw new InvalidOperationException(reason);
+            InvalidateCommunicationRuntime("设备工程正在切换，请在新工程重新连接通讯设备。");
             _pendingEquipmentProjectRoot = root;
             _pendingShowEquipmentProject = showEquipmentProject;
             _equipmentProjectOpenApproved = false;

@@ -60,7 +60,13 @@ namespace MotionControl.TaskEngine.Wpf.Editing
                 }
                 Details.Children.Add(TaskEditingUi.Label(this, "进入条件不等于持续防碰撞；退出确认后才让出区域"));
             }
-            else Details.Children.Add(TaskEditingUi.Label(this, "直线插补未接入，原定义保留，只能查看"));
+            else if (_selected is CoordinatedPathNode path)
+            {
+                Details.Children.Add(new TextBlock { Text = path.FirstAxis + " / " + path.SecondAxis + " · " + path.Segments.Count
+                    + " 段\n起点：" + path.StartX + ", " + path.StartY + " mm；允许误差 " + path.StartTolerance
+                    + " mm\n在插补运动页选择本任务，读取轨迹后修改并更新草稿。各段到位停稳；中断后不可自动重放输出。", TextWrapping = TextWrapping.Wrap });
+            }
+            else Details.Children.Add(TaskEditingUi.Label(this, "当前节点未提供编辑入口，原定义保留。"));
         }
         /// <summary>旧版退出条件保留兼容，不要求新任务使用。</summary>
         private void LegacyVisibility(object sender, RoutedEventArgs e)

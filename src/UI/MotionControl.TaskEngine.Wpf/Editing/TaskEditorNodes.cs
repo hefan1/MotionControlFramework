@@ -76,7 +76,7 @@ namespace MotionControl.TaskEngine.Wpf.Editing
                 case "Stop": return "停轴"; case "AxisCommand": return "轴命令"; case "WaitInput": return "等待DI"; case "WaitOutput": return "等待DO读回"; case "ReadInput": return "读取DI到变量"; case "ReadInputWord": return "读取锁存编码"; case "WaitAxisPosition": return "等待轴到位"; case "WaitExclusiveInputs": return "等待互斥DI"; case "SetOutput": return "设置DO";
                 case "WriteRecord": return "保存记录"; case "SetVariable": return "变量赋值"; case "Delay": return "延时"; case "Sequence": return "顺序段"; case "ParallelGroup": return "并行段";
                 case "ConditionBranch": return "条件分支"; case "WaitCondition": return "等待条件"; case "CallTask": return "调用子任务";
-                case "ResourceScope": return "资源范围"; case "DeviceAction": return "设备具名动作";
+                case "ResourceScope": return "资源范围"; case "DeviceAction": return "设备具名动作"; case "CoordinatedPath": return "多段轨迹";
                 default: return "直线插补未接入"; }
         }
         /// <summary>遍历固定节点关系，显示树与引用检查复用同一关系。</summary>

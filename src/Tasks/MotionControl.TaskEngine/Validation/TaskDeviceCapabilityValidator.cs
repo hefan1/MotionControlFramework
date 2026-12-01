@@ -38,6 +38,8 @@ namespace MotionControl.TaskEngine.Validation
             if (node == null || !visited.Add(node)) return;
             if (node is CoordinatedMoveNode && !capabilities.SupportsCoordinatedMotion)
                 AddIssue(issues, taskId, node, "CoordinatedMove", capabilities, "插补动作尚未接入执行器");
+            if (node is CoordinatedPathNode && !capabilities.SupportsCoordinatedPathMotion)
+                AddIssue(issues, taskId, node, "CoordinatedPath", capabilities, "多段轨迹及其边界输出尚未接入正式执行与停止");
             else if (node is MoveAxisGroupNode && !capabilities.SupportsAxisGroupMove)
                 AddIssue(issues, taskId, node, "MoveAxisGroup", capabilities, "多轴分别定位尚未接入，不能改成顺序单轴动作代替");
 

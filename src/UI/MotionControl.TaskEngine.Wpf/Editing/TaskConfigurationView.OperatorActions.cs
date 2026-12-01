@@ -55,6 +55,7 @@ namespace MotionControl.TaskEngine.Wpf.Editing
                 panel.Children.Add(new Border { Child = row, BorderBrush = Brushes.LightGray, BorderThickness = new Thickness(1),
                     CornerRadius = new CornerRadius(4), Padding = new Thickness(8), Margin = new Thickness(0, 0, 0, 7) });
             }
+            BuildSharedMechanismEditor(panel);
         }
 
         /// <summary>由任务引用定位具体工位按钮，避免同工位多个按钮时只停在工位标题。</summary>
@@ -111,6 +112,7 @@ namespace MotionControl.TaskEngine.Wpf.Editing
                 editor.Action.Name = editor.Name.Text;
                 editor.Action.TaskId = editor.Task.SelectedValue as string ?? string.Empty;
             }
+            _sharedMechanismEditor?.Capture();
         }
 
         private void AddOperatorAction_Click(object sender, RoutedEventArgs e)

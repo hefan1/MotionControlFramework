@@ -16,15 +16,18 @@ namespace MotionControl.TaskEngine.Device
 
         /// <summary>设备明确接入了插补命令和安全收尾。</summary>
         public bool SupportsCoordinatedMotion { get; private set; }
+        public bool SupportsCoordinatedPathMotion { get; private set; }
 
         /// <summary>由 Host 装配代码或设备实现声明当前实际能力，不读取用户可修改的支持开关。</summary>
-        public TaskDeviceCapabilities(string backendName, bool supportsAxisGroupMove, bool supportsInterlockConditions, bool supportsCoordinatedMotion = false)
+        public TaskDeviceCapabilities(string backendName, bool supportsAxisGroupMove, bool supportsInterlockConditions, bool supportsCoordinatedMotion = false,
+            bool supportsCoordinatedPathMotion = false)
         {
             if (string.IsNullOrWhiteSpace(backendName)) throw new ArgumentException("任务能力来源不能为空。", nameof(backendName));
             BackendName = backendName;
             SupportsAxisGroupMove = supportsAxisGroupMove;
             SupportsInterlockConditions = supportsInterlockConditions;
             SupportsCoordinatedMotion = supportsCoordinatedMotion;
+            SupportsCoordinatedPathMotion = supportsCoordinatedPathMotion;
         }
 
         /// <summary>读取设备明确实现的可选能力；旧设备没有声明时保守报告不支持。</summary>
@@ -34,10 +37,12 @@ namespace MotionControl.TaskEngine.Device
             var group = device as ITaskAxisGroupSupport;
             var interlock = device as ITaskInterlockSupport;
             var coordinated = device as ITaskCoordinatedMotion;
+            var path = device as ITaskCoordinatedPathMotion;
             return new TaskDeviceCapabilities(device.GetType().Name,
                 group != null && group.SupportsAxisGroupMove,
                 interlock != null && interlock.SupportsInterlockConditions,
-                coordinated != null && coordinated.SupportsCoordinatedMotion);
+                coordinated != null && coordinated.SupportsCoordinatedMotion,
+                path != null && path.SupportsCoordinatedPathMotion);
         }
     }
 }

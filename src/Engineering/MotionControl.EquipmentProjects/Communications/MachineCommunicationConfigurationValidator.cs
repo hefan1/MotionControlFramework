@@ -42,6 +42,12 @@ namespace MotionControl.EquipmentProjects.Communications
                     issues.Add(prefix + "端点说明或参数说明过长。");
                 if (item.UnknownFields?.Count > 0) issues.Add(prefix + "包含当前版本不支持的字段："
                     + string.Join("、", item.UnknownFields.Keys));
+                if (item.TimeoutMilliseconds < 100 || item.TimeoutMilliseconds > 120000)
+                    issues.Add(prefix + "超时须为 100–120000 毫秒。");
+                if (item.TextTerminator != "\r\n" && item.TextTerminator != "\n" && item.TextTerminator != "\r")
+                    issues.Add(prefix + "文本终止符须为 CRLF、LF 或 CR。");
+                if (item.TextEncoding != "utf-8" && item.TextEncoding != "ascii" && item.TextEncoding != "gb18030")
+                    issues.Add(prefix + "文本编码须为 utf-8、ascii 或 gb18030。");
                 if (item.Transport == "custom" && !ValidId(item.CustomType))
                     issues.Add(prefix + "自定义类型标识无效。");
                 if (item.Transport == "tcp-client" || item.Transport == "tcp-server" || item.Transport == "modbus-tcp")

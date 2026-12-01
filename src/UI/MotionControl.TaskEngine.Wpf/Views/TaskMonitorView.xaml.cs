@@ -155,10 +155,7 @@ namespace MotionControl.TaskEngine.Wpf.Views
         /// <summary>定位已发布会话中唯一的原始步骤；只改变查看选择，不申请执行许可。</summary>
         public bool FocusConfiguredStep(string stationId, string taskId, string stepId)
         {
-            var actual = _session.Machine.ReadTaskLibrarySnapshot();
-            if (actual.Count != _session.Library.Count || actual.Any(item => !_session.Library.TryGetValue(item.Key, out var shown)
-                || MotionControl.TaskEngine.Configuration.TaskDefinitionJson.Serialize(item.Value)
-                    != MotionControl.TaskEngine.Configuration.TaskDefinitionJson.Serialize(shown))) return false;
+            if (!HasCurrentExecutionLibrary()) return false;
             if (!FocusStationByName(stationId)) return false;
             var matches = TaskStepTree.Flatten(_steps).Where(row =>
                 string.Equals(row.TaskId, taskId, StringComparison.OrdinalIgnoreCase)

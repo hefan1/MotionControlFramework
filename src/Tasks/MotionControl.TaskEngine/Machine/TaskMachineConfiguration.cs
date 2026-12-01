@@ -18,6 +18,9 @@ namespace MotionControl.TaskEngine.Machine
         public string InitializationTaskId { get; set; }
         /// <summary>本设备明确配置的共享区域、夹具等命名资源。</summary>
         public List<string> NamedResources { get; set; } = new List<string>();
+        /// <summary>共用机构只组织既有工位操作与只读反馈，不建立另一套自动工位或设备控制权。</summary>
+        [JsonProperty(NullValueHandling = NullValueHandling.Include)]
+        public List<TaskSharedMechanismConfiguration> SharedMechanisms { get; set; } = new List<TaskSharedMechanismConfiguration>();
         /// <summary>本设备的工位列表，启动后互相独立推进。</summary>
         public List<StationTaskConfiguration> Stations { get; set; } = new List<StationTaskConfiguration>();
     }

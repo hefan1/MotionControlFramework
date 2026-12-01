@@ -35,7 +35,11 @@ namespace MotionControl.Host.Wpf.Tasks
             if (!IsControllerConnected() || _runtime.ControlOwner != MachineControlOwner.TaskEngine
                 || _session == null || _monitor == null) return null;
 
-            TaskMachineSnapshot snapshot = _session.Machine.GetSnapshot();
+            var session = _session;
+            Guid? connection = _runtime.ConnectionSessionId;
+            Guid? publication = ReferenceEquals(session, CurrentPublishedTaskSession)
+                ? session.PublishedMetadata?.SessionId : null;
+            TaskMachineSnapshot snapshot = session.Machine.GetSnapshot();
             var stations = new List<StationTaskSnapshot>();
             if (snapshot.Initialization != null) stations.Add(snapshot.Initialization);
             stations.AddRange(snapshot.Stations);
@@ -54,6 +58,14 @@ namespace MotionControl.Host.Wpf.Tasks
                         ? row.State : _monitor.T(StationOperatorPresentation.StateKey(status.State)),
                     StateColor = row.Color,
                     CurrentStepId = status.StepId,
+                    NodeExecutionIds = station.Run?.Nodes.Select(node => node.ExecutionId).ToArray() ?? new string[0],
+                    PublishedTaskSessionId = publication,
+                    // 主任务根容器不在既有步骤树中显示；不以它猜测任一子步骤。
+                    ExecutedStepLocations = publication.HasValue && !session.IsExample
+                        ? station.Run?.Nodes.Where(node => !string.IsNullOrWhiteSpace(node.ParentExecutionId))
+                            .Select(node => new TaskStepNavigationRequest(publication.Value, station.StationId,
+                                node.TaskId, node.NodeId, node.ExecutionId)).ToArray() ?? new TaskStepNavigationRequest[0]
+                        : new TaskStepNavigationRequest[0],
                     CurrentStep = status.StepName,
                     Detail = status.Description,
                     WaitItems = status.WaitItems,
@@ -65,6 +77,9 @@ namespace MotionControl.Host.Wpf.Tasks
                     CompletedCycles = station.CompletedCycles
                 });
             }
+            if (!ReferenceEquals(session, _session) || !IsControllerConnected()
+                || !_runtime.IsConnectionSessionCurrent(connection)
+                || publication.HasValue && !ReferenceEquals(session, CurrentPublishedTaskSession)) return null;
             return result.AsReadOnly();
         }
 
@@ -80,6 +95,24 @@ namespace MotionControl.Host.Wpf.Tasks
         {
             return CurrentPublishedTaskSession != null && _monitor != null
                 && _monitor.FocusConfiguredStep(stationId, taskId, stepId);
+        }
+
+        /// <summary>进入流程调试前核对当前正式发布会话；不改变查看选择。</summary>
+        internal bool CanFocusAlarmStep(TaskStepNavigationRequest request)
+        {
+            var session = CurrentPublishedTaskSession;
+            return request != null && session?.PublishedMetadata?.SessionId == request.PublishedSessionId
+                && _monitor?.CanFocusExecutedStep(request) == true
+                && ReferenceEquals(session, CurrentPublishedTaskSession);
+        }
+
+        /// <summary>导航目标再次核对同一发布身份和唯一调用，再选中实际步骤，不执行节点。</summary>
+        internal bool FocusAlarmStep(TaskStepNavigationRequest request)
+        {
+            var session = CurrentPublishedTaskSession;
+            return request != null && session?.PublishedMetadata?.SessionId == request.PublishedSessionId
+                && _monitor?.FocusExecutedStep(request) == true
+                && ReferenceEquals(session, CurrentPublishedTaskSession);
         }
 
     }

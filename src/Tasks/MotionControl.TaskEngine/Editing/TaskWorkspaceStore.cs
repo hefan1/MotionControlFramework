@@ -72,12 +72,22 @@ namespace MotionControl.TaskEngine.Editing
 
         /// <summary>允许业务未完成的草稿；锁内核对原草稿签名，拒绝覆盖别的窗口或外部更新。</summary>
         public void SaveDraft(TaskWorkspaceDocument draft)
+        { SaveDraftCore(draft, false, null); }
+
+        /// <summary>从已读取的来源新增或局部更新草稿；在同一编辑锁内拒绝来源和草稿并发变化。</summary>
+        public void SaveDraftIfSourcesCurrent(TaskWorkspaceDocument draft, Action ensureCurrent = null)
+        { SaveDraftCore(draft, true, ensureCurrent); }
+
+        private void SaveDraftCore(TaskWorkspaceDocument draft, bool requireCurrentSources, Action ensureCurrent)
         {
             RequireDraftShape(draft?.MachineId, draft);
             using (AcquireEditLock(draft.MachineId))
             {
                 RequireNoPendingApply(draft.MachineId);
                 RequireCurrentDraft(draft);
+                if (requireCurrentSources && !string.Equals(draft.BaseSignature, ComputeSignature(draft.MachineId), StringComparison.Ordinal))
+                    throw new InvalidOperationException("任务或硬件来源已变化，本次没有覆盖草稿；请重新读取原任务与当前配置。");
+                ensureCurrent?.Invoke();
                 RequireDeviceActionDraftValid(draft);
                 DateTime savedAt = DateTime.Now;
                 JObject document = JObject.FromObject(draft, TaskDefinitionJson.CreateSerializer());

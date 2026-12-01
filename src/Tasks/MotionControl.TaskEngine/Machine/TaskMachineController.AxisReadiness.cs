@@ -56,6 +56,7 @@ namespace MotionControl.TaskEngine.Machine
             var coordinated = node as CoordinatedMoveNode;
             if (coordinated != null)
                 foreach (AxisTarget target in coordinated.Targets) positioningAxes.Add(target.AxisName);
+            if (node is CoordinatedPathNode path) { positioningAxes.Add(path.FirstAxis); positioningAxes.Add(path.SecondAxis); }
 
             var command = node as AxisCommandNode;
             if (command != null && command.Command == TaskAxisCommand.Home) homeCommandAxes.Add(command.AxisName);

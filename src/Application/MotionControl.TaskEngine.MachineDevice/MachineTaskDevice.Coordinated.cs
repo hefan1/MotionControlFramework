@@ -11,7 +11,7 @@ namespace MotionControl.TaskEngine.MachineDevice
     /// <summary>正式设备的插补命令与会话收尾。</summary>
     public sealed partial class MachineTaskDevice
     {
-        /// <summary>正式能力未验证，公共入口保守拒绝；不能仅因适配器声明接口而放行。</summary>
+        /// <summary>只有组合入口明确启用已验证后端时才执行真正的同卡直线插补。</summary>
         public Task MoveLinearAbsoluteAsync(IReadOnlyList<CoordinatedAxisTarget> targets, AxisMotionProfile profile, CancellationToken cancellationToken)
         {
             if (!SupportsCoordinatedMotion)
@@ -21,6 +21,11 @@ namespace MotionControl.TaskEngine.MachineDevice
 
         /// <summary>预留全部轴，绑定动作身份并在受控命令门内派发；异常时保留未确认的轴占用。</summary>
         private async Task ExecuteCoordinatedAsync(IReadOnlyList<CoordinatedAxisTarget> targets, AxisMotionProfile profile, CancellationToken token)
+        { await ExecuteCoordinatedSegmentAsync(targets, profile, token, null, false, null).ConfigureAwait(false); }
+
+        /// <summary>直线与圆弧共用派发、到位反馈和异常停止保护；路径调用方可持有整条路径的轴。</summary>
+        private async Task ExecuteCoordinatedSegmentAsync(IReadOnlyList<CoordinatedAxisTarget> targets, AxisMotionProfile profile,
+            CancellationToken token, IReadOnlyList<CoordinatedAxisTarget> centers, bool clockwise, CoordinatedPathReservation path)
         {
             if (targets == null || targets.Count < 2 || profile == null) throw new ArgumentException("插补必须提供至少两根轴及运动参数。");
             var names = new List<string>();
@@ -30,23 +35,13 @@ namespace MotionControl.TaskEngine.MachineDevice
                 if (target == null || string.IsNullOrWhiteSpace(target.AxisName) || !unique.Add(target.AxisName)
                     || double.IsNaN(target.Position) || double.IsInfinity(target.Position))
                     throw new ArgumentException("插补轴或目标无效。");
-                MotionControl.TaskEngine.Catalog.TaskAxisInfo info;
-                if (!Catalog.Axes.TryGetValue(target.AxisName, out info) || !info.PositionTolerance.HasValue
-                    || double.IsNaN(info.PositionTolerance.Value) || double.IsInfinity(info.PositionTolerance.Value)
-                    || info.PositionTolerance.Value <= 0)
-                    throw new InvalidOperationException("插补轴缺少有效到位容差：" + target.AxisName);
-                if (!string.Equals(info.EngineeringUnit, "mm", StringComparison.OrdinalIgnoreCase))
-                    throw new InvalidOperationException("直线插补仅支持毫米单位的轴：" + target.AxisName);
                 names.Add(target.AxisName);
             }
-            IMotionCard owner = _motionCards.Cards.SingleOrDefault(card => names.All(name => card.Axes.Any(axis => string.Equals(axis.Name, name, StringComparison.OrdinalIgnoreCase))));
+            IMotionCard owner = FindCoordinatedCard(names);
             var coordinated = owner as ICoordinatedMotionCard;
-            if (owner == null || coordinated == null || !owner.IsConnected)
-                throw new InvalidOperationException("插补轴未归属于同一张已连接、支持插补的控制卡。");
-            foreach (string name in names)
-                if (!string.Equals(Catalog.Axes[name].ControllerId, owner.ControllerId, StringComparison.OrdinalIgnoreCase))
-                    throw new InvalidOperationException("插补轴的配置卡归属与实际控制卡不一致：" + name);
-            lock (_sync)
+            if (centers != null && !(owner is ICoordinatedArcMotionCard))
+                throw new NotSupportedException("当前控制卡没有已接入的圆弧插补能力。");
+            if (path == null) lock (_sync)
             {
                 if (_expectedSession.HasValue && (_changingOwner || _closing || _machineOwner == null))
                     throw new InvalidOperationException("任务设备未持有稳定控制权。");
@@ -66,23 +61,21 @@ namespace MotionControl.TaskEngine.MachineDevice
                 foreach (var target in targets)
                 {
                     AxisStatus status = await _motionCards.GetAxis(target.AxisName).ReadStatusAsync(token).ConfigureAwait(false);
-                    if (status == null || status.Moving || double.IsNaN(status.Position) || double.IsInfinity(status.Position)
-                        || double.IsNaN(status.Velocity) || double.IsInfinity(status.Velocity) || Math.Abs(status.Velocity) > 0.001
-                        || !status.ServoEnabled || !status.Homed || status.AlarmActive || status.RequiresHomingAfterLimitAlarm
-                        || status.PositiveLimitActive != false || status.NegativeLimitActive != false
-                        || status.PositiveSoftLimitActive != false || status.NegativeSoftLimitActive != false)
-                        throw new InvalidOperationException("插补轴未停稳、反馈或限位状态无效、未使能、未回零或存在报警：" + target.AxisName);
+                    RequireCoordinatedAxisReady(target.AxisName, status);
                     CheckTravel(target.AxisName, target.Position);
                 }
                 long safetyVersion = await _runtime.SampleTaskMotionSafetyAsync(_expectedSession, this, token).ConfigureAwait(false);
                 operation = _runtime.BeginTaskDeviceCommand(() =>
                 {
                     token.ThrowIfCancellationRequested();
+                    if (path != null) EnsurePathCurrent(path, token);
                     lock (_sync) if (_closing || _changingOwner) throw new InvalidOperationException("任务设备正在关闭或切换控制权。");
                     if (_runtime.SafetyObservationVersion != safetyVersion || _runtime.AlarmService.HasLatchedStopAlarm)
                         throw new InvalidOperationException("安全配置变化或设备存在未复位的停机报警，拒绝插补命令。");
                     issued = true;
-                    ICoordinatedMotionOperation accepted = coordinated.BeginLinearAbsolute(commandId, targets, profile);
+                    ICoordinatedMotionOperation accepted = centers == null
+                        ? coordinated.BeginLinearAbsolute(commandId, targets, profile)
+                        : ((ICoordinatedArcMotionCard)owner).BeginArcAbsolute(commandId, targets, centers, clockwise, profile);
                     if (accepted == null) throw new InvalidOperationException("插补适配器没有返回动作凭证。");
                     return accepted;
                 }, _expectedSession, this);
@@ -141,8 +134,37 @@ namespace MotionControl.TaskEngine.MachineDevice
             }
             finally
             {
-                if (release) lock (_sync) foreach (string name in names) _beginningAxes.Remove(name);
+                if (path != null) { if (!release) path.RetainAxes = true; }
+                else if (release) lock (_sync) foreach (string name in names) _beginningAxes.Remove(name);
             }
+        }
+
+        private IMotionCard FindCoordinatedCard(IReadOnlyList<string> names)
+        {
+            foreach (string name in names)
+            {
+                MotionControl.TaskEngine.Catalog.TaskAxisInfo info;
+                if (!Catalog.Axes.TryGetValue(name, out info) || !info.PositionTolerance.HasValue
+                    || !FinitePathNumber(info.PositionTolerance.Value) || info.PositionTolerance.Value <= 0
+                    || !string.Equals(info.EngineeringUnit, "mm", StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException("插补轴的毫米单位或到位容差未配置：" + name);
+            }
+            IMotionCard owner = _motionCards.Cards.SingleOrDefault(card => names.All(name => card.Axes.Any(axis => string.Equals(axis.Name, name, StringComparison.OrdinalIgnoreCase))));
+            if (owner == null || !(owner is ICoordinatedMotionCard) || !owner.IsConnected)
+                throw new InvalidOperationException("插补轴须归属于同一张已连接且支持真实插补的控制卡。");
+            foreach (string name in names)
+                if (!string.Equals(Catalog.Axes[name].ControllerId, owner.ControllerId, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException("插补轴配置的卡归属与实际不一致：" + name);
+            return owner;
+        }
+
+        private static void RequireCoordinatedAxisReady(string name, AxisStatus status)
+        {
+            if (status == null || status.Moving || !FinitePathNumber(status.Position) || !FinitePathNumber(status.Velocity) || Math.Abs(status.Velocity) > 0.001
+                || !status.ServoEnabled || !status.Homed || status.AlarmActive || status.RequiresHomingAfterLimitAlarm
+                || status.PositiveLimitActive != false || status.NegativeLimitActive != false
+                || status.PositiveSoftLimitActive != false || status.NegativeSoftLimitActive != false)
+                throw new InvalidOperationException("插补轴未停稳、反馈或限位状态无效、未使能、未回零或存在报警：" + name);
         }
 
         /// <summary>等待派发或运动完成；取消及时进入组停止，不能放弃原有动作凭证。</summary>

@@ -239,7 +239,9 @@ namespace MotionControl.Framework.Runtime.Alarms
                             true,
                             now,
                             now,
-                            inputName);
+                            inputName,
+                            false,
+                            ReadSourceConditionKey(conditionKey));
                         sourceAlarms.Add(definition.Code, newAlarm);
                         RecordHistory(newAlarm, "发生");
                         sourceConditions.Add(definition.Code, new Dictionary<string, string>(StringComparer.Ordinal) { { conditionKey, detail } });
@@ -279,8 +281,14 @@ namespace MotionControl.Framework.Runtime.Alarms
                             || (conditionActive && existingAlarm.RelatedInputName != null
                                 && !string.Equals(existingAlarm.RelatedInputName, inputName, StringComparison.OrdinalIgnoreCase));
                         string associatedInput = ambiguous ? null : existingAlarm.RelatedInputName;
+                        // 多个条件即便指向同一输入也不能借名称定向到某次任务调用。
+                        // 一旦聚合失去唯一来源，本条留存报警在复位前不重新推断归属。
+                        string sourceConditionKey = existingAlarm.SourceConditionKey;
+                        if (conditionActive && !string.Equals(sourceConditionKey, ReadSourceConditionKey(conditionKey), StringComparison.Ordinal))
+                            sourceConditionKey = null;
                         if (existingAlarm.ConditionActive != anyConditionActive
                             || !string.Equals(existingAlarm.Detail, currentDetail, StringComparison.Ordinal)
+                            || !string.Equals(existingAlarm.SourceConditionKey, sourceConditionKey, StringComparison.Ordinal)
                             || ambiguous != existingAlarm.InputAssociationAmbiguous)
                         {
                             var changedAlarm = new MachineAlarmRecord(
@@ -291,7 +299,8 @@ namespace MotionControl.Framework.Runtime.Alarms
                                 existingAlarm.FirstRaisedAtUtc,
                                 DateTime.UtcNow,
                                 associatedInput,
-                                ambiguous);
+                                ambiguous,
+                                sourceConditionKey);
                             sourceAlarms[definition.Code] = changedAlarm;
                             if (existingAlarm.ConditionActive != anyConditionActive)
                                 RecordHistory(changedAlarm, anyConditionActive ? "条件再次成立" : "条件恢复，等待复位");
@@ -332,6 +341,13 @@ namespace MotionControl.Framework.Runtime.Alarms
                         }
                     }
             }
+        }
+
+        /// <summary>旧接口没有可验证的独立条件；只公开调用者显式提供的原始标识。</summary>
+        private static string ReadSourceConditionKey(string conditionKey)
+        {
+            const string prefix = "context:";
+            return conditionKey.StartsWith(prefix, StringComparison.Ordinal) ? conditionKey.Substring(prefix.Length) : null;
         }
 
         /// <summary>停机报警条件全部恢复后，清除已锁存的停机报警。</summary>

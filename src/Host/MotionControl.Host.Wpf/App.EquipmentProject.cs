@@ -255,6 +255,7 @@ namespace MotionControl.Host.Wpf
         private void RequireEquipmentProjectRestart()
         {
             _equipmentProjectRestartRequired = true;
+            InvalidateCommunicationRuntime("设备工程已变化，请按新工程重新连接通讯设备。");
             HostProjectOperationGate.RequireRestart();
             _mainWindow.RequireRestartForEquipmentProject();
         }

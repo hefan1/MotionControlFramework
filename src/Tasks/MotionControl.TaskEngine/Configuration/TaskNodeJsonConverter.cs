@@ -7,7 +7,7 @@ using MotionControl.TaskEngine.Definitions;
 namespace MotionControl.TaskEngine.Configuration
 {
     /// <summary>只按明确登记的 kind 创建普通节点，不允许 JSON 指定任意 CLR 类型。</summary>
-    internal sealed class TaskNodeJsonConverter : JsonConverter
+    internal sealed partial class TaskNodeJsonConverter : JsonConverter
     {
         /// <summary>写入交给普通属性序列化，避免递归调用本转换器。</summary>
         public override bool CanWrite => false;
@@ -38,6 +38,7 @@ namespace MotionControl.TaskEngine.Configuration
                     Require(data, "mode", JTokenType.String);
                     break;
                 case "CoordinatedMove": node = new CoordinatedMoveNode(); break;
+                case "CoordinatedPath": node = new CoordinatedPathNode(); RequireCoordinatedPath(data); break;
                 case "MoveAxisGroup":
                     node = new MoveAxisGroupNode();
                     Require(data, "targets", JTokenType.Array);

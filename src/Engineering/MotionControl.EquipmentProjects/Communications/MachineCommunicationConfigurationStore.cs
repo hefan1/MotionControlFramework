@@ -8,7 +8,7 @@ namespace MotionControl.EquipmentProjects.Communications
 {
     /// <summary>
     /// 设备工程的通讯配置读写入口。只维护参数文件，不建立协议连接；
-    /// 正式运行必须由设备项目显式安装相应传输适配器。
+    /// 联机收发由 MotionControl.Communications 独立运行时执行，设备专用协议另行提供。
     /// </summary>
     public sealed class MachineCommunicationConfigurationStore
     {

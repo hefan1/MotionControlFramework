@@ -103,7 +103,8 @@ namespace MotionControl.Host.Wpf
                     return launcher.FocusConfiguredStep(stationId, taskId, stepId);
                 }, () => (_taskMonitorPage as Tasks.TaskMonitorLauncher)?.InterpolationCatalog,
                 () => NavigateToRelatedPage("任务配置", "MotionControl"),
-                () => (_taskMonitorPage as Tasks.TaskMonitorLauncher)?.ReadInterpolationOutputs());
+                () => (_taskMonitorPage as Tasks.TaskMonitorLauncher)?.ReadInterpolationOutputs(),
+                () => (_taskMonitorPage as Tasks.TaskMonitorLauncher)?.InterpolationTaskDraftStore);
             var runMessage = new TextBlock { Margin = new Thickness(18), TextWrapping = TextWrapping.Wrap };
             runMessage.SetResourceReference(TextBlock.TextProperty, "工位运行未连接提示");
             _stationRunEmptyPage = new UserControl { Content = runMessage };
@@ -177,6 +178,24 @@ namespace MotionControl.Host.Wpf
             if (unavailable)
             {
                 MessageBox.Show(GetLocalizedText("关联页面尚未就绪"), GetLocalizedText(e.Page), MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+            if (e.TaskStep != null)
+            {
+                var launcher = CurrentStepDebugPage();
+                string missing = string.Equals(CurrentLanguage, "en-US", StringComparison.OrdinalIgnoreCase)
+                    ? "The alarm call or published task session changed. Refresh alarms before locating the step."
+                    : "报警调用或任务发布会话已变化，请刷新报警后重新定位步骤。";
+                if (launcher?.CanFocusAlarmStep(e.TaskStep) != true)
+                {
+                    PageDescription.Text = missing;
+                    return;
+                }
+                SetOperationReturnTarget(_currentSectionKey, _currentPageResourceKey);
+                _untargetedAlarmPage = null;
+                NavigateToRelatedPage("流程调试", "MotionControl");
+                if (_currentPageResourceKey == "流程调试" && !launcher.FocusAlarmStep(e.TaskStep))
+                    PageDescription.Text += " · " + missing;
                 return;
             }
             SetOperationReturnTarget(_currentSectionKey, _currentPageResourceKey);

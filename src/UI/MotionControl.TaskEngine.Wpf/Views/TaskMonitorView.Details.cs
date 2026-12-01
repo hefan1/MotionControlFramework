@@ -60,7 +60,7 @@ namespace MotionControl.TaskEngine.Wpf.Views
             RecordNote.Text = diagnostic == null ? T("尚无执行采样") : T("最后执行采样") + " "
                 + diagnostic.CapturedAtUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss")
                 + ((row.Snapshot.State == TaskNodeState.Completed || row.Snapshot.State == TaskNodeState.Cancelled) ? " · " + T("历史记录") : string.Empty);
-            bool motion = node is MoveAxisNode || node is MoveAxisGroupNode || node is CoordinatedMoveNode;
+            bool motion = node is MoveAxisNode || node is MoveAxisGroupNode || node is CoordinatedMoveNode || node is CoordinatedPathNode;
             ItemColumn.Header = T(motion ? "轴" : "项目");
             ExpectedColumn.Header = T(motion ? "接受的终点" : "目标或期望");
             ActualColumn.Header = T(motion ? "采样位置" : "采样值");
@@ -258,6 +258,7 @@ namespace MotionControl.TaskEngine.Wpf.Views
                 case "WriteRecord": return T("保存记录"); case "SetOutput": return T("设置输出"); case "SetVariable": return T("变量赋值");
                 case "MoveAxis": return T("单轴定位"); case "MoveAxisGroup": return T("多轴分别定位");
                 case "AxisCommand": return T("轴命令"); case "CoordinatedMove": return T("多轴直线插补");
+                case "CoordinatedPath": return T("多段轨迹");
                 default: return node.Kind;
             }
         }

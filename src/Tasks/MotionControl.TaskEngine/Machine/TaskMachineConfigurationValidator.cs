@@ -138,6 +138,7 @@ namespace MotionControl.TaskEngine.Machine
                 .SelectMany(station => station.AutomaticTasks.Where(binding => binding != null)
                     .Select(binding => binding.CompletedVariable))
                 .Where(ValidName), StringComparer.OrdinalIgnoreCase);
+            errors.AddRange(TaskSharedMechanismValidator.Validate(configuration, catalog));
             if (multiCompletionSignals.Count != 0)
                 foreach (TaskDefinition task in library.Values)
                     foreach (string written in WrittenVariables(task.Root).Where(multiCompletionSignals.Contains).Distinct(StringComparer.OrdinalIgnoreCase))

@@ -34,25 +34,56 @@ namespace MotionControl.Host.Wpf.Tasks
             TaskRunSnapshot run = operation.Run;
             var step = run?.Nodes.LastOrDefault(node => node.State == TaskNodeState.Waiting
                 || node.State == TaskNodeState.Moving || node.State == TaskNodeState.Running);
-            string status = operation.ReviewRequired ? "待核查" : DescribeOperatorRunState(run);
+            bool active = run?.State == TaskRunState.Running || run?.State == TaskRunState.Paused || run?.State == TaskRunState.Cancelling;
+            string status = active ? DescribeOperatorRunState(run) : operation.ReviewRequired ? "待核查" : DescribeOperatorRunState(run);
             string detail = step == null ? run?.Error?.Message : step.Name + " · " + step.Detail;
             StationOperatorRunDisplay displayedOperation = run == null && !operation.ReviewRequired ? null
                 : new StationOperatorRunDisplay(operation.StationId, operation.ActionId,
-                    run?.State == TaskRunState.Running || run?.State == TaskRunState.Paused
-                        || run?.State == TaskRunState.Cancelling,
+                    active,
                     operation.ReviewRequired, status, detail);
-            string issue = _runtime == null || _runtime.State != MachineRunState.Ready
-                ? "整机尚未就绪，不能执行工位操作。" : _runtime.GetPanelDebugModeIssue();
+            string issue = ReadOperatorActionActivityIssue(operation) ?? ReadOperatorActionRuntimeIssue();
+            if (string.IsNullOrWhiteSpace(issue) && session.Machine.GetSnapshot().HasStarted)
+                issue = "当前生产会话已启动过；请先停止并结束生产会话，再重新读取流程进行独立工位操作。";
             if (string.IsNullOrWhiteSpace(issue) && !_runtime.IsPrepared)
                 issue = "请先完成设备准备。";
-            if (string.IsNullOrWhiteSpace(issue) && operation.ReviewRequired)
-                issue = "上次工位操作需现场核查；结束会话并确认设备后重新读取流程。";
             if (string.IsNullOrWhiteSpace(issue) && _commandInProgress)
                 issue = "任务命令正在处理，请稍候。";
-            string message = operation.ReviewRequired ? "工位操作待核查。检查机构、输出和报警，处理后再准备设备。"
-                : string.IsNullOrWhiteSpace(issue) ? "选择工位按钮执行一次已应用任务；动作前会再次检查控制器、急停、轴和联锁。" : issue;
+            string message = string.IsNullOrWhiteSpace(issue) ? "选择工位按钮执行一次已应用任务；动作前会再次检查控制器、急停、轴和联锁。"
+                : run?.State == TaskRunState.Completed && issue == "请先完成设备准备。" && !active && !operation.ReviewRequired
+                    ? "工位操作已完成。下次操作前请重新完成设备准备。" : issue;
             return new StationOperatorActionPageState(stations, displayedOperation, string.IsNullOrWhiteSpace(issue), message,
                 stations.Count == 0 ? "当前已应用流程没有工位。" : "当前工位尚未配置操作按钮。", issue);
+        }
+
+        /// <summary>已接受的操作先显示真实执行与收尾；准备失效只影响下一次动作，不能覆盖当前进度。</summary>
+        private static string ReadOperatorActionActivityIssue(TaskOperatorActionSnapshot operation)
+        {
+            switch (operation.Run?.State)
+            {
+                case TaskRunState.Running: return "工位操作正在执行，请等待完成；需要中止时使用停止。";
+                case TaskRunState.Cancelling: return "工位操作正在停止收尾，请等待轴停稳和任务退出。";
+                case TaskRunState.Paused: return "工位操作已暂停，请先停止并核查现场。";
+            }
+            return operation.ReviewRequired ? "工位操作待核查。请先停止并核对机构、输出、报警和资源，再结束会话并重新读取流程。" : null;
+        }
+
+        /// <summary>展示当前实际状态的处理方向；是否允许执行仍由正式工位动作入口重新核对。</summary>
+        private string ReadOperatorActionRuntimeIssue()
+        {
+            if (_runtime == null || _runtime.State == MachineRunState.Disconnected)
+                return "控制器未连接，工位操作状态未确认。";
+            switch (_runtime.State)
+            {
+                case MachineRunState.Running: return "设备正在自动运行，不能同时执行独立工位操作。请先停止并结束当前生产会话。";
+                case MachineRunState.Pausing: return "设备正在停止收尾，请等待轴停稳和任务收尾确认。";
+                case MachineRunState.Preparing: return "设备正在准备，请等待准备完成。";
+                case MachineRunState.Alarmed: return "设备存在报警，请先处理原因并核对现场状态。";
+                case MachineRunState.Paused:
+                case MachineRunState.Stopped: return "生产工步仍被保留，请先核对并结束当前生产会话，再执行独立工位操作。";
+                case MachineRunState.ResetRequired: return "设备等待复位，请先完成准备并核对启动条件。";
+                case MachineRunState.Ready: return _runtime.GetPanelDebugModeIssue();
+                default: return "设备状态未确认，不能执行工位操作。";
+            }
         }
 
         private static string DescribeOperatorRunState(TaskRunSnapshot run)

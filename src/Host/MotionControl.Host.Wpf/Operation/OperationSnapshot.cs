@@ -4,6 +4,7 @@ using System.Linq;
 using MotionControl.Framework.Contracts.Alarms;
 using MotionControl.Framework.Contracts.Flow;
 using MotionControl.Framework.Runtime.Machine;
+using MotionControl.TaskEngine.Wpf.Monitoring;
 
 namespace MotionControl.Host.Wpf.Operation
 {
@@ -79,6 +80,12 @@ namespace MotionControl.Host.Wpf.Operation
         public StationOperationState IndependentState { get; set; }
         /// <summary>当前真实步骤标识；没有明确来源时为空。</summary>
         public string CurrentStepId { get; set; }
+        /// <summary>当前任务周期已经登记的唯一节点调用标识；不跨会话保留，用于核对报警来源。</summary>
+        public IReadOnlyList<string> NodeExecutionIds { get; set; } = new string[0];
+        /// <summary>当前正式发布任务会话的独立身份；未发布或已失效时为空。</summary>
+        public Guid? PublishedTaskSessionId { get; set; }
+        /// <summary>与本轮 NodeExecutionIds 同源的任务和节点调用目标；只用于当前发布会话的精确只读导航。</summary>
+        public IReadOnlyList<TaskStepNavigationRequest> ExecutedStepLocations { get; set; } = new TaskStepNavigationRequest[0];
         /// <summary>工位报告的全部等待项，包含对象引用、期望、实际、质量和活动时限。</summary>
         public IReadOnlyList<StationWaitItem> WaitItems { get; set; } = new StationWaitItem[0];
         /// <summary>等待集合是否完整提供；false 时仍保留已经取得的部分项。</summary>
@@ -118,8 +125,17 @@ namespace MotionControl.Host.Wpf.Operation
         public string StationName { get; private set; }
         /// <summary>可以在 IO 监控中定位的逻辑 IO 名称；为空时不切换具体通道。</summary>
         public string IoPointName { get; private set; }
+        /// <summary>唯一报警节点调用的只读导航证明；普通工位/IO 导航保持为空。</summary>
+        public TaskStepNavigationRequest TaskStep { get; private set; }
         /// <summary>创建只读导航请求。</summary>
         public OperatorNavigationEventArgs(string page, string stationName = null, string ioPointName = null)
         { Page = page; StationName = stationName; IoPointName = ioPointName; }
+        /// <summary>保留普通三参导航契约，精确步骤请求另外携带发布身份及节点调用身份。</summary>
+        public OperatorNavigationEventArgs(string page, string stationName, string ioPointName, TaskStepNavigationRequest taskStep)
+            : this(page, stationName, ioPointName)
+        {
+            if (taskStep != null && page != "流程调试") throw new ArgumentException("报警步骤只能导航到现有流程调试页面。", nameof(page));
+            TaskStep = taskStep;
+        }
     }
 }
